@@ -167,7 +167,7 @@ dialog .sub{margin-top:10px;overflow-wrap:anywhere}
 <div id="body"></div>
 </div></main>
 <section id="director"><div class="between" id="dockHead"><strong class="row" id="directorTitle"></strong><button data-act="fold" id="fold" title="Toggle chat"></button></div><div id="conversation"></div>
-<form id="compose"><div class="row"><select id="target" aria-label="Director project"></select><select id="intent" aria-label="Action"><option value="ask">Ask</option><option value="goal">Delegate</option></select></div><textarea required maxlength="5000" rows="3" id="request" placeholder="Ask about the project…"></textarea><div class="between"><span id="using"></span><button class="primary" id="send" type="submit">Send</button></div></form></section>
+<form id="compose"><div class="row"><select id="target" aria-label="Director project"></select><select id="intent" aria-label="Action"><option value="ask">Ask</option><option value="goal">Delegate</option></select></div><label class="between pinrow">Reasoning <select aria-label="Director chat reasoning" id="chatPin"></select></label><textarea required maxlength="5000" rows="3" id="request" placeholder="Ask about the project…"></textarea><div class="between"><span id="using"></span><button class="primary" id="send" type="submit">Send</button></div></form></section>
 <section id="inspect" hidden></section>
 <dialog id="modal"><form id="editor"><h2 id="modalTitle"></h2><div id="fields"></div><p class="sub" id="terms"></p><p id="modalError" role="alert" hidden></p><div class="actions"><button type="button" data-act="dismiss">Cancel</button><button class="primary" type="submit" id="submit">Create</button></div></form></dialog>
 <script>

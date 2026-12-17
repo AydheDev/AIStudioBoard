@@ -123,3 +123,11 @@ dialog .actions{position:sticky;background:var(--surface);bottom:-24px;padding:1
  aside button{width:100%}
  .frame{padding-bottom:80px}
 }
+.pinrow{gap:6px;font-size:12px;color:var(--muted);margin:6px 0}
+#compose #chatPin{width:106px;padding:4px}
+#inspect .pinrow select{width:145px}
+.patch{font:12px/1.5 Consolas,monospace;background:#101218;padding:9px;white-space:pre-wrap;max-height:310px;overflow:auto;user-select:text}
+.changes{font-size:12px;line-height:1.55;padding:12px;margin:10px 0;user-select:text}
+.changes b{color:var(--accent)}
+.usage{font-size:11.5px;color:var(--muted);line-height:1.55}
+#workmode{background:#242332;border:1px solid #3b3850;border-radius:10px;padding:0 12px 10px;margin-top:8px}

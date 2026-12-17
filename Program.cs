@@ -22,11 +22,14 @@ public sealed class StudioWindow : Form
     string? candidate;
     string? pairingIssue;
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
-    [STAThread] static void Main()
+    [STAThread] static void Main(string[] args)
     {
+        if(args.FirstOrDefault()=="--install-release"){AutoUpdate.Install(args);return;}
         using var owned = new Mutex(true,@"Local\StudioBoard.Desktop.v2",out bool first);
         using var focus = new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\StudioBoard.Desktop.v2.Show");
         if(!first){focus.Set();return;}
+        if(args.FirstOrDefault()=="--skip-update")AutoUpdate.Status="Update failed · using previous version";
+        else if(AutoUpdate.Check())return;
         ApplicationConfiguration.Initialize();
         using var window = new StudioWindow();
         using var tick = new System.Windows.Forms.Timer { Interval=300 };
@@ -153,7 +156,7 @@ public sealed class StudioWindow : Form
             if(type=="sync"){
                 ready=true;
                 using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-                Post(new {type="startup",enabled=key?.GetValue("StudioBoard")!=null});
+                Post(new {type="startup",updates=AutoUpdate.Status,enabled=key?.GetValue("StudioBoard")!=null});
                 if(pending!=null)view.CoreWebView2.PostWebMessageAsJson(pending);
                 if(pairingIssue!=null)Post(new {type="problem",message=pairingIssue});
                 if(!running){Post(new {type="disconnected",message="Check your Node.js installation and restart Studio Board."});return;}
@@ -215,11 +218,11 @@ public sealed class StudioWindow : Form
                 worker.StandardInput.WriteLine("{\"type\":\"unpair\"}");Post(new {type="unpaired"});return;
             }
             if(type=="pick"){
-                using var dialog=new FolderBrowserDialog {UseDescriptionForTitle=true,Description="Choose a local project for read-only Codex tasks",ShowNewFolderButton=false};
+                using var dialog=new FolderBrowserDialog {UseDescriptionForTitle=true,Description="Choose a local Git project",ShowNewFolderButton=false};
                 if(dialog.ShowDialog(this)==DialogResult.OK)Post(new {type="folder",path=dialog.SelectedPath,name=Path.GetFileName(dialog.SelectedPath)});
                 return;
             }
-            if(type is "add" or "pilot" or "new" or "sync" or "cancel" or "move" or "settings" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "testAction" or "relay"){
+            if(type is "add" or "pilot" or "new" or "sync" or "cancel" or "move" or "settings" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "testAction" or "relay" or "chatEffort"){
                 if(!running||worker.HasExited)throw new IOException();
                 worker.StandardInput.WriteLine(msg.GetRawText());
             }

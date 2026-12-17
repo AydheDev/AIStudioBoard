@@ -1,6 +1,19 @@
-# Studio Board 0.4.0 for Windows x64
+# Studio Board 0.5.1 for Windows x64
 
-Open **Studio Board.exe** to see local Codex activity. Windows needs the .NET 10 Desktop Runtime, Microsoft Edge WebView2, Node.js 24 or newer and a signed-in Codex CLI. Use Git for Windows for connected projects. This is an unsigned local build. No separate MCP registration is required.
+Open **Studio Board.exe** to see local Codex activity. Windows needs the .NET 10 Desktop Runtime, Microsoft Edge WebView2, Node.js 24 or newer and a signed-in Codex CLI. Use Git for Windows for connected projects. Studio Board verifies its local release manifest. The executable has no Windows Authenticode certificate. No separate MCP registration is required.
+
+## Ask an agent to implement something
+
+1. Choose a Git-connected project and open **Settings → Repository and tests**. Enable implementation. Enter the currently checked-out local branch and comma-separated tracked folders such as `src, Tests`. Use `@root` for files at the root. Enter a trusted test command and choose availability. Use **request** for manual starts or **available** for automatic starts.
+2. Select **New goal → Single specialist**. Name a role and choose **Implement task** for a change that does not finish a goal or milestone. Describe the required behaviour. Use **Complete goal** or **Complete milestone** for finishing work. Each of these waits for approval to merge.
+3. For a team, choose **Delegate a goal**. The manager labels each step as analysis, intermediate work or completion. The board always holds the last implementation step of a delegated goal or milestone for review. Open **Network** to follow progress, **Tests** to inspect the exact commit being tested and **Inbox** to review a diff and approve a merge. Accepting the Director's final report is a separate action.
+4. The board serialises writers in a checkout. Changes land only on the configured local branch. No push or remote repository is required. A rejected or unsuccessful candidate stays on its task branch for inspection. The inspector shows the folder and branch. Review retained worktrees with `git worktree list`. Keep any wanted edits before removing one.
+
+**How changes are isolated.** Agents use Studio MCP to list and read project files. Only an implementation specialist gets the editor. It creates or replaces UTF-8 text in the allowed scope in a Git sparse worktree under `%USERPROFILE%\\.codex\\worktrees`. Git includes parent files in cone mode. The editor still enforces scope, rejects links, hidden paths and selected sensitive files, and limits files to 2 MB. No binary asset editing or file deletion through MCP. An empty diff goes to review.
+
+**Merge conditions.** The board creates one local commit, checks scope and whitespace, and queues tests on that commit. Fast-forward requires the same target branch and starting commit, a clean checkout and candidate, unchanged permissions and a matching passed check. Supervised work and sensitive changes such as release scripts or package metadata also need approval. Successful integration releases clean worktrees with no ignored output. A scheduled agent may wait for its test window. If another task moved the target, review or restart on the new base. The board does not force-merge, reset or stash user work.
+
+**Test coverage.** Default tests use the sparse checkout. Include the required test and source directories or enable **Expand to a full checkout for tests**. Expansion materialises the remaining tracked files in the candidate and can require considerable disk space. It does not copy ignored build products. Project test commands run with the Windows user's privileges, including any code they load from the candidate. Only enable this for projects and commands you trust. The Studio Board project uses its primary checkout's verification script, which stages its small desktop sources under the ignored obj folder, reuses installed dependencies, runs the Node tests, builds .NET and runs Windows checks.
 
 ## Try a team in two minutes
 
@@ -23,7 +36,8 @@ Expected answers are **15** and **23**. A successful two-specialist goal uses si
 ## Control work
 
 - Use **Settings → Scope** for studio or project defaults. Initial limits are two concurrent turns, three specialists per goal, ten minutes per turn and a high reasoning ceiling. The manager estimates task complexity. The runner selects from the installed Codex catalogue. You can override model and reasoning when starting work or through **Overrides** on a paused or pending task. Check the displayed turn limit before starting. Each turn uses your Codex allowance.
-- **Approve team plan** waits before launching specialists. **Semi-autonomous** is the default. It and **Autonomous** currently dispatch validated plans automatically. Both require final goal approval. Autonomous file integration is pending.
+- **Approve team plan** waits before launching specialists. **Semi-autonomous** is the default. It and **Autonomous** currently dispatch validated plans automatically. Both require final goal approval. Eligible intermediate changes integrate after tests.
+- **Chat reasoning** appears in managed task details. The Director composer also has a reasoning selector. Choose an effort supported by the model and ceiling. The pin affects later turns in that saved chat, including follow-ups from the board. Automatic restores the task's configured selection. Outside chats remain view-only. Task details report input, cached input as a subset of input, and output. A parent totals its team. Older records can lack this breakdown. Token counts are not a bill.
 - **Pause** interrupts the current turn. **Resume** starts another attempt and can consume more allowance. A changed Git commit pauses affected work. **Cancel** stops unfinished children. Queued assignments can resume on relaunch. Use the tray and sign-in toggles under studio settings for background operation. From the tray, choose **Exit** to quit.
 - **Kanban** follows execution until you drag a card. Use **Reset column** to restore automatic placement. Edit column names in studio settings. **History** retains managed jobs. **Search** matches words in local tasks, notes, messages and recent sessions.
 
@@ -35,7 +49,7 @@ Choose **Add project** and select a local Git root with at least one commit. Ear
 2. Choose **reserved** to hold queued checks, **request** to require **Run once**, **available** to start when free, or **scheduled** to allow starts on selected local days and hours. An overnight window belongs to its starting day. Leave the app running. A window controls start times. Running tests can finish later.
 3. Save, open **Tests** and choose **Queue test**. One local test runs at a time across the studio. The launcher checks the clean working tree, commit and executable selection. It leaves branches in place. Ordinary failures can retry once by default. One-off approvals cover a single attempt. **Ask a tester** opens an editable draft for a specialist. Redact logs before sending.
 
-**Trust boundary.** Codex turns request the read-only sandbox. A configured test program runs with your Windows permissions and can modify files or contact services. Use trusted repositories and commands, keep other writers out during a test and review any changes. The queue checks Git state before and after execution. It cannot lock out external tools or detect every change to ignored files. The app does not create sparse worktrees, merge code or roll back edits.
+**Trust boundary.** Shell commands stay read-only. The Studio MCP editor writes to the approved worktree. A configured test program runs with your Windows permissions and can modify files or contact services. Use trusted repositories and commands, keep other writers out during a test and review any changes. The queue checks Git state before and after execution. It cannot lock out external tools or detect every change to ignored files. Manual queue entries target the current project checkout. Candidate tests target their isolated branch.
 
 ## Protect project knowledge
 
@@ -74,10 +88,14 @@ Sharing is off until you set it up. If you have no private folder that already s
 - **Stale** means a session has gone quiet for about three minutes or monitoring failed. A long operation may still be running. **Offline** means the last report from another PC is over 90 seconds old. **Unknown** means the available events do not establish the state.
 - The monitor sees up to 1,000 recent saved sessions per PC in the current Codex profile. Unpaired devices, cloud-only work, another Windows account, external ephemeral sessions and activity absent from saved events may be missing. A very short turn can fall between checks. The app can observe outside sessions but cannot control them.
 
+## Startup updates
+
+At launch the app checks `%LOCALAPPDATA%\\StudioBoard\\Releases\\stable.json`. It verifies the version, executable hash and ECDSA signature with the public key built into the app. If a newer release is available it replaces the local executable, keeps the previous file as `Studio Board.exe.previous` and restarts. If validation fails, the installed copy stays in use. Open **Settings** to check the update status. Keep the file named **Studio Board.exe** in a user-writable folder.
+
+The release channel is local. Git commits alone do not publish updates. Build and validate a newer version, then run `./Publish-Release.ps1 -Executable './publish/Studio Board.exe'` with PowerShell 7 on the signing account. The private key is a non-exportable Windows CNG key named `StudioBoard.Release.v1`. It is separate from the source and ZIP. Back up the release folder to distribute a signed build to a trusted PC using the same local folder structure. This channel does not fetch public internet builds or run git pull. Launch with `--skip-update` to skip a check for troubleshooting.
+
 ## Verification and source
 
-The 17 December 2026 test used four real Codex chats in an isolated board database. The two specialists passed a dependency through MCP and calculated 15 and 23. The manager and Director resumed their respective threads. The test harness accepted the result after checking the approval state. These chats may appear under QA Playground in Live tasks.
+An isolated live Codex specialist used MCP to edit a source file while a separate folder stayed outside the sparse checkout. The target retained its old contents before testing. The board rejected missing and mismatched checks and a dirty destination, then passed a real test, fast-forwarded the target and released the worktree. Earlier testing confirmed two specialists, a manager and a Director exchanged results over six Codex turns.
 
-The packaged app detected an active desktop chat, model, effort and current update and retained existing projects. All 32 Node checks and six Windows checks passed. Two simulated devices exchanged encrypted reports locally. Pairing across physical PCs, a real game test suite and round-trip editing in the ChatGPT desktop UI remain unverified.
-
-Rebuild from the separate **Source** folder with the .NET 10 SDK. In PowerShell run `npm ci`, `npm run build`, `npm test` and `dotnet run --project Verification/Verify.csproj -c Release`. Output is under **publish**. The release was built with Node.js 26 and tested with Codex CLI 0.166.0.
+Rebuild from the separate **Source** folder with the .NET 10 SDK. In PowerShell run `npm ci`, `npm run build`, `npm test` and `dotnet run --project Verification/Verify.csproj -c Release`. Output is under **publish**. To verify the app's own checkout run `node verify-source.mjs` after installing dependencies. Testing used Node.js 26 and Codex CLI 0.166.0 on Windows x64. Physical cross-PC operation and game-specific test suites were not tested.

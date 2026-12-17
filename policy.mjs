@@ -3,7 +3,7 @@ import {resolve,join,isAbsolute} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {mkdirSync,existsSync,writeFileSync,readFileSync,readdirSync,unlinkSync,realpathSync} from 'node:fs';
 import {root} from './store.mjs';
-export const defaults={limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',reuse:true};
+export const defaults={limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',target:'',writes:false,fullTest:false,reuse:true};
 const levels=['none','minimal','low','medium','high','xhigh','max','ultra','persistent'];
 export function validate(raw){
  const r={};
@@ -44,7 +44,8 @@ export function inWindow(p,now=new Date()){
  return p.days.includes(over&&t<p.end?(now.getDay()+6)%7:now.getDay())&&(over?t>=p.start||t<p.end:t>=p.start&&t<p.end);
 }
 export function git(path,args,extra={}){
- return execFileSync('git',['-c','core.hooksPath=NUL','-c','core.fsmonitor=false','-C',path,...args],{encoding:'utf8',windowsHide:true,stdio:'pipe',timeout:30000,maxBuffer:8*1024*1024,env:{...process.env,GIT_TERMINAL_PROMPT:'0',GIT_OPTIONAL_LOCKS:'0'},...extra}).trim();
+ const {hooks=false,...options}=extra;
+ return execFileSync('git',[...(hooks?[]:['-c','core.hooksPath=NUL']),'-c','core.fsmonitor=false','-C',path,...args],{encoding:'utf8',windowsHide:true,stdio:'pipe',timeout:30000,maxBuffer:8*1024*1024,env:{...process.env,GIT_TERMINAL_PROMPT:'0',GIT_OPTIONAL_LOCKS:'0'},...options}).trimEnd();
 }
 export function revision(path){
  try{
@@ -102,4 +103,12 @@ export function settings(s,home=root){
   s.event(id,'relay','Owner shared an edited excerpt with '+to.name);
  }
  return {get,read,put,files,remember,restore,snapshot,dir,importNotes,relay};
+}
+export function pinEffort(store,catalog,j,value){
+ const policy=JSON.parse(j.policy||'{}');
+ if(typeof value!=='string')throw Error('Choose a reasoning effort.');
+ if(value)choose(catalog,{...defaults,...policy,model:j.model,effort:value});
+ const key=j.thread||null;
+ store.q("UPDATE jobs SET pin=?,normalEffort=coalesce(normalEffort,effort),effort=CASE WHEN status IN ('waiting','queued','paused') THEN coalesce(?,normalEffort,effort) ELSE effort END WHERE pid=? AND (id=? OR thread=?)",value||null,value||null,j.pid,j.id,key);
+ store.event(j.id,'effort','Chat reasoning · '+(value||'automatic')+' · next turn');
 }

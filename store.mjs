@@ -8,7 +8,7 @@ import {z} from 'zod';
 export const root=resolve(process.env.STUDIO_BOARD_DATA||join(process.env.LOCALAPPDATA,'StudioBoard','desktop'));
 export const scratch=join(root,'playground');
 export const roleSchema=z.string().trim().min(1).max(52).regex(/^[\p{L}\p{N}][\p{L}\p{N} .+&()'’/#_-]*$/u);
-const taskSpec=z.object({role:roleSchema,title:z.string().trim().min(1).max(110),brief:z.string().trim().min(1).max(3500),dependsOn:z.array(z.number().int().positive()).max(4),complexity:z.enum(['routine','standard','complex']).optional()});
+const taskSpec=z.object({delivery:z.enum(['read','intermediate','goal','milestone']).optional(),role:roleSchema,title:z.string().trim().min(1).max(110),brief:z.string().trim().min(1).max(3500),dependsOn:z.array(z.number().int().positive()).max(4),complexity:z.enum(['routine','standard','complex']).optional()});
 export const planSchema=z.array(taskSpec).min(1).max(5);
 export function validatePlan(tasks,max){
   const parsed=planSchema.safeParse(tasks);
@@ -33,7 +33,7 @@ export function open(dir=root){
     'CREATE INDEX IF NOT EXISTS ixjob ON events(job); CREATE INDEX IF NOT EXISTS ixtarget ON events(target);');
   const q=(s,...p)=>db.prepare(s).run(...p),one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p);
   const columns=new Set(all('PRAGMA table_info(jobs)').map(c=>c.name));
-  for(const [k,v] of Object.entries({lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
+  for(const [k,v] of Object.entries({lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
     if(!columns.has(k))db.exec('ALTER TABLE jobs ADD COLUMN '+k+' '+v);
   }
   db.exec("CREATE TABLE IF NOT EXISTS memory(id TEXT PRIMARY KEY,pid TEXT REFERENCES projects,body TEXT,source TEXT,created INTEGER); CREATE TABLE IF NOT EXISTS receipts(seq INTEGER PRIMARY KEY,at INTEGER); CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY,task TEXT REFERENCES jobs,created INTEGER,status TEXT,details TEXT,ended INTEGER);");
@@ -70,6 +70,7 @@ export function open(dir=root){
     const id=randomUUID(),state=parent&&!ok(parent.status)?'waiting':'queued';
     q('INSERT INTO jobs(id,pid,role,title,brief,phase,source,status,created,sample,model,effort,cap,lead) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,role.trim(),title.trim().slice(0,110),brief.trim(),phase,source,state,Date.now(),sample,settings.model||null,settings.effort||null,settings.cap||null,settings.lead||null);
     q('UPDATE jobs SET policy=?,priority=?,revision=?,reason=?,follow=? WHERE id=?',settings.policy||null,settings.priority??1,settings.revision||null,settings.reason||null,settings.follow||null,id);
+    q('UPDATE jobs SET normalEffort=effort WHERE id=?',id);
     event(id,'queued',state==='waiting'?'Waiting for '+parent.role:'Queued for '+role);
     return id;
   }
@@ -81,7 +82,7 @@ export function open(dir=root){
       if(lead?.phase!=='director'||lead.status!=='running'||!lead.plan||children(id).length)throw Error('No pending lead plan.');
       const tasks=validatePlan(JSON.parse(lead.plan),lead.cap),ids=[];
       for(const t of tasks){
-        const child=create(lead.pid,t.role,t.title,t.brief,null,'worker',null,{model:lead.model,effort:lead.effort,lead:id,policy:lead.policy,priority:lead.priority,revision:lead.revision,...choose(t)});
+        const child=create(lead.pid,t.role,t.title,t.brief,null,'worker',null,{model:lead.model,effort:lead.effort,lead:id,policy:lead.policy,priority:lead.priority,revision:lead.revision,...choose(t,tasks)});
         for(const n of t.dependsOn)q('INSERT INTO deps VALUES(?,?)',child,ids[n-1]);
         if(t.dependsOn.length){
           q("UPDATE jobs SET status='waiting',activity='Waiting for inputs' WHERE id=?",child);
@@ -101,6 +102,15 @@ export function open(dir=root){
       if(kind==='assign_work'){
         if(me.phase!=='director'||me.plan)throw Error('Only the planning lead may assign work once.');
         const tasks=validatePlan(args.tasks,me.cap);
+        const mode=JSON.parse(me.policy||'{}').delivery;
+        if(mode){
+          if(tasks.some(t=>!t.delivery)||tasks.every(t=>t.delivery==='read'))throw Error('Give each task a delivery category. Assign at least one implementer.');
+          const writers=tasks.filter(t=>t.delivery!=='read');
+          if(mode==='goal'||mode==='milestone'){
+            const last=writers.at(-1);
+            if(last.delivery==='intermediate'||mode==='milestone')last.delivery=mode;
+          }
+        }else for(const t of tasks)delete t.delivery;
         q('UPDATE jobs SET plan=? WHERE id=?',JSON.stringify(tasks),id);
         event(id,'plan','Plan validated. Assignments start after this turn.');
         return {accepted:tasks.length,roles:tasks.map(t=>t.role)};
@@ -154,7 +164,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.4.0'});
+  const server=new McpServer({name:'studio-link',version:'0.5.1'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
@@ -162,7 +172,17 @@ export async function serve(id){
     });
   }
   const me=store.job(id);
-  if(me?.phase==='director')tool('assign_work','Submit one plan. Give each specialist a functional role, title, brief and dependsOn. Dependencies are 1-based earlier indices. Independent tasks use []. Maximum '+me.cap+'.',{tasks:planSchema});
+  if(me?.status==='running'&&store.project(me.pid)?.path){
+    const {fileTools,editInTree}=await import('./files.mjs');
+    for(const [name,[description,inputSchema,readOnlyHint]] of Object.entries(fileTools)){
+      if(!readOnlyHint&&!me.changes)continue;
+      server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
+        try{return {content:[{type:'text',text:JSON.stringify(editInTree(store,id,name,args))}]}}
+        catch(e){return {isError:true,content:[{type:'text',text:e.message}]}}
+      });
+    }
+  }
+  if(me?.phase==='director')tool('assign_work','Submit one plan. When implementing specify delivery for each task. Give each specialist a functional role, title, brief and dependsOn. Dependencies are 1-based earlier indices. Independent tasks use []. Maximum '+me.cap+'.',{tasks:planSchema});
   if(['collect','wrap'].includes(me?.phase))tool('collect_work','Read every result and failure from this lead assignment.',{},true);
   tool('list_tasks','List other recent assignments in this project only.',{},true);
   tool('publish_handoff','Store your concise findings for the next assigned specialist. Replaces your earlier handoff.',{content:z.string().min(1).max(6000)});

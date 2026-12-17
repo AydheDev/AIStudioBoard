@@ -1,3 +1,4 @@
+import {testPath} from './integration.mjs';
 import {spawn,execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {revision,git,inWindow} from './policy.mjs';
@@ -24,22 +25,23 @@ export function launcher(s,prefs,alert=()=>{}){
  function update(id,status,msg){
   q('UPDATE checks SET status=?,details=?,ended=? WHERE id=?',status,msg,['passed','failed','cancelled','review'].includes(status)?Date.now():null,id);
  }
- function enqueue(pid){
+ function enqueue(pid,task=null,candidate=null){
   const p=project(pid),cfg=prefs.read(pid);
   if(!p?.path||!cfg.test)throw Error('Choose a test executable in project Settings first.');
-  const head=revision(p.path);
-  if(!clean(p.path))throw Error('The checkout has changes. Commit or review them before queueing a test.');
+  const head=candidate?.commit||revision(p.path);
+  if(!task&&!clean(p.path))throw Error('The checkout has changes. Commit or review them before queueing a test.');
   const id=randomUUID(),cmd=JSON.stringify(command(cfg.test));
-  if(one("SELECT id FROM checks WHERE pid=? AND status IN ('queued','running','approval')",pid))throw Error('A test is already pending for this project.');
-  q('INSERT INTO checks(id,pid,created,status,details,revision,command,attempt) VALUES(?,?,?,?,?,?,?,0)',id,pid,Date.now(),'queued','Waiting for an available slot.',head,cmd);
-  tick();return id;
+  if(!task&&one("SELECT id FROM checks WHERE pid=? AND task IS NULL AND status IN ('queued','running','approval')",pid))throw Error('A test is already pending for this project.');
+  q('INSERT INTO checks(id,pid,task,created,status,details,revision,command,attempt) VALUES(?,?,?,?,?,?,?,?,0)',id,pid,task,Date.now(),'queued','Waiting for an available slot.',head,cmd);
+  if(!task)tick();return id;
  }
  function launch(c){
   const p=project(c.pid),cfg=prefs.read(c.pid);
   if(!p?.path||!cfg.test||c.command!==JSON.stringify(command(cfg.test)))throw Error('Test configuration changed. Queue a new check.');
-  if(c.revision!==revision(p.path)||!clean(p.path))throw Error('Workspace or commit changed. Review it and queue a new check.');
+  const cwd=c.task?testPath(s,cfg,c,true):p.path;
+  if(c.revision!==revision(cwd)||!clean(cwd))throw Error('Workspace or commit changed. Review it and queue a new check.');
   const [app,...args]=JSON.parse(c.command),n=c.attempt+1,tag=c.revision.slice(0,8)+' · attempt '+n;
-  const child=spawn(app,args,{cwd:p.path,windowsHide:true,shell:false,stdio:['ignore','pipe','pipe']});
+  const child=spawn(app,args,{cwd,windowsHide:true,shell:false,stdio:['ignore','pipe','pipe']});
   const token=current={child,reason:''};
   q("UPDATE checks SET status='running',attempt=?,details=? WHERE id=?",n,'Running · '+tag,c.id);
   let output='';
@@ -54,7 +56,8 @@ export function launcher(s,prefs,alert=()=>{}){
    if(closing){update(c.id,'approval','Interrupted. Check the workspace before running again.');return}
    if(token.reason==='Cancelled')status='cancelled';
    else try{
-    if(c.revision!==revision(p.path)||!clean(p.path)){status='review';detail+=' · Workspace changed during test'}
+    if(c.task)testPath(s,prefs.read(c.pid),c);
+    if(c.revision!==revision(cwd)||!clean(cwd)){status='review';detail+=' · Workspace changed during test'}
     else if(!token.reason&&code===0)status='passed';
     else if(!token.reason&&n<=cfg.retries&&cfg.availability!=='request'&&!c.manual){status='queued';detail+=' · Retry pending'}
    }catch{status='review';detail+=' · Cannot verify workspace'}
@@ -66,7 +69,7 @@ export function launcher(s,prefs,alert=()=>{}){
   if(closing||current)return;
   for(const c of all("SELECT * FROM checks WHERE status IN ('queued','approval') ORDER BY rowid")){
    const cfg=prefs.read(c.pid);
-   if(c.status==='approval')continue;
+   if(c.status==='approval'||(c.task&&s.job(c.task)?.status==='paused'))continue;
    if(cfg.availability==='request'){update(c.id,'approval','Waiting for permission to run once.');continue}
    if(!inWindow(cfg,now))continue;
    try{launch(c);return}catch(e){update(c.id,'review',e.message);alert('Check test settings',project(c.pid)?.name||'Project')}
@@ -79,6 +82,7 @@ export function launcher(s,prefs,alert=()=>{}){
    if(c.status==='running'&&current){current.reason='Cancelled';killTree(current.child)}
    else update(id,'cancelled','Cancelled before start.');
   }else if(a==='run'&&c.status==='approval'){
+   if(c.task&&s.job(c.task)?.status==='paused')throw Error('Resume this task first.');
    if(current)throw Error('Wait for the current test to finish.');
    if(prefs.read(c.pid).availability==='reserved')throw Error('The workspace is reserved. Change availability in Settings first.');
    try{launch({...c,manual:true})}catch(e){update(c.id,'review',e.message)}
