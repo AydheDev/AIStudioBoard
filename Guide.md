@@ -1,13 +1,21 @@
-# Studio Board 0.6.1 for Windows x64
+# Studio Board 0.6.2 for Windows x64
 
 Open **Studio Board.exe** to see local Codex activity. Windows needs the .NET 10 Desktop Runtime, Microsoft Edge WebView2, Node.js 24 or newer and a signed-in Codex CLI. Use Git for Windows for connected projects. Studio Board verifies its local release manifest. The executable has no Windows Authenticode certificate. No separate MCP registration is required.
+
+## Create agents from ChatGPT or the Director
+
+Ask “List the existing Studio Board specialists for AC Evo Career. Create only the missing roles from our plan using the Studio Board API.” Check the project and specify whether new agents should implement changes. Default assignments are read-only.
+
+The Studio Board plugin exposes `studio_board_list_projects`, `studio_board_list_agents` and `studio_board_create_agents` to ChatGPT. A Director in Ask mode has the same tools for its own project. A specialist has no creation tool. If the integration is missing, restart ChatGPT to reload its tools. Never automate the desktop to create agents.
+
+The API returns real assignment IDs. Use a stable key for each task. An identical retry returns the existing ID. A different request cannot reuse that key. Each batch must fit the project cap. The live Board scheduler runs eligible assignments under its existing concurrency limit. Supervised assignments wait in **Inbox** until you select **Approve and start**. Project Git restrictions, test settings and approval gates also apply to API-created work.
 
 ## Continue a conversation
 
 - Choose **Ask** for a Director question. When a Director turn is running in Studio Board, **Steer** adds guidance to that turn. **New chat** starts separately. To direct a specific agent, open its task. For a waiting team, **Queue** saves guidance until its next turn. A pending approval still needs a decision.
 - Select a suggested reply or type its first words and press Tab. Edit the draft before sending. Suggestions never send messages or approve changes. Open **Task details & settings** for reasoning, token counts, related tasks and Git information.
 - For a failed Director question, select **Edit and retry**. Review the draft. For replies to an existing saved chat, check **Use ChatGPT if locked** before sending. If the chat is available, Studio Board resumes it. If another app holds it open, the reply is queued in that exact Codex thread. Without the check mark the message stays on the board if locked. A failed resume never starts a separate conversation.
-- Queued messages use the receiving app’s model, tools and permissions. Only the message you typed goes to the original chat. This is for follow-ups, never for delegating, merging or approving work. If you already sent the same request in ChatGPT, do not resend it. Open the chat in ChatGPT if delivery stalls. **Withdraw from queue** removes a message only while it remains queued. Steer active ChatGPT turns in ChatGPT.
+- Queued messages use the receiving app’s model, tools and permissions. Director messages include a short routing note with the project ID and instructions to manage agents only through the Studio Board tools. Direct assignment requests can use the plugin. Testing, merges and approvals remain under Studio Board control. If you already sent the same request in ChatGPT, do not resend it. Open the chat in ChatGPT if delivery stalls. **Withdraw from queue** removes a message only while it remains queued. Steer active ChatGPT turns in ChatGPT.
 - Studio Board matches the reply by message ID and continues checking after a restart. It preserves the saved thread with its usual context limits. The board itself shows recent activity and the replies it tracks. It does not mirror every message from the other app.
 - **Archive** hides a finished or failed assignment locally. **Hide** is available on finished external sessions. Use **History → Archived → Restore** to bring one back. Chat history, Git branches and worktrees are preserved.
 

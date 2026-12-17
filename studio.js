@@ -77,7 +77,7 @@ function updateIntent(){
  const external=mode==='ask'&&prior&&fleet.tasks.find(t=>t.chat===prior.thread&&t.external&&t.status==='running');
  const blocked=mode==='ask'&&!running&&prior&&(writerBlocked(prior)||external);
  const changed=steerTarget&&mode==='ask'&&(!running||running.id!==steerTarget.id||steerTarget.turnId&&running.turnId!==steerTarget.turnId);
- const message=pending?'Waiting for ChatGPT in this chat.':changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):shared?'Same chat. If locked, ChatGPT uses its own model and permissions.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Starts a separate conversation.':mode==='goal'?'Review the plan before starting.':prior?'Continuing the Director chat':'Starting a Director chat';
+ const message=pending?'Waiting for ChatGPT in this chat.':changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):shared?'Same chat · ChatGPT settings if locked. Agent requests include API-only instructions.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Starts a separate conversation.':mode==='goal'?'Review the plan before starting.':prior?'Continuing the Director chat':'Starting a Director chat';
  const bar=$('routing');bar.textContent=message;bar.classList.toggle('steering',!!running);
  $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?'Review':pending?'Waiting':shared?'Send':blocked?'Retry':'Send';
  $('request').placeholder=running?'Add guidance to this turn…':mode==='goal'?'Describe a goal for the team…':mode==='fresh'?'Start a new conversation…':'Ask about the project…';
@@ -154,7 +154,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.1';
+ $('notice').textContent='Studio Board  0.6.2';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -298,7 +298,7 @@ function drawInspect(){
  (j.status==='approval'&&j.phase==='director'?JSON.parse(j.plan).map((x,i)=>'<article class="planItem"><strong>'+(i+1)+'. '+esc(x.role)+'</strong>'+answer(x.brief)+(x.dependsOn.length?'<small>After step '+esc(x.dependsOn.join(', '))+'</small>':'')+'</article>').join(''):'')+
  (candidate?.stage==='merged'?'<p class="now">Tests passed and changes merged.</p>':'')+
  '<div class="row wrap chatTools">'+chatLink(j.saved&&j.thread)+archiveButton(j)+
- (desktopPending(j)?withdrawButton(j):j.status==='paused'?btn('resume',j.id,'Resume','primary'):['queued','waiting','running'].includes(j.status)?btn('pause',j.id,'Pause','link'):'')+
+ (desktopPending(j)?withdrawButton(j):j.status==='paused'?btn('resume',j.id,j.activity==='Awaiting your approval to start'?'Approve and start':'Resume','primary'):['queued','waiting','running'].includes(j.status)?btn('pause',j.id,'Pause','link'):'')+
  (['failed','interrupted','review'].includes(j.status)&&!j.saved?btn('reuse',j.id,'Start over…','link'):'')+'</div>'+
  more+'</div>'+(j.status==='approval'?decision(j,candidate):replyBox(j));
  const same=box.dataset.job===opened;
@@ -368,7 +368,7 @@ const values=()=>({model:val('model'),effort:val('effort'),max:val('max'),autono
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.1 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.2 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':

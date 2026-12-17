@@ -1,5 +1,11 @@
 // Sending and observation are separate. The local scheduler never runs a queued
 // desktop submission, even after a crash. Match the user item by client id only.
+export function sharedInput(j){
+ const text=value=>({type:'text',text:value,text_elements:[]});
+ const input=[text(j.brief)];
+ if(j.phase==='ask')input.push(text('\n\n[Studio Board Director routing for project '+j.pid+'] For Studio Board agent management, use only the built-in studio_board_list_projects, studio_board_list_agents and studio_board_create_agents MCP tools. Only create agents if explicitly requested above. Check the existing roles and project cap first. Do not use Computer Use, UI automation, shell commands or database edits for agent management. If these tools are missing, report that the Studio Board plugin needs to reload and stop.'));
+ return input;
+}
 export const relayed=j=>['sending','queued','responding'].includes(j?.bridge);
 export function mayRelay(j){
  return !!(j?.saved&&j.thread&&j.follow&&!j.lead&&!j.source&&!j.changes&&!j.prior&&['ask','custom'].includes(j.phase));
@@ -31,7 +37,7 @@ export function sharedChat(s,request,settle,refresh,closing){
   s.event(id,'shared','Sending the message to the original chat');
   refresh();
   try{
-   const {queuedSubmission}=await request('thread/queue/add',{threadId:j.thread,clientUserMessageId:id,input:[{type:'text',text:j.brief,text_elements:[]}]});
+   const {queuedSubmission}=await request('thread/queue/add',{threadId:j.thread,clientUserMessageId:id,input:sharedInput(j)});
    if(closing())return;
    if(queuedSubmission?.clientUserMessageId!==id)throw Error('Missing receipt');
    update(id,'queued','Queued in the same chat. Open it in ChatGPT if it stays queued.');

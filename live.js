@@ -70,7 +70,7 @@ function guide(){
  const tips=[
  ['1   Find work','Live tasks refreshes automatically. Choose Active for work in progress. The last visible Codex update can appear on this PC. Stale means no new activity for three minutes.'],
  ['2   Organise projects','Choose Add project and select the root of a Git repository. Folder matching is automatic. Click Unassigned or the project on a task to move it. Choose Group by → Project to see all projects together.'],
- ['3   Delegate work','New goal starts a Director, a project manager and a bounded team. Monitor Network or Kanban. Check Inbox for approvals. Ask handles a single question without delegation. Open saved chats in ChatGPT from a task.'],
+ ['3   Delegate work','New goal starts a Director, a project manager and a bounded team. Monitor Network or Kanban. Check Inbox for approvals. Ask can create named specialists through the Studio Board API when you explicitly request them. Open saved chats in ChatGPT from a task.'],
  ['4   Implement a change','In project Settings enable sparse worktrees, choose the checked-out branch, editable folders, a test program and availability. Under New goal choose Single specialist and Implement task for an intermediate change. Goal and milestone merges wait in Inbox.'],
  ['5   Reply or steer','While the Director works, Ask becomes Steer. Select a suggestion to edit it before sending. A waiting team receives guidance only through its own task. Use Edit and retry for an older failed message.'],
  ['6   Archive old work','Choose Archive on a finished or failed task. Open History → Archived to restore it.'],

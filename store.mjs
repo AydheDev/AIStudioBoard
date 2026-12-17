@@ -170,7 +170,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.6.1'});
+  const server=new McpServer({name:'studio-link',version:'0.6.2'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
@@ -178,6 +178,10 @@ export async function serve(id){
     });
   }
   const me=store.job(id);
+  if(me?.status==='running'&&me.phase==='ask'){
+    const {registerAgentTools}=await import('./agent-api.mjs');
+    registerAgentTools(server,{store,source:id});
+  }
   if(me?.status==='running'&&store.project(me.pid)?.path){
     const {fileTools,editInTree}=await import('./files.mjs');
     for(const [name,[description,inputSchema,readOnlyHint]] of Object.entries(fileTools)){

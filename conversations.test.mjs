@@ -9,7 +9,7 @@ import {setImmediate as later} from 'node:timers/promises';
 import {open} from './store.mjs';
 import {session,writerConflict,failureDetail,conflictText} from './session.mjs';
 import {archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
-import {sharedChat,mayRelay,relayed} from './shared.mjs';
+import {sharedChat,mayRelay,relayed,sharedInput} from './shared.mjs';
 import {fleet} from './fleet.mjs';
 function fixture(t){
  const dir=mkdtempSync(join(tmpdir(),'conversations-')),s=open(dir);
@@ -143,6 +143,8 @@ function sharedFixture(t){
   requests.push(method);
   if(method==='thread/queue/add'){
    assert.equal(params.input[0].text,'My follow-up');
+   assert.match(params.input[1].text,/project lab\].*studio_board_create_agents.*Do not use Computer Use/);
+   assert.equal(sharedInput({phase:'custom',brief:'test'}).length,1);
    assert.equal(params.clientUserMessageId,next);
    const item={id:'receipt',clientUserMessageId:next};pending.push(item);return {queuedSubmission:item};
   }

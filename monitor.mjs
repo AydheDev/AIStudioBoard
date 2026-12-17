@@ -1,3 +1,4 @@
+import {modelOptions} from './models.mjs';
 import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {homedir} from 'node:os';
@@ -107,11 +108,11 @@ export function monitor(exe,onChange,onModels=()=>{}){
     createInterface({input:c.stdout,crlfDelay:Infinity}).on('line',line=>{
       try{const m=JSON.parse(line);if(c===proc)requests.get(m.id)?.(m.result,!!m.error)}catch{}
     });
-    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.1'},capabilities:{experimentalApi:true}});
+    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.2'},capabilities:{experimentalApi:true}});
     send({method:'initialized',params:{}});
     base=await realpath(join(process.env.CODEX_HOME||join(homedir(),'.codex'),'sessions')).catch(()=>null);
     const models=await req('model/list',{limit:100}).catch(()=>null);
-    if(models&&!stopped)onModels(models.data.filter(m=>!m.hidden).map(m=>({id:m.model,label:m.displayName,default:m.isDefault,effort:m.defaultReasoningEffort,efforts:m.supportedReasoningEfforts.map(e=>e.reasoningEffort)})));
+    if(models&&!stopped)onModels(modelOptions(models));
   }
   async function scan(t){
     const old=cache.get(t.id);
