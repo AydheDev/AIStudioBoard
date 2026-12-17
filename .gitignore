@@ -1,0 +1,10 @@
+node_modules/
+bin/
+obj/
+publish/
+engine.cjs
+*.user
+*.db
+*.db-shm
+*.db-wal
+*.log

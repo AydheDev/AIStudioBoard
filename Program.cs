@@ -1,0 +1,244 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+namespace StudioDesktop;
+public sealed class StudioWindow : Form
+{
+    static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"StudioBoard","desktop");
+    readonly WebView2 view = new() { Dock=DockStyle.Fill, DefaultBackgroundColor=Color.FromArgb(20,21,29) };
+    readonly Process worker = new();
+    readonly NotifyIcon tray = new();
+    bool background,quit;
+    readonly HashSet<Guid> chats = new();
+    void BringBack(){Show();WindowState=FormWindowState.Normal;Activate();}
+    bool ready, exiting, running;
+    string? pending;
+    static readonly string PairFile=Path.Combine(Home,"pairing.bin");
+    Pairing? pairing;
+    string? candidate;
+    string? pairingIssue;
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
+    [STAThread] static void Main()
+    {
+        using var owned = new Mutex(true,@"Local\StudioBoard.Desktop.v2",out bool first);
+        using var focus = new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\StudioBoard.Desktop.v2.Show");
+        if(!first){focus.Set();return;}
+        ApplicationConfiguration.Initialize();
+        using var window = new StudioWindow();
+        using var tick = new System.Windows.Forms.Timer { Interval=300 };
+        tick.Tick+=(_,_)=>{if(focus.WaitOne(0))window.BringBack();};
+        tick.Start();
+        Application.Run(window);
+    }
+    public StudioWindow()
+    {
+        Text="Studio Board";
+        Icon=Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+        tray.Icon=Icon;tray.Text="Studio Board";tray.ContextMenuStrip=new ContextMenuStrip();
+        tray.ContextMenuStrip.Items.Add("Open Studio Board",null,(_,_)=>BringBack());
+        tray.ContextMenuStrip.Items.Add("Exit",null,(_,_)=>{quit=true;Close();quit=false;});
+        tray.DoubleClick+=(_,_)=>BringBack();
+        BackColor=view.DefaultBackgroundColor;
+        MinimumSize=new Size(790,560);
+        StartPosition=FormStartPosition.CenterScreen;
+        var area=Screen.PrimaryScreen!.WorkingArea;
+        ClientSize=new Size(Math.Min(area.Width-65,1280),Math.Min(area.Height-94,824));
+        Controls.Add(view);
+        Shown+=async (_,_)=>{
+            try{
+                int dark=1; DwmSetWindowAttribute(Handle,20,ref dark,4);
+                Directory.CreateDirectory(Home);
+                var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(Home,"WebView2"));
+                await view.EnsureCoreWebView2Async(env);
+                var w=view.CoreWebView2;
+                w.Settings.AreDevToolsEnabled=false;
+                w.Settings.AreDefaultContextMenusEnabled=false;
+                w.Settings.IsStatusBarEnabled=false;
+                w.Settings.AreBrowserAcceleratorKeysEnabled=false;
+                w.Settings.IsZoomControlEnabled=false;
+                w.Settings.IsWebMessageEnabled=true;
+                w.Settings.IsPasswordAutosaveEnabled=false;
+                w.Settings.IsGeneralAutofillEnabled=false;
+                w.NewWindowRequested+=(_,e)=>e.Handled=true;
+                w.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
+                w.NavigationStarting+=(_,e)=>{if(!e.Uri.StartsWith("data:text/html",StringComparison.OrdinalIgnoreCase)&&e.Uri!="about:blank")e.Cancel=true;};
+                w.WebMessageReceived+=ProcessUi;
+                StartEngine();
+                w.NavigateToString(TextResource("app.html").Replace("/*live.css*/",TextResource("live.css")+"\n"+TextResource("studio.css")).Replace("/*live.js*/",TextResource("live.js")+"\n"+TextResource("studio.js")));
+            }catch(Exception e){MessageBox.Show(this,"Could not open Studio Board. Check Node.js and Microsoft Edge WebView2.\n\n"+e.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error);Close();}
+        };
+        FormClosing+=ClosingBoard;
+    }
+    static Stream Resource(string name)=>Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
+    static string TextResource(string name){using var reader=new StreamReader(Resource(name),Encoding.UTF8);return reader.ReadToEnd();}
+    static string NodePath(){
+        foreach(var dir in new[]{Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)+@"\nodejs"}.Concat((Environment.GetEnvironmentVariable("PATH")??"").Split(';'))){
+            if(Path.IsPathFullyQualified(dir)&&File.Exists(Path.Combine(dir,"node.exe")))return Path.Combine(dir,"node.exe");
+        }
+        throw new FileNotFoundException("Install Node.js 24 or later to use the local agent connection.");
+    }
+    void StartEngine()
+    {
+        string path=Path.Combine(Home,"engine.cjs");
+        using(var script=Resource("engine.cjs"))
+        using(var file=File.Create(path+".tmp"))script.CopyTo(file);
+        File.Move(path+".tmp",path,true);
+        var start=new ProcessStartInfo(NodePath()){
+            UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Home,RedirectStandardInput=true,RedirectStandardOutput=true,
+            RedirectStandardError=true,StandardInputEncoding=new UTF8Encoding(false),StandardOutputEncoding=Encoding.UTF8
+        };
+        start.ArgumentList.Add(path);
+        start.Environment["STUDIO_BOARD_DATA"]=Home;
+        worker.StartInfo=start;
+        worker.EnableRaisingEvents=true;
+        worker.OutputDataReceived+=(_,e)=>{if(e.Data!=null&&!exiting&&!IsDisposed)BeginInvoke(()=>Receive(e.Data));};
+        worker.ErrorDataReceived+=(_,_)=>{};
+        worker.Exited+=(_,_)=>{if(!exiting&&!IsDisposed)BeginInvoke(()=>{running=false;Post(new { type="disconnected",message="The task engine stopped. Restart Studio Board and check that Node.js 24 or later is installed." });});};
+        worker.Start();running=true;
+        worker.BeginOutputReadLine();worker.BeginErrorReadLine();
+        if(File.Exists(PairFile)){
+            try{
+                pairing=Pairing.Restore(File.ReadAllBytes(PairFile));
+                SendPairing(pairing);
+            }catch{pairingIssue="Could not restore the pairing for this Windows account. Sharing is off. Set up Devices again.";}
+        }
+    }
+    void SendPairing(Pairing p)=>worker.StandardInput.WriteLine(JsonSerializer.Serialize(new {type="pair",p.folder,p.name,p.secret}));
+    void Configure(JsonElement msg)
+    {
+        if(pairing!=null||candidate==null||!Directory.Exists(candidate))throw new ArgumentException("Choose a local synced folder first.");
+        string name=msg.GetProperty("name").GetString()?.Trim()??"";
+        bool join=msg.GetProperty("join").GetBoolean();
+        var config=Pairing.Create(candidate,name,join?(msg.GetProperty("code").GetString()??""):null);
+        File.WriteAllBytes(PairFile+".tmp",config.Protect());
+        File.Move(PairFile+".tmp",PairFile,true);
+        SendPairing(config);
+        candidate=null;pairing=config;pairingIssue=null;
+        Post(new {type="paired",code=join?"":config.Code()});
+    }
+    void Receive(string line)
+    {
+        if(exiting)return;
+        try {
+            using var m=JsonDocument.Parse(line);
+            var msg=m.RootElement;
+            string? type=msg.GetProperty("type").GetString();
+            if(type=="board"){
+                pending=line;
+                background=msg.GetProperty("preferences").GetProperty("background").GetBoolean();
+                tray.Visible=background||msg.GetProperty("preferences").GetProperty("notifications").GetBoolean();
+                foreach(var j in msg.GetProperty("jobs").EnumerateArray())
+                    if(j.GetProperty("saved").GetInt32()==1&&Guid.TryParse(j.GetProperty("thread").GetString(),out var id))chats.Add(id);
+            }
+            if(type=="monitor"){
+                foreach(var row in msg.GetProperty("tasks").EnumerateArray())
+                    if(row.TryGetProperty("chat",out var chat)&&Guid.TryParse(chat.GetString(),out var id))chats.Add(id);
+            }
+            if(type=="notice"&&tray.Visible)tray.ShowBalloonTip(4500,msg.GetProperty("title").GetString()??Text,msg.GetProperty("body").GetString()??Text,ToolTipIcon.Info);
+            if(ready)view.CoreWebView2.PostWebMessageAsJson(line);
+        } catch(JsonException){}
+    }
+    void Post(object value)=>view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(value));
+    void ProcessUi(object? sender,CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if(exiting)return;
+        try {
+            using var json=JsonDocument.Parse(e.WebMessageAsJson);
+            var msg=json.RootElement;
+            string? type=msg.GetProperty("type").GetString();
+            if(type=="sync"){
+                ready=true;
+                using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+                Post(new {type="startup",enabled=key?.GetValue("StudioBoard")!=null});
+                if(pending!=null)view.CoreWebView2.PostWebMessageAsJson(pending);
+                if(pairingIssue!=null)Post(new {type="problem",message=pairingIssue});
+                if(!running){Post(new {type="disconnected",message="Check your Node.js installation and restart Studio Board."});return;}
+            }
+            if(type is "exportNotes" or "importNotes"){
+                if(pending==null)return;
+                using var board=JsonDocument.Parse(pending);
+                var pid=msg.GetProperty("pid").GetString();
+                var project=board.RootElement.GetProperty("projects").EnumerateArray().First(p=>p.GetProperty("id").GetString()==pid).GetProperty("name").GetString();
+                if(type=="exportNotes"){
+                    using var save=new SaveFileDialog{Title="Export approved project notes",FileName="Studio notes "+DateTime.Now.ToString("yyyy-MM-dd")+".json",Filter="JSON backup|*.json",DefaultExt="json",AddExtension=true,OverwritePrompt=true};
+                    if(save.ShowDialog(this)!=DialogResult.OK)return;
+                    var records=board.RootElement.GetProperty("memory").EnumerateArray().Where(r=>r.GetProperty("pid").GetString()==pid).ToArray();
+                    var content=JsonSerializer.Serialize(new{format=1,project,records},new JsonSerializerOptions{WriteIndented=true});
+                    if(Encoding.UTF8.GetByteCount(content)>32000000)throw new ArgumentException("This backup exceeds the 32 MB transfer limit.");
+                    File.WriteAllText(save.FileName,content);
+                    Post(new {type="accepted",action=type});return;
+                }
+                using var pick=new OpenFileDialog{Title="Import trusted project notes",Filter="JSON backup|*.json",CheckFileExists=true};
+                if(pick.ShowDialog(this)!=DialogResult.OK)return;
+                if(new FileInfo(pick.FileName).Length>32000000)throw new ArgumentException("Choose a backup up to 32 MB.");
+                using var backup=JsonDocument.Parse(File.ReadAllText(pick.FileName));
+                var archive=backup.RootElement;
+                if(archive.GetProperty("format").GetInt32()!=1||archive.GetProperty("project").GetString()!=project)throw new ArgumentException("Choose a backup for "+project+".");
+                var count=archive.GetProperty("records").GetArrayLength();
+                if(MessageBox.Show(this,$"Merge up to {count} notes into {project}? Future agents can read the imported notes. Only continue if you trust this file.",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+                    worker.StandardInput.WriteLine(JsonSerializer.Serialize(new{type,pid,archive}));
+                return;
+            }
+            if(type=="chat"){
+                if(!Guid.TryParse(msg.GetProperty("id").GetString(),out var id)||!chats.Contains(id))throw new ArgumentException("This local chat is unavailable.");
+                try{Process.Start(new ProcessStartInfo("codex://threads/"+id.ToString("D")){UseShellExecute=true});}
+                catch{Post(new {type="problem",message="Install ChatGPT desktop to open local Codex chats."});}
+                return;
+            }
+            if(type=="startup"){
+                using var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+                bool enable=msg.GetProperty("enabled").GetBoolean();
+                if(enable)key.SetValue("StudioBoard","\""+Environment.ProcessPath+"\"");
+                else key.DeleteValue("StudioBoard",false);
+                Post(new {type="startup",enabled=enable});return;
+            }
+            if(type=="pickSync"){
+                using var dialog=new FolderBrowserDialog {UseDescriptionForTitle=true,Description="Choose a private folder already synced between your PCs",ShowNewFolderButton=true};
+                if(dialog.ShowDialog(this)==DialogResult.OK){
+                    var path=dialog.SelectedPath;
+                    if(path.StartsWith(@"\\")||new DriveInfo(Path.GetPathRoot(path)!).DriveType==DriveType.Network)throw new ArgumentException("Choose a locally synced folder on this PC.");
+                    candidate=path;Post(new {type="syncFolder",path});
+                }
+                return;
+            }
+            if(type=="pair"){Configure(msg);return;}
+            if(type=="reveal"){
+                if(pairing!=null)Post(new {type="paired",code=pairing.Code()});
+                return;
+            }
+            if(type=="unpair"){
+                File.Delete(PairFile);pairing=null;candidate=null;
+                worker.StandardInput.WriteLine("{\"type\":\"unpair\"}");Post(new {type="unpaired"});return;
+            }
+            if(type=="pick"){
+                using var dialog=new FolderBrowserDialog {UseDescriptionForTitle=true,Description="Choose a local project for read-only Codex tasks",ShowNewFolderButton=false};
+                if(dialog.ShowDialog(this)==DialogResult.OK)Post(new {type="folder",path=dialog.SelectedPath,name=Path.GetFileName(dialog.SelectedPath)});
+                return;
+            }
+            if(type is "add" or "pilot" or "new" or "sync" or "cancel" or "move" or "settings" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "testAction" or "relay"){
+                if(!running||worker.HasExited)throw new IOException();
+                worker.StandardInput.WriteLine(msg.GetRawText());
+            }
+        }catch(ArgumentException err){Post(new {type="problem",message=err.Message});}
+        catch{Post(new {type="problem",message="Could not send this request. Check local storage and reopen Studio Board to reconnect."});}
+    }
+    void ClosingBoard(object? sender,FormClosingEventArgs e)
+    {
+        if(exiting)return;
+        if(!quit&&background&&running&&e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();return;}
+        if(running&&pending!=null&&e.CloseReason==CloseReason.UserClosing){
+            using var doc=JsonDocument.Parse(pending);
+            if(new[]{"jobs","checks"}.Any(k=>doc.RootElement.GetProperty(k).EnumerateArray().Any(j=>j.GetProperty("status").GetString() is "running" or "queued" or "waiting")) &&
+                MessageBox.Show(this,"Exiting pauses active turns and interrupts tests. Queued work can resume on the next launch. Exit?",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){e.Cancel=true;return;}
+        }
+        exiting=true;
+        if(running){
+            try{worker.StandardInput.Close();if(!worker.WaitForExit(3500))worker.Kill(true);}catch(InvalidOperationException){}catch(IOException){}
+        }
+        tray.Dispose();worker.Dispose();
+    }
+}

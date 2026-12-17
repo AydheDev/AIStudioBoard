@@ -1,0 +1,7 @@
+{
+  "name":"studio-board-desktop","version":"0.4.0","private":true,
+  "type":"module","engines":{"node":">=24"},
+  "dependencies":{"@modelcontextprotocol/sdk":"1.32.2","zod":"4.6.7"},
+  "devDependencies":{"esbuild":"0.28.2"},
+  "scripts":{"bundle":"esbuild engine.mjs --bundle --platform=node --format=cjs --target=node24 --legal-comments=inline --minify --outfile=engine.cjs","test":"node --test tests.mjs tracking.test.mjs director.test.mjs","build":"npm run bundle && dotnet publish -c Release -o publish"}
+}

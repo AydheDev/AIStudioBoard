@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,realpathSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,dirname,basename} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import {open,validatePlan} from './store.mjs';
+import {choose,defaults,revision,git,inWindow,validate,settings} from './policy.mjs';
+import {launcher} from './checks.mjs';
+import {localPath,folderProject} from './monitor.mjs';
+
+function fixture(t,repo=false){
+ const base=realpathSync(tmpdir()),dir=mkdtempSync(join(base,'board-04-'));
+ const s=open(dir),prefs=settings(s,dir);
+ const queue=launcher(s,prefs);
+ t.after(()=>{
+  queue.close();s.db.close();
+  const path=realpathSync(dir);
+  if(dirname(path)===base&&basename(path).startsWith('board-04-'))rmSync(path,{recursive:true,force:true});
+ });
+ if(!repo)return {s,prefs,dir};
+ const path=join(dir,'checkout');mkdirSync(path);
+ git(path,['init','--quiet']);
+ assert.throws(()=>revision(path));
+ git(path,['-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgsign=false','commit','--quiet','--allow-empty','-m','test']);
+ const pid=s.addProject('Game',path);
+ const get=id=>s.one('SELECT * FROM checks WHERE id=?',id);
+ async function done(id){
+  for(let i=0;i<220&&queue.busy();i++)await delay(35);
+  assert.equal(queue.busy(),false);return get(id);
+ }
+ return {s,prefs,path,pid,get,done,queue};
+}
+const task=(role,dependsOn=[])=>({role,dependsOn,title:role,brief:'Review input',complexity:'routine'});
+const plan=[task('Mechanics'),task('Art'),task('Balance',[1,2])];
+test('plans validate roles, cap, repeated and forward edges',()=>{
+ assert.deepEqual(validatePlan(plan,3),plan);
+ for(const tasks of [[task('A',[1])],[task('A'),task('B',[1,1])],[task(' ')],[task('A',[2]),task('B')]])assert.throws(()=>validatePlan(tasks,3));
+ assert.throws(()=>validatePlan(plan,2));
+});
+test('only the manager submits a plan once, parallel predecessors both unlock a specialist, lead collects',t=>{
+ const {s}=fixture(t);
+ const lead=s.create('lab','Manager','Plan','Review',null,'director',null,{cap:3});
+ const run=id=>s.q("UPDATE jobs SET status='running' WHERE id=?",id);
+ const finish=(id,answer)=>s.q("UPDATE jobs SET status='completed',result=? WHERE id=?",answer,id);
+ run(lead);
+ const submit=id=>s.communicate(id,'assign_work',{tasks:plan});
+ submit(lead);assert.throws(()=>submit(lead));
+ assert.throws(()=>s.expand(lead,'attempt',x=>{if(x.role==='Art')throw Error('rollback');return {}}));
+ assert.equal(s.children(lead).length,0);
+ const [a,b,c]=s.expand(lead,'specialists ready');
+ assert.deepEqual([a,b,c].map(x=>s.job(x).status),['queued','queued','waiting']);
+ run(a);assert.throws(()=>submit(a));finish(a,'first');run(c);
+ assert.throws(()=>s.communicate(c,'read_handoff'));
+ finish(b,'second');
+ assert.deepEqual(s.communicate(c,'read_handoff').map(x=>x.content),['first','second']);
+ assert.equal(s.job(c).received,1);
+ run(lead);assert.throws(()=>s.communicate(lead,'collect_work'));
+ finish(c,'third');assert.equal(s.communicate(lead,'collect_work')[2].result,'third');
+ assert.equal(s.job(lead).received,1);
+});
+test('message receipt is idempotent and scoped',t=>{
+ const {s}=fixture(t),a=s.create('lab','A','A','A'),b=s.create('lab','B','B','B'),c=s.create(s.addProject('Other'),'C','C','C');
+ s.q("UPDATE jobs SET status='running'");
+ const note=task_id=>s.communicate(a,'send_note',{task_id,message:'handoff'});
+ assert.throws(()=>note(c));note(b);
+ for(let i=0;i<2;i++)assert.equal(s.communicate(b,'inbox')[0].message,'handoff');
+ assert.equal(s.all('SELECT * FROM receipts').length,1);
+});
+test('model auto selection, ceiling and invalid settings',()=>{
+ const catalog=[{id:'main',default:true,efforts:['low','medium','high'],effort:'medium'},{id:'fast-sol',efforts:['low']}];
+ assert.equal(choose(catalog,defaults,'routine').model,'fast-sol');
+ assert.equal(choose(catalog,{...defaults,max:'medium'},'complex').effort,'medium');
+ assert.throws(()=>choose(catalog,{...defaults,max:'low',effort:'high'}));
+ for(const v of [{cap:6},{test:'npm test'},{test:'["npm.cmd","test"]'},{test:'["./node"]'},{days:[7]},{columns:['A','A']}])assert.throws(()=>validate(v));
+});
+test('project policy inherits defaults and recovery restores missing notes without duplicates',t=>{
+ const {s,prefs}=fixture(t);
+ prefs.put('all',{cap:4,limit:2});prefs.put('lab',{limit:1});
+ assert.equal(prefs.read('lab').cap,4);assert.equal(prefs.read('lab').limit,1);
+ prefs.remember('lab','original');
+ const file=prefs.files('lab')[0];
+ s.q('DELETE FROM memory');prefs.remember('lab','later');
+ prefs.restore('lab',file);prefs.restore('lab',file);
+ assert.equal(s.all('SELECT * FROM memory').length,2);
+ assert.throws(()=>prefs.restore(s.addProject('Other'),file));
+});
+test('long path prefix still matches the deepest folder',()=>{
+ assert.equal(localPath('\\\\?\\C:\\work'),'C:\\work');
+ assert.equal(folderProject('\\\\?\\C:\\work\\shader',[{id:'root',path:'C:\\work'},{id:'sub',path:'C:\\work\\shader'}]),'sub');
+});
+test('overnight window belongs to the day on which it starts',()=>{
+ const p={...defaults,days:[1],availability:'scheduled'};
+ const yes=(d,h)=>inWindow(p,new Date(2026,11,d,h,0));
+ assert.equal(yes(14,21),false);assert.equal(yes(14,22),true);assert.equal(yes(15,5),true);assert.equal(yes(15,6),false);
+});
+const cmd=code=>JSON.stringify(['node','-e',code]);
+test('request gates actual test execution and stores bounded redacted output',async t=>{
+ const {prefs,pid,get,done,queue}=fixture(t,true);
+ prefs.put(pid,{test:cmd('console.log("token=abcdef")'),availability:'request'});
+ const id=queue.enqueue(pid);assert.equal(get(id).status,'approval');assert.throws(()=>queue.enqueue(pid));
+ queue.action(id,'run');
+ const r=await done(id);assert.equal(r.status,'passed');assert.match(r.details,/hidden/);assert.doesNotMatch(r.details,/abcdef/);
+});
+test('reserved, modified and changed command cases never execute',t=>{
+ const {prefs,pid,get,path,queue}=fixture(t,true);
+ const test=cmd('process.exit(0)');
+ prefs.put(pid,{test});
+ const id=queue.enqueue(pid);assert.equal(get(id).status,'queued');
+ prefs.put(pid,{test:cmd('process.exit(1)'),availability:'available'});queue.tick();
+ assert.equal(get(id).status,'review');
+ prefs.put(pid,{test});
+ const next=queue.enqueue(pid);writeFileSync(join(path,'dirty'),'x');
+ prefs.put(pid,{test,availability:'available'});queue.tick();
+ assert.equal(get(next).status,'review');assert.equal(get(next).attempt,0);assert.throws(()=>queue.enqueue(pid));
+});
+test('scheduled test runs inside the window and failures stop after one retry',async t=>{
+ const {prefs,pid,get,done,queue}=fixture(t,true);
+ const test=cmd('process.exit(4)');prefs.put(pid,{test});
+ const id=queue.enqueue(pid);prefs.put(pid,{test,availability:'scheduled',retries:1});
+ queue.tick(new Date(2026,11,14,15));assert.equal(get(id).attempt,0);
+ queue.tick(new Date(2026,11,14,23));assert.equal((await done(id)).status,'queued');
+ queue.tick(new Date(2026,11,14,23));assert.equal((await done(id)).status,'failed');assert.equal(get(id).attempt,2);
+});
+test('cancellation stops the actual test process and startup requires confirmation for interrupted tests',async t=>{
+ const {s,prefs,pid,get,done,queue}=fixture(t,true);
+ prefs.put(pid,{test:cmd('setTimeout(()=>{},60000)'),availability:'available'});
+ const id=queue.enqueue(pid);assert.equal(get(id).status,'running');
+ queue.action(id,'cancel');assert.equal((await done(id)).status,'cancelled');
+ s.q("UPDATE checks SET status='running' WHERE id=?",id);
+ launcher(s,prefs).tick();assert.equal(get(id).status,'approval');
+});
+test('portable knowledge import checks project name, drops foreign IDs and merges by content',t=>{
+ const {s,prefs}=fixture(t);
+ const backup={format:1,project:'QA Playground',records:[{pid:'foreign',id:'foreign',body:'Keep this rule',created:Date.now()}]};
+ prefs.importNotes('lab',backup);prefs.importNotes('lab',backup);
+ const notes=s.all('SELECT * FROM memory');
+ assert.equal(notes.length,1);assert.notEqual(notes[0].id,'foreign');assert.equal(notes[0].pid,'lab');
+ assert.throws(()=>prefs.importNotes(s.addProject('Game'),backup));
+ assert.throws(()=>prefs.importNotes('lab',{...backup,records:[null]}));
+});
+test('owner can share a selected excerpt without moving the task or widening MCP permissions',t=>{
+ const {s,prefs}=fixture(t);
+ const id=s.create('lab','Tester','Review','Review'),target=s.addProject('Example');
+ assert.throws(()=>prefs.relay(id,target,'public'));
+ s.q("UPDATE jobs SET status='completed',result='private' WHERE id=?",id);
+ assert.throws(()=>prefs.relay(id,'lab','public'));
+ prefs.relay(id,target,'public');
+ const record=s.one('SELECT * FROM memory WHERE pid=?',target);
+ assert.equal(record.body,'public');assert.equal(s.job(id).pid,'lab');
+ assert.doesNotMatch(JSON.stringify(record),/private/);
+});

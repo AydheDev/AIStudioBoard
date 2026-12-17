@@ -1,0 +1,105 @@
+import {execFileSync} from 'node:child_process';
+import {resolve,join,isAbsolute} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {mkdirSync,existsSync,writeFileSync,readFileSync,readdirSync,unlinkSync,realpathSync} from 'node:fs';
+import {root} from './store.mjs';
+export const defaults={limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',reuse:true};
+const levels=['none','minimal','low','medium','high','xhigh','max','ultra','persistent'];
+export function validate(raw){
+ const r={};
+ for(const [k,v] of Object.entries(raw)){
+  if(!Object.hasOwn(defaults,k))continue;
+  const bounds={limit:[1,6],cap:[1,5],minutes:[1,90],retries:[0,3],retention:[1,90]}[k];
+  if(bounds&&(!Number.isInteger(v)||v<bounds[0]||v>bounds[1]))throw Error('Invalid '+k);
+  if(typeof defaults[k]!==typeof v||v===null)throw Error('Invalid '+k);
+  if(k==='columns'&&(!Array.isArray(v)||v.length<2||v.length>8||new Set(v).size!==v.length||v.some(c=>typeof c!=='string'||!c.trim()||c.length>30)))throw Error('Choose 2–8 distinct column names.');
+  if(k==='days'&&(!Array.isArray(v)||v.some(n=>!Number.isInteger(n)||n<0||n>6)))throw Error('Invalid schedule.');
+  const spec={max:levels,effort:['',...levels],autonomy:['supervised','semi','auto'],availability:['reserved','available','scheduled','request']}[k];
+  if(spec&&!spec.includes(v))throw Error('Invalid '+k);
+  if(['start','end'].includes(k)&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('Check the time window.');
+  if(typeof v==='string'&&v.length>500)throw Error('Setting too long.');
+  if(k==='test'&&v){
+   let cmd;try{cmd=JSON.parse(v)}catch{}
+   if(!Array.isArray(cmd)||!cmd[0]||cmd.some(x=>typeof x!=='string'||/[\r\n\0]/.test(x))||
+    !(/^[a-zA-Z0-9_+-]+(?:\.exe)?$/i.test(cmd[0])||/^[A-Za-z]:[\\/].+\.exe$/i.test(cmd[0])))throw Error('Use an executable and arguments, for example ["node","--test"].');
+  }
+  r[k]=v;
+ }
+ return r;
+}
+export function choose(catalog,p,complexity='standard'){
+ const def=catalog.find(m=>m.default)||catalog[0];
+ const m=p.model?catalog.find(m=>m.id===p.model):complexity==='routine'?(catalog.find(m=>m.id.endsWith('-sol'))||def):def;
+ if(!m)throw Error('Select a model currently available in Codex.');
+ const possible=m.efforts.filter(e=>levels.includes(e)&&levels.indexOf(e)<=levels.indexOf(p.max));
+ if(!possible.length)throw Error('No compatible reasoning level. Check Settings.');
+ const desired=p.effort||({routine:'low',standard:m.effort,complex:'high'}[complexity]||m.effort);
+ if(p.effort&&!possible.includes(p.effort))throw Error('Selected effort exceeds the limit or is unavailable on this model.');
+ const effort=possible.includes(desired)?desired:possible.at(-1);
+ return {model:m.id,effort,reason:(p.model||p.effort?'Explicit preference':'Automatic selection')+' · '+complexity+' task · '+p.max+' ceiling'};
+}
+export function inWindow(p,now=new Date()){
+ if(p.availability!=='scheduled')return p.availability==='available';
+ const t=now.toTimeString().slice(0,5),over=p.start>p.end;
+ return p.days.includes(over&&t<p.end?(now.getDay()+6)%7:now.getDay())&&(over?t>=p.start||t<p.end:t>=p.start&&t<p.end);
+}
+export function git(path,args,extra={}){
+ return execFileSync('git',['-c','core.hooksPath=NUL','-c','core.fsmonitor=false','-C',path,...args],{encoding:'utf8',windowsHide:true,stdio:'pipe',timeout:30000,maxBuffer:8*1024*1024,env:{...process.env,GIT_TERMINAL_PROMPT:'0',GIT_OPTIONAL_LOCKS:'0'},...extra}).trim();
+}
+export function revision(path){
+ try{
+  if(!path||!isAbsolute(path)||path.startsWith('\\\\')||realpathSync(path).toLowerCase()!==realpathSync(git(path,['rev-parse','--show-toplevel'])).toLowerCase())throw Error();
+  return git(path,['rev-parse','--verify','HEAD']);
+ }catch{throw Error('Select the root of a local Git repository with at least one commit.')}
+}
+export function settings(s,home=root){
+ const get=k=>JSON.parse(s.one('SELECT value FROM settings WHERE name=?','preferences:'+k)?.value||'{}');
+ const read=k=>({...defaults,...get('all'),...get(k)});
+ const put=(k,v)=>{
+  if(k!=='all'&&!s.project(k))throw Error('Unknown project.');
+  s.q('INSERT OR REPLACE INTO settings VALUES(?,?)','preferences:'+k,JSON.stringify(validate(v)));
+ };
+ const dir=pid=>join(home,'knowledge',pid);
+ const files=pid=>existsSync(dir(pid))?readdirSync(dir(pid)).filter(n=>/^\d{13}-[\w-]+\.json$/.test(n)).sort().reverse():[];
+ function snapshot(pid){
+  const project=s.project(pid);if(!project)throw Error('Choose a project.');
+  const records=s.all('SELECT * FROM memory WHERE pid=? ORDER BY created DESC',pid);
+  const archive={format:1,project:project.name,records};
+  mkdirSync(dir(pid),{recursive:true});
+  writeFileSync(join(dir(pid),Date.now()+'-'+randomUUID()+'.json'),JSON.stringify(archive,null,2),{flag:'wx'});
+  for(const name of files(pid).slice(read(pid).retention))unlinkSync(join(dir(pid),name));
+ }
+ function remember(pid,body,source='Owner'){
+  if(!s.project(pid)||!body?.trim()||body.length>30000)throw Error('Check the project and note.');
+  s.q('INSERT INTO memory VALUES(?,?,?,?,?)',randomUUID(),pid,body.trim(),source,Date.now());snapshot(pid);
+ }
+ function restore(pid,name){
+  if(!s.project(pid)||!files(pid).includes(name))throw Error('Snapshot unavailable.');
+  const a=JSON.parse(readFileSync(join(dir(pid),name),'utf8'));
+  if(a.format!==1||!Array.isArray(a.records)||a.records.some(r=>r.pid!==pid||typeof r.body!=='string'||typeof r.source!=='string'))throw Error('Wrong project snapshot.');
+  s.tx(()=>{for(const r of a.records)s.q('INSERT OR IGNORE INTO memory VALUES(?,?,?,?,?)',r.id,pid,r.body,r.source,r.created)});
+  snapshot(pid);
+ }
+ function importNotes(pid,archive){
+  const project=s.project(pid);
+  if(!project||archive?.format!==1||archive.project!==project.name||!Array.isArray(archive.records)||archive.records.length>10000)
+   throw Error('Choose a Studio Board backup with the same project name.');
+  for(const r of archive.records){
+   if(!r||typeof r.body!=='string'||!r.body.trim()||r.body.length>30000||!Number.isSafeInteger(r.created)||r.created<0||r.created>Date.now()+300000)
+    throw Error('This backup contains invalid records.');
+  }
+  s.tx(()=>{for(const r of archive.records){
+   if(!s.one('SELECT id FROM memory WHERE pid=? AND body=?',pid,r.body))
+    s.q('INSERT INTO memory VALUES(?,?,?,?,?)',randomUUID(),pid,r.body,'Imported by owner',r.created);
+  }});
+  snapshot(pid);
+ }
+ function relay(id,pid,body){
+  const from=s.job(id),to=s.project(pid);
+  if(!from||!['completed','passed'].includes(from.status)||!to||pid===from.pid||typeof body!=='string'||!body.trim()||body.length>6000)
+   throw Error('Select a completed result, a different project and an excerpt.');
+  remember(pid,body,'Approved excerpt');
+  s.event(id,'relay','Owner shared an edited excerpt with '+to.name);
+ }
+ return {get,read,put,files,remember,restore,snapshot,dir,importNotes,relay};
+}
