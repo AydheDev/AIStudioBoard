@@ -107,7 +107,7 @@ export function monitor(exe,onChange,onModels=()=>{}){
     createInterface({input:c.stdout,crlfDelay:Infinity}).on('line',line=>{
       try{const m=JSON.parse(line);if(c===proc)requests.get(m.id)?.(m.result,!!m.error)}catch{}
     });
-    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.0'},capabilities:{experimentalApi:true}});
+    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.1'},capabilities:{experimentalApi:true}});
     send({method:'initialized',params:{}});
     base=await realpath(join(process.env.CODEX_HOME||join(homedir(),'.codex'),'sessions')).catch(()=>null);
     const models=await req('model/list',{limit:100}).catch(()=>null);
@@ -167,6 +167,10 @@ export function monitor(exe,onChange,onModels=()=>{}){
   }
   if(exe)tick();else onChange(null,'Install Codex CLI to track this PC.');
   const stop=()=>{stopped=true;clearTimeout(timer);drop()};
+  stop.sharedRequest=(method,params)=>{
+    if(!proc||stopped||!['thread/queue/add','thread/queue/list','thread/queue/delete','thread/turns/list'].includes(method))return Promise.reject(Error('Session monitor unavailable'));
+    return req(method,params);
+  };
   stop.nameThread=async(threadId,name)=>{
     if(!proc||stopped)return false;
     try{await req('thread/name/set',{threadId,name:clean(name,150)});return true}catch{return false}

@@ -16,12 +16,20 @@ const empty=(title,msg)=>'<div class="panel help"><h2>'+title+'</h2><p>'+msg+'</
 const chosen=()=>data.projects.filter(p=>pid==='all'||p.id===pid);
 let archivedView=false,steering=null,pendingSteer=null,dockPid='',hints=[],steerTarget=null;
 const draftTexts=new Map();
-const latestAsk=k=>data.jobs.find(j=>!j.archived&&j.phase==='ask'&&j.origin===k&&j.saved&&good(j));
+const retryTargets=new Map(),sharedChoices=new Map();
+const desktopPending=j=>['sending','queued','responding'].includes(j?.bridge);
+const latestAsk=k=>{
+ const override=jby(retryTargets.get(k));
+ if(override?.origin===k&&override.saved&&override.thread&&!override.archived)return override;
+ return data.jobs.find(j=>!j.archived&&j.phase==='ask'&&j.origin===k&&j.saved&&j.thread&&(good(j)||j.follow&&closed(j)));
+};
 // A waiting team may need an approval for hours. Never route an ordinary question to it.
-const runningAsk=k=>data.jobs.find(j=>!j.archived&&j.origin===k&&j.phase==='ask'&&j.status==='running')||
+const runningAsk=k=>retryTargets.has(k)?null:data.jobs.find(j=>!j.archived&&j.origin===k&&j.phase==='ask'&&j.status==='running')||
  data.jobs.find(j=>!j.archived&&j.origin===k&&direct(j)&&j.status==='running')||
  data.jobs.find(j=>!j.archived&&j.origin===k&&j.phase==='ask'&&j.status==='queued');
-const recoveryNote=j=>data.events.some(e=>e.job===j.id&&e.kind==='recovery')?'<p class="recovered">Another app held the original chat. I continued in a new chat with recent Studio Board messages.</p>':'';
+const recoveryNote=j=>desktopPending(j)||j.bridge==='done'?'<p class="recovered">Same chat · '+(j.bridge==='done'?'Answered in ChatGPT':'ChatGPT queue')+'</p>':'';
+const withdrawButton=j=>j.bridge==='queued'?btn('withdraw',j.id,'Withdraw from queue','link'):'';
+const shareLabel=j=>'<label class="shareChat"><input id="taskShare" type="checkbox" '+((sharedChoices.get(j.thread)??(j.bridge==='done'))?'checked':'')+'>Use ChatGPT’s settings and permissions if locked</label>';
 function problemText(j){
  if(j.follow&&j.status==='failed'&&j.problem==='Codex did not finish. Check Codex CLI access and your connection.'&&!data.events.some(e=>e.job===j.id&&e.kind==='turn')&&data.events.some(e=>e.job===j.id&&e.kind==='start')){
   return 'This older message failed before the chat opened. You can edit it and try again.';
@@ -60,22 +68,32 @@ function fillReply(text){
 }
 function updateIntent(){
  const project=val('target'),mode=val('intent'),running=mode==='ask'?runningAsk(project):null;
- const latest=latestDirect(project),prior=latestAsk(project);
+ const prior=latestAsk(project);
+ const pending=mode==='ask'&&data.jobs.find(j=>j.origin===project&&j.phase==='ask'&&desktopPending(j));
+ const share=$('shareChat');
+ $('shareRow').hidden=!!pending||mode!=='ask'||!!running||!prior;
+ if(prior&&share.dataset.chat!==prior.thread){share.dataset.chat=prior.thread;share.checked=sharedChoices.get(prior.thread)??(prior.bridge==='done')}
+ const shared=!$('shareRow').hidden&&share.checked;
  const external=mode==='ask'&&prior&&fleet.tasks.find(t=>t.chat===prior.thread&&t.external&&t.status==='running');
- const blocked=mode==='ask'&&!running&&(writerBlocked(latest)||external);
+ const blocked=mode==='ask'&&!running&&prior&&(writerBlocked(prior)||external);
  const changed=steerTarget&&mode==='ask'&&(!running||running.id!==steerTarget.id||steerTarget.turnId&&running.turnId!==steerTarget.turnId);
- const message=changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):blocked?'Chat in use. Open in ChatGPT or choose New chat.':mode==='fresh'?'Starts a separate conversation.':mode==='goal'?'Review the plan before starting.':prior?'Continuing the Director chat':'Starting a Director chat';
+ const message=pending?'Waiting for ChatGPT in this chat.':changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):shared?'Same chat. If locked, ChatGPT uses its own model and permissions.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Starts a separate conversation.':mode==='goal'?'Review the plan before starting.':prior?'Continuing the Director chat':'Starting a Director chat';
  const bar=$('routing');bar.textContent=message;bar.classList.toggle('steering',!!running);
- $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?'Review':blocked?'Retry':'Send';
+ $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?'Review':pending?'Waiting':shared?'Send':blocked?'Retry':'Send';
  $('request').placeholder=running?'Add guidance to this turn…':mode==='goal'?'Describe a goal for the team…':mode==='fresh'?'Start a new conversation…':'Ask about the project…';
- $('send').disabled=!available||(!running&&!fleet.models?.length)||!!lastSent||!!pendingSteer||!!pendingReply;
+ $('send').disabled=!!pending||!available||(!running&&!fleet.models?.length)||!!lastSent||!!pendingSteer||!!pendingReply;
  $('request').readOnly=!!lastSent||!!pendingSteer;
  $('intent').disabled=$('target').disabled=!!lastSent||!!pendingSteer;
  drawHints();
 }
+$('shareChat').onchange=()=>{
+ const el=$('shareChat');sharedChoices.set(el.dataset.chat,el.checked);
+ if($('taskShare')&&jby(opened)?.thread===el.dataset.chat)$('taskShare').checked=el.checked;
+ updateIntent();
+};
 $('request').oninput=()=>{
  const running=runningAsk(dockPid);
- if(!$('request').value.trim())steerTarget=null;
+ if(!$('request').value.trim()){steerTarget=null;if(retryTargets.delete(dockPid))drawDock()}
  else if(!steerTarget&&running&&val('intent')==='ask')steerTarget={id:running.id,turnId:running.turnId};
  drawHints();
 };
@@ -121,7 +139,7 @@ function drawDock(){
  $('using').textContent=p.settings.model||'Auto model';
  updateIntent();
  const rows=data.jobs.filter(j=>!j.archived&&direct(j)&&j.origin===p.id).slice(0,16).reverse();
- const html=rows.map(j=>'<div class="question">'+esc(j.brief)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+externalReply(j)+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)?btn('freshdraft',j.id,j.phase==='ask'?'Edit and retry':'Edit in new chat','link'):'')+'</article>').join('')||
+ const html=rows.map(j=>'<div class="question">'+esc(j.brief)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+externalReply(j)+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&j.bridge!=='checked'?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
  '<div class="intro">'+avatar('Studio Director')+'<h2>What’s next?</h2><p>Ask about '+esc(p.name)+' or delegate a goal. I’ll brief the manager and bring back the team’s findings.</p><button data-act="new" class="link">Set up a goal '+icon('arrow',13)+'</button></div>';
  if(lastChat!==html){const c=$('conversation'),bottom=c.scrollHeight-c.scrollTop-c.clientHeight<40;c.innerHTML=html;if(bottom||!lastChat)c.scrollTop=c.scrollHeight;lastChat=html}
 }
@@ -136,7 +154,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.0';
+ $('notice').textContent='Studio Board  0.6.1';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -243,12 +261,12 @@ function decision(j,c){
 }
 function replyBox(j){
  const running=j.status==='running',queue=['queued','waiting'].includes(j.status)&&!j.changes;
- if(j.archived||!running&&!queue&&!(j.saved&&closed(j)&&!writerBlocked(j)&&!j.problem))return '';
+ if(desktopPending(j)||j.archived||!running&&!queue&&!(j.saved&&closed(j)&&(!j.problem||j.bridge==='locked')))return '';
  const hints=proposals(j).slice(0,3).map((x,i)=>btn('suggest',i,esc(x),'quick')).join('');
  const label=running?'Steer':queue?'Queue':'Send';
  return '<form id="replyBox" data-job="'+j.id+'" data-mode="'+label+'" data-turn="'+esc(j.turnId||'')+'">'+
- '<div id="taskHints" class="suggested">'+hints+'</div><div class="replyInput"><textarea required id="replyText" aria-label="Message agent" rows="2" maxlength="5000" placeholder="'+(running?'Guide this turn…':queue?'Add instructions for the next turn…':'Ask a follow-up…')+'"></textarea>'+
- '<div class="between"><small>'+(running?'Same turn':queue?'Next turn':'Same chat · read-only')+'</small><button class="primary" type="submit">'+label+'</button></div></div></form>';
+ '<div id="taskHints" class="suggested">'+hints+'</div>'+(!queue&&!running?shareLabel(j):'')+'<div class="replyInput"><textarea required id="replyText" aria-label="Message agent" rows="2" maxlength="5000" placeholder="'+(running?'Guide this turn…':queue?'Add instructions for the next turn…':'Ask a follow-up…')+'"></textarea>'+
+ '<div class="between"><small>'+(running?'Same turn':queue?'Next turn':'Same chat')+'</small><button class="primary" type="submit">'+label+'</button></div></div></form>';
 }
 function drawInspect(){
  const j=jby(opened);if(!j)return;
@@ -263,9 +281,9 @@ function drawInspect(){
  '<h3>'+esc(j.title)+'</h3><p class="hint">'+esc(j.reason||'Historical task')+' · '+['Low','Normal','High'][j.priority]+' priority</p>'+usage(j)+
  ((j.saved||live(j))?'<label class="between pinrow">Reasoning for next turn<select data-pin="'+j.id+'">'+effortOptions(j,p,j.pin)+'</select></label>':'')+changesPanel(j)+
  '<div class="row wrap commands">'+btn('move',j.key,'Move to project')+
- (live(j)?btn('priority',j.id,'Priority'):btn('reuse',j.id,'Use brief'))+
- (live(j)&&j.status!=='approval'?btn('cancel',j.id,'Cancel task','red'):'')+
- (['paused','queued','waiting'].includes(j.status)?btn('adjust',j.id,'Overrides'):'')+
+ (desktopPending(j)?'':live(j)?btn('priority',j.id,'Priority'):btn('reuse',j.id,'Use brief'))+
+ (!desktopPending(j)&&live(j)&&j.status!=='approval'?btn('cancel',j.id,'Cancel task','red'):'')+
+ (!desktopPending(j)&&['paused','queued','waiting'].includes(j.status)?btn('adjust',j.id,'Overrides'):'')+
  (good(j)?btn('forward',j.id,'Hand off'):'')+
  (good(j)&&data.projects.length>1?btn('relay',j.id,'Share excerpt'):'')+
  (j.lane?btn('unlane',j.id,'Reset column'):'')+'</div>'+
@@ -280,8 +298,8 @@ function drawInspect(){
  (j.status==='approval'&&j.phase==='director'?JSON.parse(j.plan).map((x,i)=>'<article class="planItem"><strong>'+(i+1)+'. '+esc(x.role)+'</strong>'+answer(x.brief)+(x.dependsOn.length?'<small>After step '+esc(x.dependsOn.join(', '))+'</small>':'')+'</article>').join(''):'')+
  (candidate?.stage==='merged'?'<p class="now">Tests passed and changes merged.</p>':'')+
  '<div class="row wrap chatTools">'+chatLink(j.saved&&j.thread)+archiveButton(j)+
- (j.status==='paused'?btn('resume',j.id,'Resume','primary'):['queued','waiting','running'].includes(j.status)?btn('pause',j.id,'Pause','link'):'')+
- (['failed','interrupted','review'].includes(j.status)?btn('reuse',j.id,'Start over…','link'):'')+'</div>'+
+ (desktopPending(j)?withdrawButton(j):j.status==='paused'?btn('resume',j.id,'Resume','primary'):['queued','waiting','running'].includes(j.status)?btn('pause',j.id,'Pause','link'):'')+
+ (['failed','interrupted','review'].includes(j.status)&&!j.saved?btn('reuse',j.id,'Start over…','link'):'')+'</div>'+
  more+'</div>'+(j.status==='approval'?decision(j,candidate):replyBox(j));
  const same=box.dataset.job===opened;
  if(same&&box.querySelector('select:focus'))return;
@@ -331,7 +349,7 @@ $('inspect').onsubmit=e=>{
   taskDrafts.set(job,{mode,turn,text:body});return notify('The turn changed. Review your draft and send again.');
  }
  pendingReply=job;taskHints();updateIntent();
- if(mode==='Send')return rpc('new',{kind:direct(j)?'ask':'custom',role:j.role,pid:j.origin,brief:body,follow:job,delivery:'read'});
+ if(mode==='Send')return rpc('new',{kind:direct(j)?'ask':'custom',role:j.role,pid:j.origin,brief:body,follow:job,thread:j.thread,share:!!$('taskShare')?.checked,delivery:'read'});
  pendingSteer={inline:true};
  rpc('steer',{id:job,pid:j.origin,turnId:turn,queue:mode==='Queue',body});
 };
@@ -350,7 +368,7 @@ const values=()=>({model:val('model'),effort:val('effort'),max:val('max'),autono
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.0 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.1 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -441,14 +459,15 @@ $('compose').onsubmit=e=>{
    rpc('steer',{id:liveJob.id,pid:k,turnId:liveJob.turnId,queue:liveJob.status!=='running',body:pendingSteer.body});drawDock();return;
  }
  const prior=intent==='ask'?latestAsk(k):null;
- lastSent=val('request');rpc('new',{kind:'ask',pid:k,brief:lastSent,follow:prior?.id,pin:val('chatPin'),fresh:intent==='fresh'});drawDock();
+ if(intent==='ask'&&retryTargets.has(k)&&prior?.id!==retryTargets.get(k))return notify('That chat is no longer available. Restore it before retrying.');
+ lastSent=val('request');rpc('new',{kind:'ask',pid:k,brief:lastSent,follow:prior?.id,thread:prior?.thread,share:!!prior&&!$('shareRow').hidden&&$('shareChat').checked,pin:val('chatPin'),fresh:intent==='fresh'});drawDock();
 };
 $('chatPin').onchange=()=>{
  const k=val('target'),prev=val('intent')==='ask'&&(runningAsk(k)||latestAsk(k)),effort=val('chatPin');
  drafts.set(k,effort);$('chatPin')._menu=null;
  if(prev)rpc('chatEffort',{id:prev.id,effort});
 };
-$('intent').onchange=()=>{steerTarget=null;drawDock()};
+$('intent').onchange=()=>{retryTargets.delete(dockPid);steerTarget=null;drawDock()};
 $('target').onchange=()=>{lastChat='';pid=val('target');filter='all';render()};
 function showTask(id){
  if(!jby(id))return;
@@ -462,11 +481,14 @@ document.addEventListener('click',e=>{
  if(k==='archived'||k==='recent'){archivedView=k==='archived';render();return}
  if(a.archive||a.restorejob)return rpc('archive',{id:a.archive||a.restorejob,hide:!!a.archive});
  if(a.hidechat||a.unhide)return rpc('archive',{key:a.hidechat||a.unhide,hide:!!a.hidechat});
+ if(a.withdraw)return rpc('withdraw',{id:a.withdraw});
  if(a.freshdraft){
    if(val('request').trim())return notify('Keep or clear your current draft before restoring another message.');
    const j=jby(a.freshdraft);
    if(!j||j.origin!==dockPid||lastSent||pendingSteer||pendingReply)return;
-   $('intent').value=j.phase==='ask'&&!writerBlocked(j)?'ask':'fresh';steerTarget=null;drawDock();return fillReply(j.brief);
+   if(!j.thread||!j.saved||j.archived||runningAsk(dockPid))return notify('Wait until this chat is idle before retrying.');
+   retryTargets.set(dockPid,j.id);$('intent').value='ask';steerTarget=null;drawDock();fillReply(j.brief);
+   if(!$('shareRow').hidden&&!$('shareChat').checked)$('shareChat').focus();return;
  }
  if(a.steer){
   const j=jby(a.steer);steering={id:j.id,pid:j.origin,turnId:j.turnId,queue:j.status!=='running'};
@@ -525,7 +547,7 @@ document.addEventListener('click',e=>{
  if(k==='pilot')return popup('Test an MCP handoff','<p class="text desc">Game design sends a timing rule to QA, which checks four boundaries.</p>','Two real Codex turns in QA Playground. No game files are required.','Run test','pilot');
  if(k)extraAction(k);
 });
-document.addEventListener('change',e=>{if(e.target.dataset.pin)return rpc('chatEffort',{id:e.target.dataset.pin,effort:e.target.value});if(e.target.id==='memoryProject'){pid=e.target.value;render()}});
+document.addEventListener('change',e=>{if(e.target.id==='taskShare'){const thread=jby(opened)?.thread;sharedChoices.set(thread,e.target.checked);if($('shareChat').dataset.chat===thread){$('shareChat').checked=e.target.checked;updateIntent()}return}if(e.target.dataset.pin)return rpc('chatEffort',{id:e.target.dataset.pin,effort:e.target.value});if(e.target.id==='memoryProject'){pid=e.target.value;render()}});
 document.addEventListener('dragstart',e=>{const k=e.target.closest('.kcard');if(k){drag=k.dataset.task;e.dataTransfer.setData('text/plain',drag)}});
 document.addEventListener('dragover',e=>{if(drag&&e.target.closest('.lane'))e.preventDefault()});
 document.addEventListener('drop',e=>{const lane=e.target.closest('.lane');if(drag&&lane){e.preventDefault();rpc('lane',{id:drag,lane:lane.dataset.lane});drag=''}});
@@ -559,6 +581,8 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
       if(stay&&$('replyText')){$('replyText').value='';taskHints()}
       render();return;
     }
+    if(m.action==='withdraw'){render();return}
+    if(m.action==='new'&&m.projectId)retryTargets.delete(m.projectId);
     if(m.action==='archive'){opened='';$('inspect').hidden=true;render();return}
     if(m.action==='steer'){
       if(pendingSteer?.dialog)$('modal').close();

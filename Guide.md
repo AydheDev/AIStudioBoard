@@ -1,4 +1,4 @@
-# Studio Board 0.6.0 for Windows x64
+# Studio Board 0.6.1 for Windows x64
 
 Open **Studio Board.exe** to see local Codex activity. Windows needs the .NET 10 Desktop Runtime, Microsoft Edge WebView2, Node.js 24 or newer and a signed-in Codex CLI. Use Git for Windows for connected projects. Studio Board verifies its local release manifest. The executable has no Windows Authenticode certificate. No separate MCP registration is required.
 
@@ -6,8 +6,9 @@ Open **Studio Board.exe** to see local Codex activity. Windows needs the .NET 10
 
 - Choose **Ask** for a Director question. When a Director turn is running in Studio Board, **Steer** adds guidance to that turn. **New chat** starts separately. To direct a specific agent, open its task. For a waiting team, **Queue** saves guidance until its next turn. A pending approval still needs a decision.
 - Select a suggested reply or type its first words and press Tab. Edit the draft before sending. Suggestions never send messages or approve changes. Open **Task details & settings** for reasoning, token counts, related tasks and Git information.
-- On a failed Director question, choose **Edit and retry**. It restores the text for review. If another app holds an idle chat open, Studio Board can continue a read-only follow-up in a new conversation using up to three excerpts from that same chat on this PC. The original stays intact. A notice identifies the new chat. Messages written solely in another app may be missing.
-- If a turn is actively running in ChatGPT, steer there or choose **New chat**. Studio Board never takes over the lock. It only recovers automatically when Codex explicitly rejects reopening a chat before receiving the new turn. It never replays a turn that may have started.
+- For a failed Director question, select **Edit and retry**. Review the draft. For replies to an existing saved chat, check **Use ChatGPT if locked** before sending. If the chat is available, Studio Board resumes it. If another app holds it open, the reply is queued in that exact Codex thread. Without the check mark the message stays on the board if locked. A failed resume never starts a separate conversation.
+- Queued messages use the receiving app’s model, tools and permissions. Only the message you typed goes to the original chat. This is for follow-ups, never for delegating, merging or approving work. If you already sent the same request in ChatGPT, do not resend it. Open the chat in ChatGPT if delivery stalls. **Withdraw from queue** removes a message only while it remains queued. Steer active ChatGPT turns in ChatGPT.
+- Studio Board matches the reply by message ID and continues checking after a restart. It preserves the saved thread with its usual context limits. The board itself shows recent activity and the replies it tracks. It does not mirror every message from the other app.
 - **Archive** hides a finished or failed assignment locally. **Hide** is available on finished external sessions. Use **History → Archived → Restore** to bring one back. Chat history, Git branches and worktrees are preserved.
 
 ## Ask an agent to implement something
@@ -36,8 +37,8 @@ Expected answers are **15** and **23**. A successful two-specialist goal uses si
 
 ## Talk to the team
 
-- In the Director panel, check the selected project. **Ask** uses one turn with recent project work and approved notes. It resumes the latest successful Director question when available. **Delegate** opens the goal form. To ask for one role directly, use **New goal → Single specialist**.
-- **Open in ChatGPT** requests the local Codex thread in the desktop app. A compatible desktop handler and access to that saved chat are required. Use the reply field on a finished task for a read-only follow-up. Finish a turn in one app before sending another in the same chat.
+- In the Director panel, check the selected project. **Ask** uses one turn with recent project work and approved notes. It resumes the latest saved Director conversation when available. **Delegate** opens the goal form. To ask for one role directly, use **New goal → Single specialist**.
+- **Open in ChatGPT** requests the local Codex thread in the desktop app. A compatible desktop handler and access to that saved chat are required. Use the reply field on a finished task for a follow-up. Board-run replies are read-only. Checking the ChatGPT option allows the other app to handle the message under its own settings.
 - Studio Board shows recent visible text for observed local chats. It does not import their complete transcripts or turn outside chats into managed assignments. Older ephemeral work may lack a chat link or model information.
 - The manager plans independent tasks in parallel and numbers dependencies in order. Agents exchange project-scoped MCP messages through the local database. A required handoff needs a receipt before the receiving task can complete. The project bridge is software, with no extra model turn. **Hand off** routes finished work within the project. **Share excerpt** lets you edit and approve text for another project's memory.
 
@@ -45,7 +46,7 @@ Expected answers are **15** and **23**. A successful two-specialist goal uses si
 
 - Use **Settings → Scope** for studio or project defaults. Initial limits are two concurrent turns, three specialists per goal, ten minutes per turn and a high reasoning ceiling. The manager estimates task complexity. The runner selects from the installed Codex catalogue. You can override model and reasoning when starting work or through **Overrides** on a paused or pending task. Check the displayed turn limit before starting. Each turn uses your Codex allowance.
 - **Approve team plan** waits before launching specialists. **Semi-autonomous** is the default. It and **Autonomous** currently dispatch validated plans automatically. Both require final goal approval. Eligible intermediate changes integrate after tests.
-- **Chat reasoning** appears in managed task details. The Director composer also has a reasoning selector. Choose an effort supported by the model and ceiling. The pin affects later turns in that saved chat, including follow-ups from the board. Automatic restores the task's configured selection. Outside chats remain view-only. Task details report input, cached input as a subset of input, and output. A parent totals its team. Older records can lack this breakdown. Token counts are not a bill.
+- **Chat reasoning** appears in managed task details. The Director composer also has a reasoning selector. Choose an effort supported by the model and ceiling. The pin affects later turns in that saved chat, when Studio Board runs the turn. Automatic restores the task's configured selection. Outside chats remain view-only. Task details report input, cached input as a subset of input, and output. A parent totals its team. Older records can lack this breakdown. Token counts are not a bill.
 - **Pause** interrupts the current turn. **Resume** starts another attempt and can consume more allowance. A changed Git commit pauses affected work. **Cancel** stops unfinished children. Queued assignments can resume on relaunch. Use the tray and sign-in toggles under studio settings for background operation. From the tray, choose **Exit** to quit.
 - **Kanban** follows execution until you drag a card. Use **Reset column** to restore automatic placement. Edit column names in studio settings. **History** retains managed jobs. **Search** matches words in local tasks, notes, messages and recent sessions.
 

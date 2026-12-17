@@ -101,5 +101,5 @@ export function fleet(store,exe,send,observe=monitor){
     update();
   }
   function close(){stopped=true;clearInterval(timer);stopMonitor()}
-  return {configure,move,update,close,sync,rows:()=>latestRows,busy:(id,ended=0)=>rows.some(t=>t.thread===id&&t.status==='running'&&t.at>ended),models:()=>models,nameThread:(id,name)=>stopMonitor.nameThread?.(id,name)};
+  return {sharedRequest:stopMonitor.sharedRequest,configure,move,update,close,sync,rows:()=>latestRows,busy:(id,ended=0)=>rows.some(t=>t.thread===id&&t.status==='running'&&t.at>ended),models:()=>models,nameThread:(id,name)=>stopMonitor.nameThread?.(id,name)};
 }

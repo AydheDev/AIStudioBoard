@@ -1,5 +1,6 @@
 import {session,sessionArgs,failureDetail,conflictText} from './session.mjs';
-import {archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance,recoveryContext} from './conversations.mjs';
+import {archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
+import {mayRelay,relayed,sharedChat} from './shared.mjs';
 import {writable,workspace,commitChanges,authorize,gate,integrate,info,message,parseScope} from './integration.mjs';
 import {launcher,killTree} from './checks.mjs';
 import {open,serve,root,active,ok,scratch} from './store.mjs';
@@ -74,6 +75,16 @@ function main(){
     if(!closing)alert(status==='approval'?'Approval needed':'Task '+status,job(id).title);
     event(id,ok(status)?'done':'stop',problem||(status==='passed'?'All four boundary checks passed':'Assignment completed'));
   }
+  const shared=sharedChat(store,watcher.sharedRequest,settle,refresh,()=>closing);
+  setInterval(()=>shared.tick(),3500);
+  function locked(j){
+    if(j.bridge==='allowed'&&mayRelay(j)){
+      shared.send(j).catch(()=>{if(!closing())settle(j.id,'review',conflictText)});
+    }else{
+      if(mayRelay(j))q("UPDATE jobs SET bridge='locked' WHERE id=?",j.id);
+      settle(j.id,'review',conflictText);
+    }
+  }
   function launch(j){
     const p=project(j.pid),id=j.id;
     let cwd=p.path||scratch;
@@ -93,10 +104,13 @@ function main(){
       j.effort=j.pin;
     }else j.effort=j.normalEffort||j.effort;
     q('UPDATE jobs SET effort=? WHERE id=?',j.effort,j.id);
+    if(mayRelay(j)&&watcher.busy(j.thread,job(j.follow)?.ended||0)){
+      locked(job(id));return;
+    }
     const child=spawn(exe,sessionArgs(j.id,__filename,root),{cwd,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
     const token={child,reason:'',timer:null};
     run.set(id,token);
-    let turnStarted=false,done=false,failed=false,reply='',stderr='',ended=false,errorMessage='';
+    let rejectedResume=false,turnStarted=false,done=false,failed=false,reply='',stderr='',ended=false,errorMessage='';
     function finish(code){
       if(ended)return;ended=true;clearTimeout(token.timer);run.delete(id);
       const cur=job(id);
@@ -104,6 +118,7 @@ function main(){
       if(token.reason==='Paused'){
         q("UPDATE jobs SET status='paused',prior='queued',activity='Paused at checkpoint' WHERE id=?",id);event(id,'stop','Turn stopped. Resume starts a fresh attempt.');
       }else if(token.reason)settle(id,token.reason==='Cancelled'?'cancelled':'failed',token.reason);
+      else if(rejectedResume&&!turnStarted&&!done&&!closing)locked(cur);
       else if(failed||!done||!reply||!cur.thread){
         const detail=failureDetail(errorMessage,stderr,code,turnStarted);
         settle(id,detail===conflictText?'review':'failed',detail,reply);
@@ -156,9 +171,9 @@ function main(){
       if(ended)return;
       const item=e.item;
       switch(e.type){
+        case 'thread.locked':rejectedResume=true;break;
         case 'thread.started':
           q('UPDATE jobs SET thread=?,saved=1 WHERE id=?',e.thread_id||'',id);
-          if(e.recovered)event(id,'recovery','Another app held the previous chat. Continued in a new chat using recent Studio Board context.');
           event(id,'thread','Codex session opened');break;
         case 'turn.started':turnStarted=true;if(extra)event(id,'guidanceReceived','Queued guidance delivered');event(id,'turn','Working on the brief');break;
         case 'item.started':
@@ -175,7 +190,7 @@ function main(){
         case 'error':event(id,'warn','Codex reported a connection or runtime issue');break;
       }
       refresh();
-    },()=>writable(j)||token.reason||closing||watcher.busy(j.thread,job(j.follow)?.ended||0)?null:recoveryContext(store,j));
+    });
   }
   function expand(j,reply){
     try{store.expand(j.id,reply,t=>{
@@ -218,7 +233,7 @@ function main(){
     for(const id of run.keys()){const k=job(id).pid;counts[k]=(counts[k]||0)+1}
     for(const item of outstanding().sort((a,b)=>b.priority-a.priority)){
       const j=job(item.id);
-      if(j.status==='running'||run.has(j.id))continue;
+      if(j.status==='running'||run.has(j.id)||relayed(j))continue;
       if(j.lead){
         let x=job(j.lead),blocked=false;
         while(x){if(x.status==='paused'||x.status==='approval'||x.status==='cancelled')blocked=true;x=x.lead?job(x.lead):null}
@@ -294,6 +309,10 @@ function main(){
       const end=setInterval(()=>{if(!run.size&&!tests.busy()){clearInterval(end);db.close();process.exit(0)}},60);return;
     }
     const j=m.id?job(m.id):null;
+    if(m.type==='withdraw'){
+      shared.withdraw(j).then(()=>{if(!closing)send({type:'accepted',action:'withdraw'})}).catch(()=>send({type:'problem',message:'Could not withdraw the message. Check the original chat.'}));return;
+    }
+    if(relayed(j)&&!['move','chatEffort','lane'].includes(m.type))throw Error('This turn belongs to ChatGPT. Open the original chat to manage it.');
     if(m.type==='steer'){
       if(m.queue){
         queueGuidance(store,m.id,m.pid,m.body);refresh(true);send({type:'accepted',action:'steer',id:m.id});return;
@@ -383,6 +402,7 @@ function main(){
         });
       }else{
         const phase=m.kind==='goal'?'route':m.kind==='ask'?'ask':'custom';
+        if(m.share===true&&!m.follow)throw Error('Choose the original chat before replying.');
         if(phase==='ask'&&!m.fresh&&activeDirector(store,projectId))throw Error('A Director turn is already in progress. Steer it from the Director panel.');
         const role=phase==='custom'?m.role:'Studio Director';
         const title=m.title?.trim()||String(m.brief||'').trim().slice(0,75);
@@ -391,9 +411,10 @@ function main(){
           focus=create(projectId,role,title,m.brief,m.source||null,phase,null,{...opts,follow:m.follow});
           if(m.follow){
             const prev=job(m.follow);
-            if(!prev.thread||watcher.busy(prev.thread,prev.ended))throw Error('This chat is active outside Studio Board. Open it in ChatGPT to steer it, or select New chat.');
+            if(!prev.thread||m.thread&&m.thread!==prev.thread)throw Error('The saved chat changed. Review your draft.');
+            if(m.share===true&&(!['ask','custom'].includes(phase)||m.source||m.next||m.thread!==prev.thread))throw Error('Choose a saved conversation for your reply.');
             if(one("SELECT id FROM jobs WHERE thread=? AND status IN ('waiting','queued','running','approval','paused')",prev.thread))throw Error('This chat has an unfinished task.');
-            q('UPDATE jobs SET thread=?,saved=1 WHERE id=?',prev.thread,focus);
+            q('UPDATE jobs SET thread=?,saved=1,bridge=? WHERE id=?',prev.thread,m.share===true?'allowed':null,focus);
           }
           const pinned=m.pin??(m.follow?job(m.follow).pin:null);
           if(pinned!=null)pinEffort(store,watcher.models(),job(focus),pinned);

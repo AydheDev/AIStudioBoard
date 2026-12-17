@@ -8,7 +8,8 @@ import {PassThrough} from 'node:stream';
 import {setImmediate as later} from 'node:timers/promises';
 import {open} from './store.mjs';
 import {session,writerConflict,failureDetail,conflictText} from './session.mjs';
-import {archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance,recoveryContext} from './conversations.mjs';
+import {archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
+import {sharedChat,mayRelay,relayed} from './shared.mjs';
 import {fleet} from './fleet.mjs';
 function fixture(t){
  const dir=mkdtempSync(join(tmpdir(),'conversations-')),s=open(dir);
@@ -93,27 +94,14 @@ test('app server sends turn/steer to one active turn and rejects further correct
  await later();await assert.rejects(run.steer('too late'));child.emit('close',0);
  assert.equal(events.filter(e=>e.type==='turn.completed').length,1);
 });
-test('recovery copies only recent unarchived answers from the same chat and project',t=>{
- const {s,id}=fixture(t);
- const previous=s.create('lab','Director','Earlier','Why?',null,'ask');
- s.q("UPDATE jobs SET status='completed',thread='A',result='FOREST' WHERE id=?",previous);
- const old=s.create('lab','Director','Other','Other',null,'ask');
- s.q("UPDATE jobs SET status='completed',thread='B',result='SENSITIVE' WHERE id=?",old);
- const next=s.create('lab','Director','New','Repeat it',null,'ask',null,{follow:previous});
- const j={...s.job(next),thread:'A',saved:1};
- assert.match(recoveryContext(s,j),/FOREST/);
- assert.doesNotMatch(recoveryContext(s,j),/SENSITIVE/);
- assert.equal(recoveryContext(s,{...j,changes:'{}'}),null);
- assert.equal(recoveryContext(s,{...j,prior:'queued'}),null);
- assert.equal(recoveryContext(s,{...j,phase:'worker'}),null);
- archive(s,previous,true);assert.doesNotMatch(recoveryContext(s,j),/FOREST/);
+test('failure messages identify the stage without disclosing arbitrary output',()=>{
  assert.equal(failureDetail('thread A already has an active writer','',0,false),conflictText);
  assert.match(failureDetail('authentication required','',0,false),/Sign in/);
  assert.match(failureDetail('rate limit','',0,false),/limit/);
  assert.doesNotMatch(failureDetail('secret credential abc','',-1,false),/secret/);
 });
-test('a writer lock can recover once at resume only, never after turn submission',async()=>{
- for(const scenario of ['locked','busy','quota','late','freshFailed']){
+test('a locked or unavailable chat never creates a new thread or resubmits an uncertain turn',async()=>{
+ for(const scenario of ['locked','quota','late','missing']){
   const child=new EventEmitter(),requests=[],events=[];
   child.stdin=new PassThrough();child.stdout=new PassThrough();child.exitCode=0;
   const lock='thread A already has an active writer';
@@ -122,7 +110,7 @@ test('a writer lock can recover once at resume only, never after turn submission
    if(!id)return;
    const send=m=>queueMicrotask(()=>child.stdout.write(JSON.stringify(m)+'\n'));
    if(method==='thread/resume'&&scenario!=='late')return send({id,error:{message:scenario==='quota'?'rate limit':lock}});
-   if(method==='thread/start'&&scenario==='freshFailed'||method==='turn/start'&&scenario==='late')return send({id,error:{message:lock}});
+   if(method==='turn/start'&&scenario==='late')return send({id,error:{message:lock}});
    const result=({
     initialize:{},'config/read':{config:{mcp_servers:{studio:{command:'node',args:[]}}}},
     'thread/start':{thread:{id:'C'},sandbox:{type:'readOnly'},approvalPolicy:'never'},
@@ -134,16 +122,68 @@ test('a writer lock can recover once at resume only, never after turn submission
    send({id,result});
    if(method==='turn/start')send({method:'turn/completed',params:{threadId:'C',turn:{id:'B',status:'completed'}}});
   });
-  session(child,{saved:1,thread:'A',effort:'low'},'repo','request',e=>events.push(e),()=>scenario==='busy'?null:'context ');
+  session(child,{saved:1,thread:scenario==='missing'?null:'A',follow:'prior',effort:'low'},'repo','request',e=>events.push(e));
   await later();child.emit('close',0);
   const count=m=>requests.filter(x=>x.method===m).length;
-  assert.equal(count('thread/resume'),1);
-  assert.equal(count('thread/start'),Number(['locked','freshFailed'].includes(scenario)));
-  assert.equal(count('turn/start'),Number(['locked','late'].includes(scenario)));
-  if(scenario==='locked'){
-   assert.equal(requests.find(x=>x.method==='turn/start').params.input[0].text,'context request');
-   assert.equal(events[0].recovered,true);
-   assert.equal(events.at(-1).type,'turn.completed');
-  }else assert.equal(events.at(-1).type,'turn.failed');
+  assert.equal(count('thread/resume'),Number(scenario!=='missing'));
+  assert.equal(count('thread/start'),0);
+  assert.equal(count('turn/start'),Number(scenario==='late'));
+  assert.equal(events.some(x=>x.type==='thread.locked'),scenario==='locked');
+  assert.equal(events.at(-1).type,'turn.failed');
  }
+});
+function sharedFixture(t){
+ const {s,id}=fixture(t);
+ s.q("UPDATE jobs SET thread='original',saved=1,status='completed' WHERE id=?",id);
+ const next=s.create('lab','Director','Reply','My follow-up',null,'ask',null,{follow:id});
+ s.q("UPDATE jobs SET started=?,thread='original',saved=1,status='running',bridge='allowed' WHERE id=?",Date.now(),next);
+ const job=()=>s.job(next),pending=[],requests=[],turns=[];
+ const rpc=async(method,params)=>{
+  assert.equal(params.threadId,'original');
+  requests.push(method);
+  if(method==='thread/queue/add'){
+   assert.equal(params.input[0].text,'My follow-up');
+   assert.equal(params.clientUserMessageId,next);
+   const item={id:'receipt',clientUserMessageId:next};pending.push(item);return {queuedSubmission:item};
+  }
+  if(method==='thread/queue/list')return {data:pending};
+  if(method==='thread/queue/delete'){
+   assert.equal(params.queuedSubmissionId,'receipt');pending.pop();return {deleted:true};
+  }
+  if(method==='thread/turns/list')return {data:turns};
+  throw Error('unexpected method');
+ };
+ const connect=(fn=rpc)=>sharedChat(s,fn,(id,status,problem,result)=>s.q('UPDATE jobs SET status=?,problem=?,result=? WHERE id=?',status,problem,result,id),()=>{},()=>false);
+ return {job,connect,requests,pending,turns,rpc};
+}
+test('queue uses the saved thread and matches only its own completed turn after restart',async t=>{
+ const {job,connect,requests,pending,turns}=sharedFixture(t);
+ const initial=job();
+ for(const patch of [{changes:'{}'},{lead:'parent'},{phase:'worker'},{saved:0},{prior:'queued'}])assert.equal(mayRelay({...initial,...patch}),false);
+ await assert.rejects(connect().send({...initial,bridge:null}));
+ await connect().send(initial);
+ assert.ok(relayed(job()));
+ const link=connect();await link.observe(job());
+ await assert.rejects(link.send(job()));
+ assert.equal(job().bridge,'queued');pending.pop();
+ turns.push({status:'completed',items:[{type:'userMessage',clientId:'wrong'},{type:'agentMessage',text:'Wrong reply'}]});
+ await link.observe(job());assert.equal(job().status,'waiting');
+ const turn={status:'interrupted',items:[{type:'userMessage',clientId:job().id}]};
+ turns.push(turn);await link.observe(job());assert.equal(job().bridge,'responding');
+ turn.status='completed';turn.items.push({type:'agentMessage',text:'Correct reply'});
+ await link.observe(job());assert.equal(job().result,'Correct reply');assert.equal(job().thread,'original');
+ assert.equal(requests.filter(m=>m==='thread/queue/add').length,1);
+});
+test('withdraw only deletes a pending submission matching this assignment',async t=>{
+ const {job,connect,pending}=sharedFixture(t);
+ const link=connect();await link.send(job());
+ const own=pending.pop();pending.push({id:'other',clientUserMessageId:'another'});
+ await assert.rejects(link.withdraw(job()));
+ pending.push(own);await link.withdraw(job());assert.equal(job().status,'cancelled');assert.equal(pending[0].id,'other');
+});
+test('lost acknowledgements trigger observation only, never a second submission',async t=>{
+ const {job,connect,requests,rpc}=sharedFixture(t);
+ await connect(async(...args)=>{await rpc(...args);throw Error('transport stopped')}).send(job());
+ assert.equal(job().bridge,'sending');await connect().observe(job());assert.equal(job().bridge,'queued');
+ assert.equal(requests.filter(m=>m==='thread/queue/add').length,1);
 });

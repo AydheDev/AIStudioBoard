@@ -226,3 +226,7 @@ dialog .actions{position:sticky;background:var(--surface);bottom:-24px;padding:1
  .decision{padding:10px 18px}
 }
 .recovered{font-size:12px;color:var(--muted);line-height:1.5;margin:8px 0 12px;padding-left:10px;border-left:2px solid var(--accent)}
+.shareChat{display:flex;gap:7px;align-items:center;font-size:12px;color:var(--muted);line-height:1.4;margin:6px 0 8px;cursor:pointer}
+.shareChat input{margin:0;flex:none;width:15px;height:15px;accent-color:var(--accent)}
+#compose:has(#shareRow:not([hidden])) .suggested{max-height:64px}
+@media(max-height:650px){#compose:has(#shareRow:not([hidden])) .suggested{max-height:32px}}

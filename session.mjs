@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 
 const input=text=>[{type:'text',text,text_elements:[]}];
 export const writerConflict=error=>/already has an active writer|thread .+ (?:is locked|is in use by another)/i.test(String(error));
-export const conflictText='Another app owns this chat. Open it in ChatGPT, retry after it is released, or use a new chat. Your message was saved.';
+export const conflictText='Another app owns this chat. Your message was saved here. Continue in the same chat when it is available.';
 export function sessionArgs(id,engine,root){
  const str=x=>JSON.stringify(x.replaceAll('\\','/'));
  const studio='{command='+str(process.execPath)+',args=['+str(engine)+',"--mcp",'+str(id)+'],env={STUDIO_BOARD_DATA='+str(root)+'},required=true}';
@@ -13,7 +13,7 @@ export function sessionArgs(id,engine,root){
 export function failureDetail(error,stderr,code,started){
  const msg=String(error||'');
  if(writerConflict(msg)||!started&&writerConflict(stderr))return conflictText;
- if(/thread.+not found|no rollout|thread.+missing/i.test(msg))return 'This saved chat is unavailable. Your message is saved. Start a new chat.';
+ if(/thread.+not found|no rollout|thread.+missing/i.test(msg))return 'This saved chat is unavailable. Your message is saved here. No new conversation was created.';
  if(/usage limit|rate limit|quota|too many requests|429/i.test(msg))return 'Codex usage limit reached. Try again once your allowance resets.';
  if(/login|sign in|unauthorized|authentication|401\b/i.test(msg+' '+stderr))return 'Sign in to Codex again, then retry your message.';
  if(/mcp.*fail|failed.*mcp|mcp server|mcpServerStatus/i.test(msg+' '+stderr))return 'Studio Board could not connect to its project tools. Restart Studio Board and retry.';
@@ -22,7 +22,7 @@ export function failureDetail(error,stderr,code,started){
  if(/model.*(?:not supported|does not exist|unavailable|not found)/i.test(msg))return 'The selected model is unavailable. Check your project’s model setting.';
  return started?'Codex stopped before returning a complete answer. Check the chat before retrying.':'Codex stopped while opening this chat'+(Number.isInteger(code)&&code!==0?' (exit '+code+')':'')+'. Your message is saved.';
 }
-export function session(child,j,cwd,brief,emit,recover=null){
+export function session(child,j,cwd,brief,emit){
  let counter=0,threadId,turnId,closed=false,started=false,lastError='',timer,usage={},baseline;
  const pending=new Map(),waiting=[];
  const write=m=>child.stdin.write(JSON.stringify(m)+'\n');
@@ -108,31 +108,26 @@ export function session(child,j,cwd,brief,emit,recover=null){
   try{handle(m)}catch(e){finish(e.message)}
  });
  async function open(){
-  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.0'},capabilities:{experimentalApi:true}});
+  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.1'},capabilities:{experimentalApi:true}});
   write({method:'initialized',params:{}});
   const {config}=await request('config/read',{cwd,includeLayers:false});
   const {command,args,env}=config.mcp_servers.studio;
   const restrictions={studio:{command,args,env,required:true}};
   const options={model:j.model,cwd,approvalPolicy:'never',sandbox:'read-only',config:{mcp_servers:restrictions,model_reasoning_effort:j.effort}};
   const resume=!!(j.saved&&j.thread);
-  let opened,recovered=false;
-  const fresh=()=>request('thread/start',{...options,ephemeral:false});
+  if(!resume&&(j.follow||j.saved||j.thread||['wrap','collect'].includes(j.phase)))throw Error('Saved thread not found');
+  let opened;
   if(resume){
    try{opened=await request('thread/resume',{...options,threadId:j.thread,excludeTurns:true})}
    catch(e){
-    // Only an explicit rejection before turn/start is safe to recover automatically.
-    if(closed||started||!writerConflict(e.message)||!recover)throw e;
-    const context=recover();
-    if(context==null)throw e;
-    recovered=true;
-    brief=context+brief;
-    opened=await fresh();
+    if(!closed&&!started&&writerConflict(e.message))emit({type:'thread.locked'});
+    throw e;
    }
-  }else opened=await fresh();
+  }else opened=await request('thread/start',{...options,ephemeral:false});
   if(opened.sandbox?.type!=='readOnly'||opened.approvalPolicy!=='never')throw Error('Unexpected session permissions');
   threadId=opened.thread.id;
-  if(!threadId||resume&&(recovered?threadId===j.thread:threadId!==j.thread))throw Error('Unexpected chat identity');
-  emit({type:'thread.started',thread_id:threadId,recovered});
+  if(!threadId||resume&&threadId!==j.thread)throw Error('Unexpected chat identity');
+  emit({type:'thread.started',thread_id:threadId});
   const inventory=await request('mcpServerStatus/list',{threadId,serverName:'studio',limit:10});
   if(!inventory.data?.some(t=>t.name==='studio'&&t.tools?.inbox))throw Error('Studio MCP server failed to register tools.');
   const result=await request('turn/start',{threadId,input:input(brief),model:j.model,effort:j.effort,cwd,approvalPolicy:'never',sandboxPolicy:{type:'readOnly',networkAccess:false}});
