@@ -9,7 +9,7 @@
     <AssemblyName>Studio Board</AssemblyName>
     <ApplicationIcon>Studio.ico</ApplicationIcon>
     <Product>Studio Board</Product>
-    <Version>0.5.1</Version>
+    <Version>0.6.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>false</SelfContained>
@@ -20,6 +20,7 @@
     <Compile Remove="Verification/**/*.cs" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <EmbeddedResource Include="engine.cjs" LogicalName="engine.cjs" />
+    <EmbeddedResource Include="answers.cjs" LogicalName="answers.cjs" />
     <EmbeddedResource Include="app.html" LogicalName="app.html" />
     <EmbeddedResource Include="live.css" LogicalName="live.css" />
     <EmbeddedResource Include="live.js" LogicalName="live.js" />

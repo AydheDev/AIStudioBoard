@@ -8,3 +8,4 @@ engine.cjs
 *.db-shm
 *.db-wal
 *.log
+answers.cjs

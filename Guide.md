@@ -1,6 +1,14 @@
-# Studio Board 0.5.1 for Windows x64
+# Studio Board 0.6.0 for Windows x64
 
 Open **Studio Board.exe** to see local Codex activity. Windows needs the .NET 10 Desktop Runtime, Microsoft Edge WebView2, Node.js 24 or newer and a signed-in Codex CLI. Use Git for Windows for connected projects. Studio Board verifies its local release manifest. The executable has no Windows Authenticode certificate. No separate MCP registration is required.
+
+## Continue a conversation
+
+- Choose **Ask** for a Director question. When a Director turn is running in Studio Board, **Steer** adds guidance to that turn. **New chat** starts separately. To direct a specific agent, open its task. For a waiting team, **Queue** saves guidance until its next turn. A pending approval still needs a decision.
+- Select a suggested reply or type its first words and press Tab. Edit the draft before sending. Suggestions never send messages or approve changes. Open **Task details & settings** for reasoning, token counts, related tasks and Git information.
+- On a failed Director question, choose **Edit and retry**. It restores the text for review. If another app holds an idle chat open, Studio Board can continue a read-only follow-up in a new conversation using up to three excerpts from that same chat on this PC. The original stays intact. A notice identifies the new chat. Messages written solely in another app may be missing.
+- If a turn is actively running in ChatGPT, steer there or choose **New chat**. Studio Board never takes over the lock. It only recovers automatically when Codex explicitly rejects reopening a chat before receiving the new turn. It never replays a turn that may have started.
+- **Archive** hides a finished or failed assignment locally. **Hide** is available on finished external sessions. Use **History → Archived → Restore** to bring one back. Chat history, Git branches and worktrees are preserved.
 
 ## Ask an agent to implement something
 
@@ -29,7 +37,7 @@ Expected answers are **15** and **23**. A successful two-specialist goal uses si
 ## Talk to the team
 
 - In the Director panel, check the selected project. **Ask** uses one turn with recent project work and approved notes. It resumes the latest successful Director question when available. **Delegate** opens the goal form. To ask for one role directly, use **New goal → Single specialist**.
-- **Open in ChatGPT** requests the local Codex thread in the desktop app. A compatible desktop handler and access to that saved chat are required. Use **Continue chat** to resume a finished Studio Board thread from its task. Finish a turn in one app before sending another in the same chat.
+- **Open in ChatGPT** requests the local Codex thread in the desktop app. A compatible desktop handler and access to that saved chat are required. Use the reply field on a finished task for a read-only follow-up. Finish a turn in one app before sending another in the same chat.
 - Studio Board shows recent visible text for observed local chats. It does not import their complete transcripts or turn outside chats into managed assignments. Older ephemeral work may lack a chat link or model information.
 - The manager plans independent tasks in parallel and numbers dependencies in order. Agents exchange project-scoped MCP messages through the local database. A required handoff needs a receipt before the receiving task can complete. The project bridge is software, with no extra model turn. **Hand off** routes finished work within the project. **Share excerpt** lets you edit and approve text for another project's memory.
 

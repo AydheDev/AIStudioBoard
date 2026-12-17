@@ -10,7 +10,7 @@ function drawTask(t){
  const picture=t.role?avatar(t.role):'<div class="origin '+(here?'':'away')+'">'+icon(here?'pc':'devices',19)+'</div>';
  const heading=t.job?'<button class="tasklink" data-task="'+t.job+'">'+esc(t.title)+'</button>':'<h3>'+esc(t.title)+'</h3>';
  return '<div class="taskrow '+(busy?'busy':'')+'">'+picture+'<div>'+heading+'<p class="sub">'+desc.map(esc).join(' · ')+'</p>'+
- '<div class="meta">'+meta(t)+(t.chat?chatLink(t.chat):'')+'</div>'+(t.note?'<p class="noteText" title="'+esc(t.note)+'">'+esc(t.note)+'</p>':'')+'</div><div>'+label(t.status)+'<time title="'+date(t.at)+'" data-at="'+t.at+'">'+age(t.at)+'</time></div>'+
+ '<div class="meta">'+meta(t)+(t.chat?chatLink(t.chat):'')+'</div>'+(t.note?'<p class="noteText" title="'+esc(t.note)+'">'+esc(t.note)+'</p>':'')+'</div><div>'+label(t.status)+'<time title="'+date(t.at)+'" data-at="'+t.at+'">'+age(t.at)+'</time>'+(!busy&&['completed','failed','interrupted','cancelled','passed','review'].includes(t.status)?btn(t.job?'archive':'hidechat',t.job||t.key,t.job?'Archive':'Hide','link smallAction'):'')+'</div>'+
  '<button class="filing '+(p?'':'unfiled')+'" data-move="'+t.key+'" title="Change project for '+esc(t.title)+'">'+icon('folder',15)+'<span>'+esc(p?.name||'Unassigned')+'</span>'+icon('down',13)+'</button></div>';
 }
 function renderLive(){
@@ -72,7 +72,9 @@ function guide(){
  ['2   Organise projects','Choose Add project and select the root of a Git repository. Folder matching is automatic. Click Unassigned or the project on a task to move it. Choose Group by → Project to see all projects together.'],
  ['3   Delegate work','New goal starts a Director, a project manager and a bounded team. Monitor Network or Kanban. Check Inbox for approvals. Ask handles a single question without delegation. Open saved chats in ChatGPT from a task.'],
  ['4   Implement a change','In project Settings enable sparse worktrees, choose the checked-out branch, editable folders, a test program and availability. Under New goal choose Single specialist and Implement task for an intermediate change. Goal and milestone merges wait in Inbox.'],
- ['5   See another Windows PC','Open Devices on both PCs and use a private synced folder. Leave Studio Board open on both. Remote tasks are view-only.']
+ ['5   Reply or steer','While the Director works, Ask becomes Steer. Select a suggestion to edit it before sending. A waiting team receives guidance only through its own task. Use Edit and retry for an older failed message.'],
+ ['6   Archive old work','Choose Archive on a finished or failed task. Open History → Archived to restore it.'],
+ ['7   See another Windows PC','Open Devices on both PCs and use a private synced folder. Leave Studio Board open on both. Remote tasks are view-only.']
  ];
  popup('How to use Studio Board','<div class="setup">'+tips.map(([a,b])=>'<div><b>'+a+'</b><p>'+b+'</p></div>').join('')+'</div>',
  'Only sessions visible to the local Codex CLI are detected. Unpaired devices and external ephemeral sessions may be missing.');

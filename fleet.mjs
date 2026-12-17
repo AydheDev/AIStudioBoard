@@ -12,12 +12,17 @@ export function filedJobs(store,jobs){
 export function fleet(store,exe,send,observe=monitor){
   const self=store.device;
   let stopped=false,scanning=true,rows=[],error='',last=0,link,peers=[],syncError='',syncAt=0,working;
-  let known=new Set(),models=[];
+  let known=new Set(),models=[],latestRows=[];
   function local(){
-    const jobs=store.all('SELECT id,title,thread,role,status,created,started,ended,model,effort,activity,latest,result,saved,lead,phase FROM jobs WHERE ended IS NULL OR ended>=? ORDER BY rowid DESC',Date.now()-day);
+    const jobs=store.all('SELECT id,archived,title,thread,role,status,created,started,ended,model,effort,activity,latest,result,saved,lead,phase FROM jobs WHERE ended IS NULL OR ended>=? ORDER BY rowid DESC',Date.now()-day);
     const threads=new Set();
     const recent=store.all('SELECT job,kind,at FROM events ORDER BY seq DESC LIMIT 1200');
     const result=jobs.filter(j=>{
+      if(j.archived){
+        const live=rows.find(r=>j.thread&&r.thread===j.thread&&r.at>j.ended+2000);
+        if(!live&&j.thread&&!jobs.some(x=>!x.archived&&x.thread===j.thread))threads.add(j.thread);
+        return false;
+      }
       if(!j.thread)return true;
       if(threads.has(j.thread))return false;
       threads.add(j.thread);return true;
@@ -55,7 +60,10 @@ export function fleet(store,exe,send,observe=monitor){
     link?.observe(own);
     add({id:self,name:link?.name||'This PC',at:last,rows:own},true);
     for(const peer of peers)add(peer,false);
-    send({type:'monitor',devices,tasks,models,scanning,error,paired:!!link,syncError,syncAt});
+    latestRows=tasks;
+    const hidden=new Map(store.all('SELECT * FROM hidden_sessions').map(r=>[r.key,r.at]));
+    const visible=tasks.filter(r=>!hidden.has(r.key)||r.status==='running'||r.at>hidden.get(r.key));
+    send({type:'monitor',devices,tasks:visible,models,scanning,error,paired:!!link,syncError,syncAt});
   }
   const stopMonitor=observe(exe,(r,msg)=>{
     scanning=false;
@@ -93,5 +101,5 @@ export function fleet(store,exe,send,observe=monitor){
     update();
   }
   function close(){stopped=true;clearInterval(timer);stopMonitor()}
-  return {configure,move,update,close,sync,busy:id=>rows.some(t=>t.thread===id&&t.status==='running'),models:()=>models,nameThread:(id,name)=>stopMonitor.nameThread?.(id,name)};
+  return {configure,move,update,close,sync,rows:()=>latestRows,busy:(id,ended=0)=>rows.some(t=>t.thread===id&&t.status==='running'&&t.at>ended),models:()=>models,nameThread:(id,name)=>stopMonitor.nameThread?.(id,name)};
 }

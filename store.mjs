@@ -32,8 +32,9 @@ export function open(dir=root){
     'CREATE TABLE IF NOT EXISTS deps (child TEXT REFERENCES jobs, parent TEXT REFERENCES jobs, PRIMARY KEY(child,parent));'+
     'CREATE INDEX IF NOT EXISTS ixjob ON events(job); CREATE INDEX IF NOT EXISTS ixtarget ON events(target);');
   const q=(s,...p)=>db.prepare(s).run(...p),one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p);
+  db.exec('CREATE TABLE IF NOT EXISTS hidden_sessions(key TEXT PRIMARY KEY,pid TEXT,title TEXT,at INTEGER,hidden INTEGER)');
   const columns=new Set(all('PRAGMA table_info(jobs)').map(c=>c.name));
-  for(const [k,v] of Object.entries({lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
+  for(const [k,v] of Object.entries({archived:'INTEGER NOT NULL DEFAULT 0',suggestions:'TEXT',lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
     if(!columns.has(k))db.exec('ALTER TABLE jobs ADD COLUMN '+k+' '+v);
   }
   db.exec("CREATE TABLE IF NOT EXISTS memory(id TEXT PRIMARY KEY,pid TEXT REFERENCES projects,body TEXT,source TEXT,created INTEGER); CREATE TABLE IF NOT EXISTS receipts(seq INTEGER PRIMARY KEY,at INTEGER); CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY,task TEXT REFERENCES jobs,created INTEGER,status TEXT,details TEXT,ended INTEGER);");
@@ -99,6 +100,11 @@ export function open(dir=root){
     return tx(()=>{
       const me=job(id);
       if(!me||me.status!=='running')throw Error('This task is no longer active.');
+      if(kind==='suggest_replies'&&['ask','custom','wrap','worker'].includes(me.phase)){
+        const replies=z.array(z.string().trim().min(2).max(130)).min(1).max(3).parse(args.replies);
+        q('UPDATE jobs SET suggestions=? WHERE id=?',JSON.stringify([...new Set(replies)]),id);
+        return {saved:true};
+      }
       if(kind==='assign_work'){
         if(me.phase!=='director'||me.plan)throw Error('Only the planning lead may assign work once.');
         const tasks=validatePlan(args.tasks,me.cap);
@@ -123,7 +129,7 @@ export function open(dir=root){
         return jobs.map(j=>({role:j.role,title:j.title,status:j.status,problem:j.problem,result:(j.result||j.packet||'').slice(0,10000),
           assignments:children(j.id).map(c=>({role:c.role,status:c.status,requiredInputs:parents(c.id).map(x=>x.role),received:!!c.received}))}));
       }
-      if(kind==='list_tasks')return all('SELECT id,role,title,status FROM jobs WHERE pid=? AND id<>? ORDER BY created DESC LIMIT 24',me.pid,me.id);
+      if(kind==='list_tasks')return all('SELECT id,role,title,status FROM jobs WHERE pid=? AND archived=0 AND id<>? ORDER BY created DESC LIMIT 24',me.pid,me.id);
       if(kind==='publish_handoff'){
         const body=args.content?.trim();
         if(!body||body.length>6000)throw Error('Provide a handoff of 1–6000 characters.');
@@ -164,7 +170,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.5.1'});
+  const server=new McpServer({name:'studio-link',version:'0.6.0'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
@@ -182,6 +188,7 @@ export async function serve(id){
       });
     }
   }
+  if(['ask','wrap','worker'].includes(me?.phase))tool('suggest_replies','Offer up to three short, specific follow-up questions the owner could ask. Never approve work on the owner’s behalf.',{replies:z.array(z.string().trim().min(2).max(130)).min(1).max(3)});
   if(me?.phase==='director')tool('assign_work','Submit one plan. When implementing specify delivery for each task. Give each specialist a functional role, title, brief and dependsOn. Dependencies are 1-based earlier indices. Independent tasks use []. Maximum '+me.cap+'.',{tasks:planSchema});
   if(['collect','wrap'].includes(me?.phase))tool('collect_work','Read every result and failure from this lead assignment.',{},true);
   tool('list_tasks','List other recent assignments in this project only.',{},true);

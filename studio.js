@@ -14,7 +14,74 @@ const direct=j=>['route','wrap','ask'].includes(j.phase);
 const waiting=j=>['approval','review','failed','paused','interrupted'].includes(j.status);
 const empty=(title,msg)=>'<div class="panel help"><h2>'+title+'</h2><p>'+msg+'</p></div>';
 const chosen=()=>data.projects.filter(p=>pid==='all'||p.id===pid);
-const latestAsk=k=>data.jobs.find(j=>j.phase==='ask'&&j.origin===k&&j.saved&&good(j));
+let archivedView=false,steering=null,pendingSteer=null,dockPid='',hints=[],steerTarget=null;
+const draftTexts=new Map();
+const latestAsk=k=>data.jobs.find(j=>!j.archived&&j.phase==='ask'&&j.origin===k&&j.saved&&good(j));
+// A waiting team may need an approval for hours. Never route an ordinary question to it.
+const runningAsk=k=>data.jobs.find(j=>!j.archived&&j.origin===k&&j.phase==='ask'&&j.status==='running')||
+ data.jobs.find(j=>!j.archived&&j.origin===k&&direct(j)&&j.status==='running')||
+ data.jobs.find(j=>!j.archived&&j.origin===k&&j.phase==='ask'&&j.status==='queued');
+const recoveryNote=j=>data.events.some(e=>e.job===j.id&&e.kind==='recovery')?'<p class="recovered">Another app held the original chat. I continued in a new chat with recent Studio Board messages.</p>':'';
+function problemText(j){
+ if(j.follow&&j.status==='failed'&&j.problem==='Codex did not finish. Check Codex CLI access and your connection.'&&!data.events.some(e=>e.job===j.id&&e.kind==='turn')&&data.events.some(e=>e.job===j.id&&e.kind==='start')){
+  return 'This older message failed before the chat opened. You can edit it and try again.';
+ }
+ return j.problem;
+}
+const latestDirect=k=>data.jobs.find(j=>!j.archived&&direct(j)&&j.origin===k);
+const writerBlocked=j=>!!j&&/Another app owns this chat/.test(j.problem||'');
+function archiveButton(j){
+ return live(j)?'':btn(j.archived?'restorejob':'archive',j.id,j.archived?'Restore':'Archive','link smallAction');
+}
+function steerHistory(j){
+ return data.events.filter(e=>e.job===j.id&&['steer','guidance'].includes(e.kind)).reverse().map(e=>'<div class="question correction"><small>'+(e.kind==='steer'?'Steered':'Queued guidance')+' · '+time(e.at)+'</small>'+esc(e.body)+'</div>').join('');
+}
+function proposals(j){
+ if(!j||j.archived)return [];
+ if(j.status==='running')return ['Focus on the highest priority issue first.','Show me what you have verified so far.'];
+ if(!good(j))return [];
+ if(j.suggestions)try{return JSON.parse(j.suggestions)}catch{}
+ const text=j.result||'';
+ if(/test|fail|bug|error/i.test(text))return ['What caused the issue?','How can we verify the fix?'];
+ if(/approv|plan|option|recommend/i.test(text))return ['Which option do you recommend and why?','What are the main risks?','Break this down into smaller tasks.'];
+ return ['What should we do next?','Explain the trade-offs.'];
+}
+function drawHints(){
+ const input=$('request').value.trimStart().toLowerCase();
+ const list=$('intent').value==='ask'?proposals(runningAsk(dockPid)||latestDirect(dockPid)):[];
+ hints=list.filter(x=>x.toLowerCase().startsWith(input)&&x.length>input.length);
+ const html=hints.slice(0,3).map((x,i)=>'<button type="button" title="'+esc(x)+'" data-hint="'+i+'">'+esc(x)+(input&&i===0?' <kbd>Tab</kbd>':'')+'</button>').join('');
+ if($('suggested').innerHTML!==html)$('suggested').innerHTML=html;
+}
+function fillReply(text){
+ if(!text)return;
+ const el=$('request');el.value=text;el.focus();el.setSelectionRange(text.length,text.length);
+ el.dispatchEvent(new Event('input'));
+}
+function updateIntent(){
+ const project=val('target'),mode=val('intent'),running=mode==='ask'?runningAsk(project):null;
+ const latest=latestDirect(project),prior=latestAsk(project);
+ const external=mode==='ask'&&prior&&fleet.tasks.find(t=>t.chat===prior.thread&&t.external&&t.status==='running');
+ const blocked=mode==='ask'&&!running&&(writerBlocked(latest)||external);
+ const changed=steerTarget&&mode==='ask'&&(!running||running.id!==steerTarget.id||steerTarget.turnId&&running.turnId!==steerTarget.turnId);
+ const message=changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):blocked?'Chat in use. Open in ChatGPT or choose New chat.':mode==='fresh'?'Starts a separate conversation.':mode==='goal'?'Review the plan before starting.':prior?'Continuing the Director chat':'Starting a Director chat';
+ const bar=$('routing');bar.textContent=message;bar.classList.toggle('steering',!!running);
+ $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?'Review':blocked?'Retry':'Send';
+ $('request').placeholder=running?'Add guidance to this turn…':mode==='goal'?'Describe a goal for the team…':mode==='fresh'?'Start a new conversation…':'Ask about the project…';
+ $('send').disabled=!available||(!running&&!fleet.models?.length)||!!lastSent||!!pendingSteer||!!pendingReply;
+ $('request').readOnly=!!lastSent||!!pendingSteer;
+ $('intent').disabled=$('target').disabled=!!lastSent||!!pendingSteer;
+ drawHints();
+}
+$('request').oninput=()=>{
+ const running=runningAsk(dockPid);
+ if(!$('request').value.trim())steerTarget=null;
+ else if(!steerTarget&&running&&val('intent')==='ask')steerTarget={id:running.id,turnId:running.turnId};
+ drawHints();
+};
+$('request').onkeydown=e=>{
+ if(e.key==='Tab'&&!e.shiftKey&&!e.isComposing&&hints.length&&$('request').value.trim()&&$('request').selectionStart===$('request').value.length){e.preventDefault();fillReply(hints[0])}
+};
 const drafts=new Map();
 function effortOptions(j,p,pin){
  const model=(fleet.models||[]).find(m=>m.id===(j?.model||p.settings.model))||(fleet.models||[]).find(m=>m.default);
@@ -42,14 +109,19 @@ function drawDock(){
  if(!$('target').matches(':focus'))$('target').innerHTML=projectOptions(pid!=='all'?pid:old);
  const p=pby($('target').value);
  if(!p)return;
- const ask=latestAsk(p.id),sel=$('chatPin'),delegating=$('intent').value==='goal';
+ if(dockPid!==p.id){
+  if(dockPid)draftTexts.set(dockPid,{text:val('request'),mode:val('intent'),steerTarget});
+  dockPid=p.id;const draft=draftTexts.get(dockPid);
+  $('request').value=draft?.text||'';$('intent').value=draft?.mode||'ask';steerTarget=draft?.steerTarget||null;
+ }
+ const ask=val('intent')==='ask'?(runningAsk(p.id)||latestAsk(p.id)):null,sel=$('chatPin'),delegating=$('intent').value==='goal';
  sel.parentElement.hidden=delegating;
  const menu=effortOptions(ask,p,ask?.pin||(!ask?drafts.get(p.id):''));
  if(!sel.matches(':focus')&&sel._menu!==menu){sel.innerHTML=menu;sel._menu=menu}
  $('using').textContent=p.settings.model||'Auto model';
- $('send').disabled=!available||!fleet.models?.length||!!lastSent;
- const rows=data.jobs.filter(j=>direct(j)&&j.origin===p.id).slice(0,16).reverse();
- const html=rows.map(j=>'<div class="question">'+esc(j.brief)+'</div><article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div><div class="speech">'+esc(j.result||j.latest||j.problem||j.activity||'Queued')+'</div>'+externalReply(j)+chatLink(j.saved&&j.thread)+'</article>').join('')||
+ updateIntent();
+ const rows=data.jobs.filter(j=>!j.archived&&direct(j)&&j.origin===p.id).slice(0,16).reverse();
+ const html=rows.map(j=>'<div class="question">'+esc(j.brief)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+externalReply(j)+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)?btn('freshdraft',j.id,j.phase==='ask'?'Edit and retry':'Edit in new chat','link'):'')+'</article>').join('')||
  '<div class="intro">'+avatar('Studio Director')+'<h2>What’s next?</h2><p>Ask about '+esc(p.name)+' or delegate a goal. I’ll brief the manager and bring back the team’s findings.</p><button data-act="new" class="link">Set up a goal '+icon('arrow',13)+'</button></div>';
  if(lastChat!==html){const c=$('conversation'),bottom=c.scrollHeight-c.scrollTop-c.clientHeight<40;c.innerHTML=html;if(bottom||!lastChat)c.scrollTop=c.scrollHeight;lastChat=html}
 }
@@ -64,7 +136,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.5.1';
+ $('notice').textContent='Studio Board  0.6.0';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -74,18 +146,28 @@ function render(){
  const shifts=new Map([...document.querySelectorAll('[data-branch]')].map(b=>[b.dataset.branch,b.scrollLeft]));
  const box=$('body'),old=box.querySelector('.scrollable'),sx=old?.scrollLeft||0,sy=old?.scrollTop||0;
  if(tab==='live')renderLive();
+ else if(tab==='history')box.innerHTML=historyPage(jobs);
  else box.innerHTML=({board:kanban,network:network,inbox:inbox,history:historyList,messages:messages,knowledge:knowledge,tests:tests})[tab](jobs);
  for(const b of box.querySelectorAll('[data-branch]'))b.scrollLeft=shifts.get(b.dataset.branch)||0;
  const scroll=box.querySelector('.scrollable');if(scroll){scroll.scrollLeft=sx;scroll.scrollTop=sy}
 }
+function historyPage(jobs){
+ const archived=data.jobs.filter(j=>j.archived&&(pid==='all'||j.pid===pid));
+ const hidden=data.hidden.filter(r=>pid==='all'||r.pid===pid);
+ const count=archived.length+hidden.length;
+ const tools='<div class="between historyTools"><div class="row filters"><button data-act="recent" aria-pressed="'+(!archivedView)+'">History · '+jobs.length+'</button><button data-act="archived" aria-pressed="'+archivedView+'">Archived · '+count+'</button></div></div>';
+ if(!archivedView)return tools+historyList(jobs);
+ return tools+'<p class="hint">Hidden on this PC. Original chats, results and Git branches are preserved.</p>'+
+ (count?(archived.length?historyList(archived):'')+hidden.map(r=>'<div class="panel message between"><span>'+esc(r.title)+'</span>'+btn('unhide',r.key,'Restore')+'</div>').join(''):empty('No archives','Finished and failed tasks can be archived from their details.'));
+}
 function historyList(jobs){
- return jobs.length?'<div class="panel records">'+jobs.map(j=>'<button data-task="'+j.id+'">'+avatar(j.role)+'<div><b>'+esc(j.title)+'</b><p>'+esc(j.role)+' · '+esc(pby(j.pid)?.name)+'</p></div>'+label(j.status)+'<time>'+date(j.created)+'</time></button>').join('')+'</div>':empty('No saved tasks','Start a goal or ask the Director.');
+ return jobs.length?'<div class="panel records">'+jobs.map(j=>'<div class="historyEntry"><button data-task="'+j.id+'">'+avatar(j.role)+'<div><b>'+esc(j.title)+'</b><p>'+esc(j.role)+' · '+esc(pby(j.pid)?.name)+'</p></div>'+label(j.status)+'<time>'+date(j.created)+'</time></button>'+archiveButton(j)+'</div>').join('')+'</div>':empty('No saved tasks','Start a goal or ask the Director.');
 }
 function inbox(jobs){
  return jobs.some(waiting)?historyList(jobs.filter(waiting)):empty('You’re all caught up','Plans, goals, paused work and failed checks will appear here.');
 }
 function messages(jobs){
- const events=data.events.filter(e=>['publish','note','read','delegate','plan','relay'].includes(e.kind)&&(pid==='all'||jby(e.job)?.origin===pid));
+ const events=data.events.filter(e=>!jby(e.job)?.archived&&['publish','note','read','delegate','plan','relay'].includes(e.kind)&&(pid==='all'||jby(e.job)?.origin===pid));
  return events.map(e=>{
    const j=jby(e.job),to=jby(e.target),receipt=data.receipts.find(r=>r.seq===e.seq);
    return '<article class="panel message"><div class="between"><div class="row">'+avatar(j.role)+jobTag(j,j.role)+(to?icon('arrow')+jobTag(to,to.role):'')+'</div><time>'+date(e.at)+'</time></div><p class="text">'+esc(e.body)+'</p><p class="sub">'+esc(pby(j.origin)?.name)+(e.kind==='note'?(receipt?' · Read '+time(receipt.at):' · Delivered'):'')+'</p></article>';
@@ -106,7 +188,7 @@ document.addEventListener('toggle',e=>{
 },true);
 function externalReply(j){
  const r=fleet.tasks.find(t=>t.job===j.id&&t.external);
- return r?.note?'<div class="micro">Latest in ChatGPT</div><p class="text">'+esc(r.note)+'</p>':'';
+ return r?.note?'<p class="hint">Latest in ChatGPT</p>'+answer(r.note):'';
 }
 function network(jobs){
  const node=j=>'<button class="node '+(live(j)?'awake':'')+'" data-task="'+j.id+'"><div class="person">'+avatar(j.role)+'<div><b>'+esc(j.role)+'</b>'+label(j.status)+'</div></div><p>'+esc(j.title)+'</p>'+(scale>=.8?meta(j):'')+(scale>=1.12?'<small>'+esc((j.activity||j.latest||j.result||'').slice(0,95))+'</small>':'')+'</button>';
@@ -136,43 +218,123 @@ function tests(){
  return (connected?'':'<p class="hint">Connect a Git repository in project Settings to run local tests.</p>')+'<div class="between"><h2>Test queue</h2>'+action('pilot','Test MCP handoff')+'</div><p class="hint">One validation at a time. Configure availability and a test command in Settings.</p>'+chosen().filter(p=>p.path).map(p=>'<div class="message panel between"><div><b>'+esc(p.name)+'</b><p class="sub">'+esc(p.settings.availability)+' · '+esc(p.settings.test||'No command configured')+'</p></div>'+(p.settings.test?btn('check',p.id,'Queue test'):btn('configure',p.id,'Set up'))+'</div>').join('')+data.checks.filter(c=>pid==='all'||c.pid===pid).map(c=>'<div class="message panel"><div class="between"><b>'+esc(pby(c.pid)?.name)+'</b>'+label(c.status)+'</div>'+(c.task?jobTag(jby(c.task),'Candidate · '+jby(c.task).title):'')+'<p class="text">'+esc(c.details)+'</p>'+(['queued','approval','running'].includes(c.status)?btn('stoptest',c.id,'Cancel'):'')+(c.status==='approval'?btn('runtest',c.id,'Run once'):'')+(['failed','passed','review'].includes(c.status)?btn('analyse',c.id,'Ask a tester'):'')+'</div>').join('');
 }
 
+const answer=text=>'<div class="answer">'+StudioAnswers.format(text)+'</div>';
+const taskDrafts=new Map();
+let pendingReply='';
+function exchange(j,t){
+ const delegated=j.lead||['director','worker','collect'].includes(j.phase);
+ const prompt=j.brief.length>300?'<details class="longPrompt"><summary>'+esc(j.title)+'</summary>'+esc(j.brief)+'</details>':esc(j.brief);
+ const output=j.result||j.latest||t?.note;
+ return '<div class="question">'+(delegated?'<small>Team brief</small>':'')+prompt+'</div>'+steerHistory(j)+
+ '<div class="byline">'+avatar(j.role)+'<strong>'+esc(j.role)+'</strong></div>'+
+ recoveryNote(j)+(output?answer(output):'')+
+ (j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':!output||live(j)&&j.status!=='approval'?'<p class="progressText">'+esc(j.activity||'Waiting for a response…')+'</p>':'')+
+ (t?.note===output?'':externalReply(j));
+}
+function decision(j,c){
+ const merge=c?.stage==='approval',plan=j.phase==='director';
+ const check=merge&&data.checks.find(x=>x.id===c.checkId);
+ const status=merge?(check?.status==='passed'?'Tests passed after this reply':check?'Tests '+esc(check.status):'Check the test report')+' · '+c.files.length+' file'+(c.files.length===1?'':'s'):plan?'The team is waiting for your approval.':'Review the final report before accepting.';
+ const question=merge?'Ready to merge these changes?':plan?'Should the team start this plan?':'Does this meet your goal?';
+ return '<div class="decision"><strong>'+question+'</strong><p>'+status+'</p>'+
+ (c?.sensitive?'<p class="warning">These changes include sensitive files.</p>':'')+
+ '<div class="row wrap">'+(merge?btn('merge',j.id,'Review changes','primary'):btn('approve',j.id,plan?'Approve plan':'Accept goal','primary'))+
+ btn('cancel',j.id,'Reject…','link')+'</div></div>';
+}
+function replyBox(j){
+ const running=j.status==='running',queue=['queued','waiting'].includes(j.status)&&!j.changes;
+ if(j.archived||!running&&!queue&&!(j.saved&&closed(j)&&!writerBlocked(j)&&!j.problem))return '';
+ const hints=proposals(j).slice(0,3).map((x,i)=>btn('suggest',i,esc(x),'quick')).join('');
+ const label=running?'Steer':queue?'Queue':'Send';
+ return '<form id="replyBox" data-job="'+j.id+'" data-mode="'+label+'" data-turn="'+esc(j.turnId||'')+'">'+
+ '<div id="taskHints" class="suggested">'+hints+'</div><div class="replyInput"><textarea required id="replyText" aria-label="Message agent" rows="2" maxlength="5000" placeholder="'+(running?'Guide this turn…':queue?'Add instructions for the next turn…':'Ask a follow-up…')+'"></textarea>'+
+ '<div class="between"><small>'+(running?'Same turn':queue?'Next turn':'Same chat · read-only')+'</small><button class="primary" type="submit">'+label+'</button></div></div></form>';
+}
 function drawInspect(){
  const j=jby(opened);if(!j)return;
  const box=$('inspect'),p=pby(j.origin),events=data.events.filter(e=>e.job===j.id||e.target===j.id).slice(0,20);
  const children=data.jobs.filter(x=>x.lead===j.id).reverse(),deps=data.deps.filter(e=>e.child===j.id).map(d=>jby(d.parent));
- const related=[...new Set([jby(j.lead),jby(j.source),...deps,...children].filter(Boolean))];
- const t=fleet.tasks.find(t=>t.job===j.id);
- const candidate=JSON.parse(j.changes||'null');
- const html='<div class="between"><div class="person">'+avatar(j.role)+'<h2>'+esc(j.role)+'</h2></div><div class="row">'+action('float','⇱','link')+action('close','✕','link')+'</div></div>'+
- '<h2 class="desc">'+esc(j.title)+'</h2><div class="between wrap">'+label(j.status)+btn('move',j.key,icon('folder')+esc(pby(j.pid)?.name),'link')+'</div>'+
- '<div class="meta">'+meta(j)+chatLink(j.saved&&j.thread)+'</div>'+
- '<p class="hint">'+esc(j.reason||'Historical task')+' · '+(j.usage?Number(j.usage).toLocaleString()+' reported tokens':'No token report')+' · '+['Low','Normal','High'][j.priority]+' priority</p>'+
- usage(j)+
- ((j.saved||live(j))?'<label class="between pinrow">Chat reasoning · next turn<select data-pin="'+j.id+'">'+effortOptions(j,p,j.pin)+'</select></label>':'')+
- changesPanel(j)+
- (j.origin!==j.pid?'<p class="warning">Execution and MCP stay in '+esc(p.name)+'.</p>':'')+
- (j.activity?'<div class="now">'+esc(j.activity)+'</div>':'')+
- '<div class="row wrap commands">'+
- (j.status==='approval'?(candidate?.stage==='approval'?btn('merge',j.id,'Review merge','primary'):btn('approve',j.id,j.phase==='wrap'?'Accept goal':'Approve plan','primary')):'')+
- (j.status==='paused'?btn('resume',j.id,'Resume'):['queued','waiting','running'].includes(j.status)?btn('pause',j.id,'Pause'):'')+
- (live(j)?btn('cancel',j.id,j.status==='approval'?'Reject':'Cancel','red'):btn('reuse',j.id,'Use brief'))+
+ const related=[...new Set([jby(j.lead),jby(j.source),...deps,...children].filter(x=>x&&!x.archived))];
+ const t=fleet.tasks.find(t=>t.job===j.id),candidate=JSON.parse(j.changes||'null');
+ const prior=[];
+ for(let prev=jby(j.follow);prev&&prev.origin===j.origin&&!prior.includes(prev)&&prior.length<12;prev=jby(prev.follow))prior.push(prev);
+ const history=prior.reverse().filter(x=>!x.archived).map(x=>exchange(x)).join('');
+ const more='<details class="taskInfo"><summary>Task details & settings</summary>'+
+ '<h3>'+esc(j.title)+'</h3><p class="hint">'+esc(j.reason||'Historical task')+' · '+['Low','Normal','High'][j.priority]+' priority</p>'+usage(j)+
+ ((j.saved||live(j))?'<label class="between pinrow">Reasoning for next turn<select data-pin="'+j.id+'">'+effortOptions(j,p,j.pin)+'</select></label>':'')+changesPanel(j)+
+ '<div class="row wrap commands">'+btn('move',j.key,'Move to project')+
+ (live(j)?btn('priority',j.id,'Priority'):btn('reuse',j.id,'Use brief'))+
+ (live(j)&&j.status!=='approval'?btn('cancel',j.id,'Cancel task','red'):'')+
  (['paused','queued','waiting'].includes(j.status)?btn('adjust',j.id,'Overrides'):'')+
  (good(j)?btn('forward',j.id,'Hand off'):'')+
  (good(j)&&data.projects.length>1?btn('relay',j.id,'Share excerpt'):'')+
- (live(j)?btn('priority',j.id,'Priority'):'')+
  (j.lane?btn('unlane',j.id,'Reset column'):'')+'</div>'+
- (j.problem?'<p class="warning">'+esc(j.problem)+'</p>':'')+
- (j.status==='approval'&&j.phase==='director'?JSON.parse(j.plan).map((x,i)=>'<article class="panel message"><b>'+(i+1)+'. '+esc(x.role)+'</b><p class="text">'+esc(x.brief)+'</p><small>Needs '+(x.dependsOn.join(', ')||'no inputs')+'</small></article>').join(''):'')+
- (related.length?'<div class="micro">Linked assignments</div>'+related.map(x=>'<div class="between related">'+jobTag(x,x.role)+label(x.status)+'</div>').join(''):'')+
- '<details '+(!j.result?'open':'')+'><summary>Assignment</summary><p class="text">'+esc(j.brief)+'</p></details>'+
- '<div class="micro">'+(j.result?'Result':'Latest output')+'</div><p class="text">'+esc(j.result||j.latest||t?.note||'Waiting for the first response.')+'</p>'+
- externalReply(j)+(j.saved&&closed(j)?btn('reply',j.id,'Continue chat','link'):'')+
- (j.packet?'<details><summary>Handoff</summary><div class="text">'+esc(j.packet)+'</div></details>':'')+
- '<div class="micro">Activity</div>'+events.map(e=>'<div class="related between"><span>'+esc(e.body.slice(0,200))+'</span><time>'+time(e.at)+'</time></div>').join('');
- if(box.dataset.job!==opened){box.dataset.job=opened;box.scrollTop=0}
- if(box.querySelector('select:focus')&&box.dataset.job===opened)return;
- if(box._last!==html){box.innerHTML=html;box._last=html}box.hidden=false;
+ (related.length?'<h3>Related work</h3>'+related.map(x=>'<div class="between related">'+jobTag(x,x.role)+label(x.status)+'</div>').join(''):'')+
+ (j.packet?'<details><summary>Handoff</summary>'+answer(j.packet)+'</details>':'')+
+ '<details><summary>Activity</summary>'+events.map(e=>'<div class="related between"><span>'+esc(e.body.slice(0,200))+'</span><time>'+time(e.at)+'</time></div>').join('')+'</details></details>';
+ const html='<header class="threadBar"><div><strong>'+esc(pby(j.pid)?.name)+'</strong>'+meta(j)+'</div>'+label(j.status)+
+ '<button type="button" class="link" data-act="float" title="Toggle floating window">⇱</button><button type="button" class="link" data-act="close" title="Close chat">✕</button></header>'+
+ '<div class="threadBody">'+(history?'<details class="earlier"><summary>Earlier messages</summary>'+history+'</details>':'')+
+ (j.origin!==j.pid?'<p class="warning">Work runs in '+esc(p.name)+'.</p>':'')+
+ exchange(j,t)+
+ (j.status==='approval'&&j.phase==='director'?JSON.parse(j.plan).map((x,i)=>'<article class="planItem"><strong>'+(i+1)+'. '+esc(x.role)+'</strong>'+answer(x.brief)+(x.dependsOn.length?'<small>After step '+esc(x.dependsOn.join(', '))+'</small>':'')+'</article>').join(''):'')+
+ (candidate?.stage==='merged'?'<p class="now">Tests passed and changes merged.</p>':'')+
+ '<div class="row wrap chatTools">'+chatLink(j.saved&&j.thread)+archiveButton(j)+
+ (j.status==='paused'?btn('resume',j.id,'Resume','primary'):['queued','waiting','running'].includes(j.status)?btn('pause',j.id,'Pause','link'):'')+
+ (['failed','interrupted','review'].includes(j.status)?btn('reuse',j.id,'Start over…','link'):'')+'</div>'+
+ more+'</div>'+(j.status==='approval'?decision(j,candidate):replyBox(j));
+ const same=box.dataset.job===opened;
+ if(same&&box.querySelector('select:focus'))return;
+ if(!same||box._last!==html){
+  const old=box.querySelector('.threadBody'),pos=same?old?.scrollTop||0:0,expanded=same?[...box.querySelectorAll('details')].map(d=>d.open):[];
+  const input=$('replyText'),focus=same&&input&&document.activeElement===input,selection=focus?[input.selectionStart,input.selectionEnd]:null;
+  box.innerHTML=html;box._last=html;box.dataset.job=opened;
+  box.querySelectorAll('details').forEach((d,i)=>d.open=!!expanded[i]);
+  box.querySelector('.threadBody').scrollTop=pos;
+  if($('replyText')){
+   $('replyText').value=taskDrafts.get(opened)?.text||'';
+   if(focus){$('replyText').focus({preventScroll:true});$('replyText').setSelectionRange(...selection)}
+   taskHints();
+  }
+ }
+ box.hidden=false;
 }
+function taskHints(){
+ const el=$('replyText'),prefix=el.value.trimStart().toLowerCase();
+ for(const b of $('taskHints').children)b.hidden=!b.textContent.toLowerCase().startsWith(prefix)||b.textContent.length<=prefix.length;
+ el.readOnly=!!pendingReply;
+ $('replyBox').querySelector('[type=submit]').disabled=!!pendingReply;
+}
+function fillTask(text){
+ const el=$('replyText');if(!el||el.readOnly)return;
+ el.value=text;el.focus();el.setSelectionRange(text.length,text.length);el.dispatchEvent(new Event('input',{bubbles:true}));
+}
+$('inspect').oninput=e=>{
+ if(e.target.id!=='replyText')return;
+ const {job,turn,mode}=$('replyBox').dataset;
+ if(!e.target.value.trim())taskDrafts.delete(job);
+ else taskDrafts.set(job,{...(taskDrafts.get(job)||{mode,turn}),text:e.target.value});
+ taskHints();
+};
+$('inspect').onkeydown=e=>{
+ if(e.target.id!=='replyText'||e.isComposing)return;
+ if(e.key==='Enter'&&e.ctrlKey){e.preventDefault();$('replyBox').requestSubmit()}
+ if(e.key==='Tab'&&!e.shiftKey&&e.target.value.trim()&&e.target.selectionStart===e.target.value.length){
+  const first=$('taskHints').querySelector('button:not([hidden])');if(first){e.preventDefault();fillTask(first.textContent)}
+ }
+};
+$('inspect').onsubmit=e=>{
+ e.preventDefault();if(pendingReply||pendingSteer||lastSent)return;
+ const {job,turn,mode}=e.target.dataset,j=jby(job),draft=taskDrafts.get(job),body=$('replyText').value.trim();
+ if(!j||!draft||!body)return;
+ if(draft.mode!==mode||draft.turn&&turn!==draft.turn){
+  taskDrafts.set(job,{mode,turn,text:body});return notify('The turn changed. Review your draft and send again.');
+ }
+ pendingReply=job;taskHints();updateIntent();
+ if(mode==='Send')return rpc('new',{kind:direct(j)?'ask':'custom',role:j.role,pid:j.origin,brief:body,follow:job,delivery:'read'});
+ pendingSteer={inline:true};
+ rpc('steer',{id:job,pid:j.origin,turnId:turn,queue:mode==='Queue',body});
+};
 function addProject(attach=false){
  folder='';popup(attach?'Connect Git repository':'Add project',(attach?'':'<label>Project name<input id="name" maxlength="55" required></label>')+'<p id="location" class="sub">Select a Git root with at least one commit.</p>'+action('pick',icon('folder')+' Choose folder','alt clickable'),'The board matches existing Codex sessions by working folder. Adding a project starts no agents.',attach?'Connect':'Add project',attach?'attach':'add');
 }
@@ -188,7 +350,7 @@ const values=()=>({model:val('model'),effort:val('effort'),max:val('max'),autono
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.5.1 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.0 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -227,7 +389,7 @@ function search(){
  popup('Search the studio','<input id="query" type="search" placeholder="Tasks, results, notes, messages or sessions"><div id="hits"></div>');
  $('query').oninput=()=>{
   const q=val('query').toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const items=[...data.jobs.map(j=>[j.title,[j.title,j.role,j.brief,j.result,j.latest,j.packet,pby(j.pid)?.name].join(' '),j.id]),...data.memory.map(n=>['Memory · '+pby(n.pid).name,n.body]),...fleet.tasks.filter(t=>!t.job).map(t=>[t.title,t.title+' '+(t.note||''),null,t.chat]),...data.events.filter(e=>e.kind==='note').map(e=>['MCP note',e.body,e.job])];
+  const items=[...data.jobs.filter(j=>!j.archived).map(j=>[j.title,[j.title,j.role,j.brief,j.result,j.latest,j.packet,pby(j.pid)?.name].join(' '),j.id]),...data.memory.map(n=>['Memory · '+pby(n.pid).name,n.body]),...fleet.tasks.filter(t=>!t.job).map(t=>[t.title,t.title+' '+(t.note||''),null,t.chat]),...data.events.filter(e=>e.kind==='note'&&!jby(e.job)?.archived).map(e=>['MCP note',e.body,e.job])];
   $('hits').innerHTML=items.filter(x=>q.every(w=>x[1].toLocaleLowerCase().includes(w))).slice(0,40).map(([title,body,id,chat])=>'<article class="message panel">'+(id?jobTag(jby(id),title):esc(title)+chatLink(chat))+'<p class="sub">'+esc(body.slice(0,240))+'</p></article>').join('')||'<p class="sub">No matches</p>';
  };$('query').oninput();$('query').focus();
 }
@@ -260,22 +422,33 @@ function submitEditor(e){
  if(mode==='priority')return rpc(mode,{id:editing,priority:+val('level')});
  if(mode==='cancel')return rpc(mode,{id:editing});
  if(mode==='merge')return rpc('approve',{id:editing,commit:JSON.parse(jby(editing).changes).commit});
- if(mode==='new')return rpc('new',{delivery:val('delivery')||'read',pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:val('brief'),priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
+ if(mode==='steer'){
+   pendingSteer={dialog:true};return rpc('steer',{...steering,body:val('guideText')});
+ }
+ if(mode==='new')return rpc('new',{fresh:!replyTo,delivery:val('delivery')||'read',pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:val('brief'),priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
  $('modal').close();
 }
 $('editor').onsubmit=submitEditor;
 $('compose').onsubmit=e=>{
- e.preventDefault();if(!val('request').trim())return;
- if(val('intent')==='goal')return newTask('goal',val('request'));
- const prior=latestAsk(val('target'));
- lastSent=val('request');rpc('new',{kind:'ask',pid:val('target'),brief:lastSent,follow:prior?.id,pin:val('chatPin')});drawDock();
+ e.preventDefault();if(!val('request').trim()||pendingSteer||pendingReply||lastSent)return;
+ const k=val('target'),intent=val('intent'),liveJob=intent==='ask'?runningAsk(k):null;
+ if(intent==='goal')return newTask('goal',val('request'));
+ if(steerTarget&&intent==='ask'&&(!liveJob||steerTarget.id!==liveJob.id||steerTarget.turnId&&steerTarget.turnId!==liveJob.turnId)){
+   steerTarget=null;notify('That turn has ended. Review the draft and send again to continue.');return;
+ }
+ if(liveJob){
+   pendingSteer={pid:k,body:val('request')};
+   rpc('steer',{id:liveJob.id,pid:k,turnId:liveJob.turnId,queue:liveJob.status!=='running',body:pendingSteer.body});drawDock();return;
+ }
+ const prior=intent==='ask'?latestAsk(k):null;
+ lastSent=val('request');rpc('new',{kind:'ask',pid:k,brief:lastSent,follow:prior?.id,pin:val('chatPin'),fresh:intent==='fresh'});drawDock();
 };
 $('chatPin').onchange=()=>{
- const k=val('target'),prev=latestAsk(k),effort=val('chatPin');
+ const k=val('target'),prev=val('intent')==='ask'&&(runningAsk(k)||latestAsk(k)),effort=val('chatPin');
  drafts.set(k,effort);$('chatPin')._menu=null;
  if(prev)rpc('chatEffort',{id:prev.id,effort});
 };
-$('intent').onchange=()=>{drawDock();$('send').textContent=val('intent')==='goal'?'Review':'Send';$('request').placeholder=val('intent')==='goal'?'Describe a goal for the team…':'Ask about the project…'};
+$('intent').onchange=()=>{steerTarget=null;drawDock()};
 $('target').onchange=()=>{lastChat='';pid=val('target');filter='all';render()};
 function showTask(id){
  if(!jby(id))return;
@@ -284,6 +457,21 @@ function showTask(id){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.form&&b.type==='submit')return;
  const a=b.dataset,k=a.act;
+ if(a.suggest!=null)return fillTask(b.textContent);
+ if(a.hint!=null)return fillReply(hints[Number(a.hint)]);
+ if(k==='archived'||k==='recent'){archivedView=k==='archived';render();return}
+ if(a.archive||a.restorejob)return rpc('archive',{id:a.archive||a.restorejob,hide:!!a.archive});
+ if(a.hidechat||a.unhide)return rpc('archive',{key:a.hidechat||a.unhide,hide:!!a.hidechat});
+ if(a.freshdraft){
+   if(val('request').trim())return notify('Keep or clear your current draft before restoring another message.');
+   const j=jby(a.freshdraft);
+   if(!j||j.origin!==dockPid||lastSent||pendingSteer||pendingReply)return;
+   $('intent').value=j.phase==='ask'&&!writerBlocked(j)?'ask':'fresh';steerTarget=null;drawDock();return fillReply(j.brief);
+ }
+ if(a.steer){
+  const j=jby(a.steer);steering={id:j.id,pid:j.origin,turnId:j.turnId,queue:j.status!=='running'};
+  return popup((steering.queue?'Queue guidance · ':'Steer ')+j.role,'<p class="sub">'+esc(j.title)+'</p><label>Guidance<textarea id="guideText" rows="5" maxlength="5000" required></textarea></label>',steering.queue?'Included in this assignment’s next turn.':'Appends guidance to this active turn. No new chat or model change.',steering.queue?'Queue':'Steer','steer');
+ }
  if(a.seecheck){pid=a.seecheck;tab='tests';opened='';$('inspect').hidden=true;render();return}
  if(a.merge){
   editing=a.merge;const c=JSON.parse(jby(editing).changes);
@@ -317,7 +505,7 @@ document.addEventListener('click',e=>{
  if(a.priority){editing=a.priority;return popup('Change priority','<select id="level">'+opts([[0,'Low'],[1,'Normal'],[2,'High']],jby(editing).priority)+'</select>','Applies to this assignment and its team.','Save','priority')}
  if(a.cancel){editing=a.cancel;return popup('Stop this assignment?','<p class="text desc">'+esc(jby(editing).title)+'</p>','Stops unfinished children. Completed results remain available.','Confirm','cancel')}
  if(a.adjust){overrideTask=a.adjust;return popup('Agent overrides',choices(JSON.parse(jby(overrideTask).policy||'null')||data.preferences),'These choices apply to future turns for this task.','Save','adjust')}
- if(a.reuse||a.forward||a.reply){const j=jby(a.reuse||a.forward||a.reply);return newTask(a.reuse&&direct(j)?'goal':'custom',a.reuse?j.brief:'',j,a.forward||'',a.reply||'')}
+ if(a.reuse||a.forward||a.reply){const j=jby(a.reuse||a.forward||a.reply);return newTask((a.reuse||a.reply)&&direct(j)?j.phase==='ask'?'ask':'goal':'custom',a.reuse?j.brief:'',j,a.forward||'',a.reply||'')}
  for(const type of ['pause','resume','approve'])if(a[type])return rpc(type,{id:a[type]});
  if(k==='close'){opened='';$('inspect').hidden=true;return}
  if(k==='float')return $('inspect').classList.toggle('floating');
@@ -346,7 +534,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!$('modal').open){opened='';$('inspect').hidden=true}
  if(e.ctrlKey&&e.key==='Enter'&&e.target===$('request'))$('compose').requestSubmit();
 });
-function notify(msg){const box=$($('modal').open?'modalError':'toast');box.hidden=false;box.textContent=msg;$('submit').disabled=false;lastSent='';if(data.preferences)drawDock()}
+function notify(msg){pendingReply='';if($('replyText'))taskHints();pendingSteer=null;const box=$($('modal').open?'modalError':'toast');box.hidden=false;box.textContent=msg;$('submit').disabled=false;lastSent='';if(data.preferences)drawDock()}
 $('new').innerHTML=icon('plus')+'New goal';$('search').innerHTML=icon('search')+'Search';$('addProject').innerHTML=icon('plus')+'Add project';
 $('prefs').innerHTML=icon('settings')+'Settings';$('directorTitle').innerHTML=avatar('Studio Director')+'Director';$('fold').innerHTML=icon('down');
 for(const b of document.querySelectorAll('[data-tab]'))b.innerHTML=icon(b.dataset.tab)+b.textContent;
@@ -364,12 +552,26 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.type==='unpaired')$('modal').close();
   if(m.type==='moved'){if(pid!=='all')pid=fleet.tasks.find(t=>t.key===m.key)?.pid||'all';filter='all';$('modal').close();render()}
   if(m.type==='accepted'){
+    if(pendingReply&&(m.action==='new'||m.action==='steer')){
+      const stay=opened===pendingReply;
+      taskDrafts.delete(pendingReply);pendingReply='';pendingSteer=null;$('toast').hidden=true;
+      if(stay&&m.focus)showTask(m.focus);
+      if(stay&&$('replyText')){$('replyText').value='';taskHints()}
+      render();return;
+    }
+    if(m.action==='archive'){opened='';$('inspect').hidden=true;render();return}
+    if(m.action==='steer'){
+      if(pendingSteer?.dialog)$('modal').close();
+      else if(pendingSteer?.pid===dockPid&&val('request')===pendingSteer.body){$('request').value='';steerTarget=null}
+      else if(pendingSteer?.pid)draftTexts.delete(pendingSteer.pid);
+      pendingSteer=null;$('toast').hidden=true;render();return;
+    }
     if(m.action==='chatEffort'){drawDock();if(opened)drawInspect();return}
     if(m.action==='relay'){tab='knowledge';$('inspect').hidden=true;opened=''}
     if(m.action==='add'&&newFor){moving=newFor;newFor='';return rpc('move',{key:moving,pid:m.projectId})}
     $('modal').close();$('toast').hidden=true;
     if(m.projectId){pid=m.projectId;filter='all';lastChat=''}
-    if(m.focus){if(lastSent||val('request')===jby(m.focus)?.brief)$('request').value='';lastSent='';tab=jby(m.focus)?.phase==='route'?'network':'live';if(!direct(jby(m.focus)))showTask(m.focus);else{opened='';$('inspect').hidden=true}}
+    if(m.focus){if(lastSent||val('request')===jby(m.focus)?.brief){$('request').value='';steerTarget=null;if(lastSent)$('intent').value='ask'}lastSent='';tab=jby(m.focus)?.phase==='route'?'network':'live';if(!direct(jby(m.focus)))showTask(m.focus);else{opened='';$('inspect').hidden=true}}
     render();
   }
   if(m.type==='notice'){$('toast').className='success';$('toast').hidden=false;$('toast').textContent=m.title+' · '+m.body;clearTimeout(window.noticeTimer);window.noticeTimer=setTimeout(()=>{$('toast').hidden=true;$('toast').className=''},4500)}

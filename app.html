@@ -167,7 +167,7 @@ dialog .sub{margin-top:10px;overflow-wrap:anywhere}
 <div id="body"></div>
 </div></main>
 <section id="director"><div class="between" id="dockHead"><strong class="row" id="directorTitle"></strong><button data-act="fold" id="fold" title="Toggle chat"></button></div><div id="conversation"></div>
-<form id="compose"><div class="row"><select id="target" aria-label="Director project"></select><select id="intent" aria-label="Action"><option value="ask">Ask</option><option value="goal">Delegate</option></select></div><label class="between pinrow">Reasoning <select aria-label="Director chat reasoning" id="chatPin"></select></label><textarea required maxlength="5000" rows="3" id="request" placeholder="Ask about the project…"></textarea><div class="between"><span id="using"></span><button class="primary" id="send" type="submit">Send</button></div></form></section>
+<form id="compose"><div class="row"><select id="target" aria-label="Director project"></select><select id="intent" aria-label="Action"><option value="ask">Ask</option><option value="fresh">New chat</option><option value="goal">Delegate</option></select></div><div id="routing" class="routing" aria-live="polite"></div><label class="between pinrow">Reasoning <select aria-label="Director chat reasoning" id="chatPin"></select></label><div id="suggested" class="suggested" aria-label="Suggested replies"></div><textarea required maxlength="5000" rows="3" id="request" placeholder="Ask about the project…"></textarea><div class="between"><span id="using"></span><button class="primary" id="send" type="submit">Send</button></div></form></section>
 <section id="inspect" hidden></section>
 <dialog id="modal"><form id="editor"><h2 id="modalTitle"></h2><div id="fields"></div><p class="sub" id="terms"></p><p id="modalError" role="alert" hidden></p><div class="actions"><button type="button" data-act="dismiss">Cancel</button><button class="primary" type="submit" id="submit">Create</button></div></form></dialog>
 <script>
@@ -199,7 +199,7 @@ const good=j=>['completed','passed'].includes(j.status);
 const time=t=>new Date(t).toLocaleTimeString('en-GB',{hour12:false});
 const date=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' · '+time(t).slice(0,5);
 const span=(j)=>j.started?((j.ended||Date.now())-j.started>60000?Math.floor(((j.ended||Date.now())-j.started)/60000)+'m ':'')+Math.floor(((j.ended||Date.now())-j.started)/1000%60)+'s':'';
-const shown=()=>data.jobs.filter(j=>pid==='all'||j.pid===pid);
+const shown=()=>data.jobs.filter(j=>!j.archived&&(pid==='all'||j.pid===pid));
 const label=s=>'<span class="label '+s+'">'+(s==='passed'||s==='completed'?icon('check',14):s==='waiting'||s==='queued'?icon('clock',13):'<i class="dot"></i>')+(s==='review'?'Review':s[0].toUpperCase()+s.slice(1))+'</span>';
 function avatar(role){
  const i=Math.abs([...role].reduce((n,c)=>(31*n+c.charCodeAt(0))|0,0))%5,c=colors[i];
