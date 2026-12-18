@@ -74,29 +74,26 @@ jobs:
             publish/StudioBoard-Setup.exe
             publish/Studio Board.exe
           if-no-files-found: error
-  stage:
+  publish:
     needs: installer
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: StudioBoard-Windows
-      - name: Stage current Windows binaries for signing
+      - name: Publish and verify manual installer
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          src=0f889b4dd1aa129ec1db2db0314edfa42272f3e8
-          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = "$src"
-          existing=$(gh release list --limit 100 --json tagName,isDraft --jq '.[]|select(.tagName=="v0.6.6" or .tagName=="v0.6.6-staging")')
-          if [ -n "$existing" ]; then echo "$existing"; exit 0; fi
-          mv "Studio Board.exe" StudioBoard-win-x64.exe
-          sha256sum *.exe | tee SHA256SUMS.txt
-          gh release create v0.6.6-staging StudioBoard-Setup.exe StudioBoard-win-x64.exe SHA256SUMS.txt --target "$src" --draft --title "Studio Board 0.6.6 — pending signatures" --notes "Signing build for commit $src. Do not publish this draft directly. Sign the application and offline installer on the Windows signing PC, then use Publish-GitHub.ps1 to create v0.6.6 with both installers and the verified update manifest."
-          gh release view v0.6.6-staging --json databaseId,url,isDraft,assets --jq '{databaseId,url,isDraft,files:[.assets[]|{name,size,digest}]}'
-          gh release download v0.6.6-staging --pattern '*.exe' --dir verify
+          tag=v0.6.7-preview.1
+          sha256sum StudioBoard-Setup.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target 1c75e79b0ad210b420fb834555a8e0ef16f228cf --prerelease --title 'Studio Board 0.6.7 • Windows preview 1' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Automatically installs and restores an app-local Codex CLI. Ask now has separate model, reasoning and access controls. Chat only omits project context and disables ChatGPT fallback. Delegate retains the team budget slider, with explicit read or worktree access per request. Includes resizable Director chat, wait reasons, revision requests and the team hierarchy.'
+          gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size}]}'
+          gh release download "$tag" --pattern 'StudioBoard-Setup.exe' --dir verify
           (cd verify && sha256sum -c ../SHA256SUMS.txt)

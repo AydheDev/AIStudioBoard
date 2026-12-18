@@ -13,8 +13,8 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  const job={pid:'lab',origin:'lab',role:'Studio Director',phase:'ask',thread:'thread1',saved:1,created:1,attempt:0,priority:1,brief:'Question',title:'First question',result:'OK',status:'completed',policy:JSON.stringify(settings)};
  const jobs=[{...job,id:'g',phase:'wrap',thread:'g',status:'approval',created:4},{...job,id:'b',created:2,follow:'a'},{...job,id:'a'}];
  await page.evaluate(({settings,jobs})=>{
-  receive({type:'monitor',tasks:[],devices:[],models:[{id:'test',default:true,efforts:['low','medium','high']}]});
-  receive({type:'board',jobs,projects:[{id:'lab',name:'Example',settings}],roles:[],preferences:settings,events:[],deps:[],cli:true,memory:[],hidden:[],checks:[]});
+  receive({type:'monitor',tasks:[],devices:[],models:[{id:'test',default:true,efforts:['low','medium','high']},{id:'small',efforts:['low','medium']}]});
+  receive({type:'board',jobs,projects:[{id:'lab',name:'Example',path:'C:/project',settings:{...settings,writes:true,sparse:'src',target:'main'}}],roles:[],preferences:settings,events:[],deps:[],cli:true,memory:[],hidden:[],checks:[]});
   receive({type:'chatHistory',thread:'thread1',turns:[{id:'t',brief:'From desktop',result:'External reply',created:3,status:'completed'}]});
  },{jobs,settings});
  const messages=()=>page.evaluate(()=>window.__studioTestQueue);
@@ -34,9 +34,35 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  assert.ok((await messages()).some(m=>m.type==='revise'&&m.body==='Revise the plan'&&m.attempt===0));
  await page.evaluate(()=>receive({type:'accepted',action:'revise'}));
  await page.click('#inspect [data-act="close"]');await page.click('[data-tab="live"]');
+ await page.selectOption('#chatModel','small');
+ assert.equal(await page.locator('#chatEffort option[value="high"]').count(),0);
+ await page.selectOption('#chatEffort','low');
+ await page.selectOption('#chatAccess','chat');
+ assert.ok(await page.locator('#shareRow').isHidden());
+ await page.fill('#request','Draft request');
+ await page.selectOption('#intent','goal');
+ assert.equal(await page.locator('#chatModel').count(),0);
+ assert.equal(await page.inputValue('#chatDelivery'),'read');
+ await page.selectOption('#chatDelivery','milestone');
  await page.focus('#chatBudget');await page.keyboard.press('End');
+ await page.click('#send');
+ assert.equal(await page.inputValue('#delivery'),'milestone');
+ assert.equal(await page.inputValue('#budget'),'5');
+ assert.equal(await page.locator('#model').count(),0);
+ await page.selectOption('#kind','ask');
+ assert.equal(await page.inputValue('#formModel'),'small');
+ assert.equal(await page.locator('#delivery').count(),0);
+ await page.selectOption('#kind','goal');
+ await page.click('#submit');
+ assert.ok((await messages()).some(m=>m.type==='new'&&m.kind==='goal'&&m.delivery==='milestone'&&m.overrides.budget===5&&!m.overrides.model));
+ await page.evaluate(()=>receive({type:'accepted',action:'new',projectId:'lab'}));
+ await page.selectOption('#intent','ask');
+ assert.equal(await page.inputValue('#chatModel'),'small');
+ assert.equal(await page.inputValue('#chatEffort'),'low');
+ assert.equal(await page.inputValue('#chatAccess'),'chat');
+ await page.selectOption('#chatAccess','read');
  await page.fill('#request','Another question');await page.click('#send');
- assert.ok((await messages()).some(m=>m.type==='new'&&m.thread==='thread1'&&m.share===true&&m.overrides.budget===5));
+ assert.ok((await messages()).some(m=>m.type==='new'&&m.thread==='thread1'&&m.share===true&&m.overrides.askModel==='small'&&m.overrides.askEffort==='low'&&m.overrides.askAccess==='read'&&!m.overrides.budget));
  console.log('UI smoke passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

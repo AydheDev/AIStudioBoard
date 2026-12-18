@@ -5,7 +5,9 @@ import {tmpdir} from 'node:os';
 import {join,dirname,basename} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {open,validatePlan} from './store.mjs';
-import {choose,defaults,revision,git,inWindow,validate,settings} from './policy.mjs';
+import {choose,requestPolicy,defaults,revision,git,inWindow,validate,settings} from './policy.mjs';
+import {sessionArgs} from './session.mjs';
+import {mayRelay} from './shared.mjs';
 import {launcher} from './checks.mjs';
 import {cliPath} from './models.mjs';
 import {localPath,folderProject} from './monitor.mjs';
@@ -181,4 +183,33 @@ test('discover Codex when Start menu has no CLI on PATH',t=>{
  assert.equal(cliPath(env),winget);
  const explicit=add('explicit');env.PATH='"'+dirname(explicit)+'"';
  assert.equal(cliPath(env),explicit);
+});
+
+test('Ask model and effort are independent from Delegate budget and specialist routing',()=>{
+ const catalog=[{id:'main',default:true,efforts:['medium','high','xhigh'],effort:'medium'},{id:'fast-mini',efforts:['low','medium'],effort:'low'}];
+ const prefs={...defaults,writes:true,budget:1,model:'fast-mini',max:'medium',askModel:'main',askEffort:'xhigh'};
+ const ask=requestPolicy(prefs,'ask',{askAccess:'chat'});
+ assert.equal(ask.writes,false);
+ assert.equal(choose(catalog,ask).effort,'xhigh');
+ assert.equal(choose(catalog,ask).model,'main');
+ assert.equal(choose(catalog,requestPolicy(prefs,'ask',{askModel:'fast-mini',askEffort:'low'})).effort,'low');
+ const team=requestPolicy(prefs,'goal',{budget:3});
+ assert.equal(choose(catalog,team,'routine',{model:'main',effort:'high'}).effort,'high');
+ assert.equal(choose(catalog,team,'routine',{model:'fast-mini',effort:'low'}).model,'fast-mini');
+ assert.equal(choose(catalog,requestPolicy(prefs,'goal',{budget:5})).effort,'xhigh');
+ assert.equal(prefs.budget,1);
+ assert.throws(()=>validate({askAccess:'edit'}));
+ assert.throws(()=>validate({askEffort:'bogus'}));
+ assert.throws(()=>choose(catalog,requestPolicy(prefs,'ask',{askModel:'fast-mini'})));
+});
+
+test('chat only suppresses local file tools and cannot be routed to another app',()=>{
+ const chat={phase:'ask',saved:1,thread:'x',follow:'a',policy:JSON.stringify({askAccess:'chat'})};
+ assert.equal(mayRelay(chat),false);
+ assert.equal(mayRelay({...chat,policy:'{}'}),true);
+ const args=sessionArgs('abc','engine.cjs','dir',true);
+ for(const flag of ['shell_tool','unified_exec','view_image']){
+  assert.equal(args[args.indexOf(flag)-1],'--disable');
+  assert.ok(!sessionArgs('abc','engine.cjs','dir').includes(flag));
+ }
 });

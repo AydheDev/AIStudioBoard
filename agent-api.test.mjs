@@ -54,11 +54,18 @@ test('a rejected implementation rolls back the whole batch, and read-only jobs e
 test('packaged MCP exposes assignment API to Director and hides it from specialists',async t=>{
  const {home,s,source}=setup(t);
  const custom=s.create('lab','Worker','Review','Review');
- for(const id of [source,custom]){
+ const chat=s.create('lab','Director','Chat','Discuss',null,'ask');
+ s.q("UPDATE jobs SET status='running',policy=? WHERE id=?",JSON.stringify({askAccess:'chat'}),chat);
+ settings(s).put('lab',{writes:true});
+ assert.equal(projects(s,source)[0].implementation_enabled,false);
+ assert.throws(()=>createAgents(s,'lab',[{...task,delivery:'goal'}],models,source));
+ for(const id of [source,custom,chat]){
   const client=new Client({name:'test',version:'1.0.0'});
   try{
    await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('./engine.cjs',import.meta.url)),'--mcp',id],env:{STUDIO_BOARD_DATA:home}}));
-   const tools=(await client.listTools()).tools.filter(t=>t.name.startsWith('studio_board_'));
+   const available=(await client.listTools()).tools;
+   if(id===chat)assert.deepEqual(available.map(t=>t.name).sort(),['inbox','suggest_replies']);
+   const tools=available.filter(t=>t.name.startsWith('studio_board_'));
    assert.equal(tools.length,id===source?3:0);
    if(id===source){
     const r=await client.callTool({name:'studio_board_list_projects',arguments:{}});

@@ -3,7 +3,7 @@ import {resolve,join,isAbsolute} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {mkdirSync,existsSync,writeFileSync,readFileSync,readdirSync,unlinkSync,realpathSync} from 'node:fs';
 import {root} from './store.mjs';
-export const defaults={budget:3,limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',target:'',writes:false,fullTest:false,reuse:true};
+export const defaults={askModel:'',askEffort:'',askAccess:'read',budget:3,limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',target:'',writes:false,fullTest:false,reuse:true};
 const levels=['none','minimal','low','medium','high','xhigh','max','ultra','persistent'];
 export function validate(raw){
  const r={};
@@ -14,7 +14,7 @@ export function validate(raw){
   if(typeof defaults[k]!==typeof v||v===null)throw Error('Invalid '+k);
   if(k==='columns'&&(!Array.isArray(v)||v.length<2||v.length>8||new Set(v).size!==v.length||v.some(c=>typeof c!=='string'||!c.trim()||c.length>30)))throw Error('Choose 2–8 distinct column names.');
   if(k==='days'&&(!Array.isArray(v)||v.some(n=>!Number.isInteger(n)||n<0||n>6)))throw Error('Invalid schedule.');
-  const spec={max:levels,effort:['',...levels],autonomy:['supervised','semi','auto'],availability:['reserved','available','scheduled','request']}[k];
+  const spec={askAccess:['chat','read'],askEffort:['',...levels],max:levels,effort:['',...levels],autonomy:['supervised','semi','auto'],availability:['reserved','available','scheduled','request']}[k];
   if(spec&&!spec.includes(v))throw Error('Invalid '+k);
   if(['start','end'].includes(k)&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('Check the time window.');
   if(typeof v==='string'&&v.length>500)throw Error('Setting too long.');
@@ -26,6 +26,13 @@ export function validate(raw){
   r[k]=v;
  }
  return r;
+}
+// Keep request choices separate from saved project permissions and team routing.
+export function requestPolicy(settings,kind,overrides={}){
+ const p={...settings,...validate(overrides)};
+ if(kind==='ask')return {...p,budget:3,model:p.askModel||'',effort:p.askEffort||'',max:'persistent',writes:false};
+ if(kind==='goal')return {...p,model:'',effort:'',max:'persistent'};
+ return p;
 }
 export function choose(catalog,p,complexity='standard',suggestion={}){
  const budget=p.budget??3;
