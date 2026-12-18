@@ -163,7 +163,9 @@ body.chatFull:not(.folded) :is(main,aside,#inspect){visibility:hidden}
  body:not(.folded) #director{width:var(--chatOverlay,min(270px,100vw - 20px))}
 }
 
-.askChoices{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:6px;margin:6px 0}
+.askChoices{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:6px;margin:6px 0}
+.askChoices label:nth-child(3){grid-column:1/-1;display:flex;align-items:center;gap:9px}
+.askChoices label:nth-child(3) select{flex:1}
 .askChoices label,.accessChoice,.accessHint{display:block;min-width:0;color:var(--muted);font-size:11px}
 .askChoices select,.accessChoice select{width:100%;min-width:0;text-overflow:ellipsis}
 .accessHint{margin:4px 0}

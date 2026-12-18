@@ -10,7 +10,12 @@ const branch=dir=>git(dir,['symbolic-ref','--short','HEAD']);
 const committed=dir=>!git(dir,['status','--porcelain','--untracked-files=all','--ignore-submodules=none']);
 const managed=join(homedir(),'.codex','worktrees');
 export const delivery=j=>JSON.parse(j.policy||'{}').delivery;
-export const writable=j=>['custom','worker'].includes(j.phase)&&['intermediate','goal','milestone'].includes(delivery(j));
+export function writable(j){
+ const policy=JSON.parse(j.policy||'{}');
+ if(policy.access==='chat'||policy.access==='read')return false;
+ if(j.phase==='ask')return policy.access==='edit'&&policy.delivery==='goal'&&policy.writes===true;
+ return ['custom','worker'].includes(j.phase)&&['intermediate','goal','milestone'].includes(policy.delivery);
+}
 export const info=j=>JSON.parse(j.changes||'null');
 export const message=e=>String(e.stderr||e.message||'Integration stopped').trim().slice(0,460);
 export const expectedPath=(repo,id)=>join(managed,'studio-'+id,basename(repo));
@@ -39,7 +44,17 @@ export function authorize(repo,cfg,kind,base){
  ready(repo,base,cfg.target);
  const scope=parseScope(cfg.sparse);
  const dirs=scope.filter(x=>x!=='@root');
- for(const path of dirs)check(git(repo,['cat-file','-t',base+':'+path])==='tree','Choose a tracked folder for '+path);
+ for(const path of dirs){
+  // A new project may not have its source folders yet. Reject files, links
+  // and submodules at any tracked component of the proposed folder.
+  let prefix='';
+  for(const part of path.split('/')){
+   prefix=prefix?prefix+'/'+part:part;
+   const entry=git(repo,['ls-tree','-z',base,'--',prefix]);
+   if(!entry)break;
+   check(entry.startsWith('040000 tree '),'Choose a regular folder for '+path);
+  }
+ }
  return {delivery:kind,target:cfg.target,sparse:cfg.sparse,fullTest:cfg.fullTest,test:cfg.test,writes:true};
 }
 export function validateBinding(cfg,policy){
@@ -99,6 +114,14 @@ export function commitChanges(repo,j,cfg){
  const c=info(j),policy=JSON.parse(j.policy);
  validateBinding(cfg,policy);verify(repo,j,c,c.revisions?.at(-1)||c.base);
  check(c.stage==='editing','No editable branch.');
+ // Edit permission does not require an Ask turn to change anything.
+ if(j.phase==='ask'&&!c.revisions?.length&&committed(c.path)){
+  if(!git(c.path,['ls-files','--others','--ignored','--exclude-standard'])){
+   git(repo,['worktree','remove',c.path],{timeout:120000});
+   if(git(repo,['rev-parse','refs/heads/'+c.branch])===c.base)git(repo,['branch','-d',c.branch]);
+  }
+  return null;
+ }
  const scope=parseScope(policy.sparse);
  const files=parts(git(c.path,['ls-files','-z','--others','--exclude-standard']));
  for(const f of files)check(allowed(f,scope),'Untracked file outside editable folders: '+f);
@@ -138,7 +161,7 @@ export function gate(j,test,cfg){
  const c=info(j),policy=JSON.parse(j.policy);
  validateBinding(cfg,policy);
  check(c.checkId===test?.id&&test?.task===j.id&&test.pid===j.pid&&test.revision===c.commit&&test.status==='passed','A passing test on this exact commit is required.');
- return !c.revisions?.length&&c.kind==='intermediate'&&policy.delivery==='intermediate'&&!c.sensitive&&policy.autonomy!=='supervised'&&cfg.autonomy!=='supervised'?'automatic':'approval';
+ return policy.access!=='edit'&&j.phase!=='ask'&&!c.revisions?.length&&c.kind==='intermediate'&&policy.delivery==='intermediate'&&!c.sensitive&&policy.autonomy!=='supervised'&&cfg.autonomy!=='supervised'?'automatic':'approval';
 }
 export function integrate(repo,j,cfg,test,approved=false){
  const c=info(j);

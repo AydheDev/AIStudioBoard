@@ -6,6 +6,9 @@ import {join,dirname,basename} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {open,validatePlan} from './store.mjs';
 import {choose,requestPolicy,defaults,revision,git,inWindow,validate,settings} from './policy.mjs';
+import {workspace,commitChanges,gate,integrate} from './integration.mjs';
+import {editInTree} from './files.mjs';
+import {requestAccess} from './policy.mjs';
 import {sessionArgs} from './session.mjs';
 import {mayRelay} from './shared.mjs';
 import {launcher} from './checks.mjs';
@@ -212,4 +215,40 @@ test('chat only suppresses local file tools and cannot be routed to another app'
   assert.equal(args[args.indexOf(flag)-1],'--disable');
   assert.ok(!sessionArgs('abc','engine.cjs','dir').includes(flag));
  }
+});
+
+test('access is scoped per request and restricted turns cannot fall back',()=>{
+ const ask={kind:'ask',type:'new',follow:'prior',delivery:'goal'};
+ assert.equal(requestAccess(ask,{}),'edit');
+ assert.equal(requestAccess({...ask,delivery:'read'},{askAccess:'chat'}),'chat');
+ assert.equal(requestAccess({kind:'goal',delivery:'chat'},{}),'chat');
+ assert.throws(()=>requestAccess({...ask,share:true},{}));
+ assert.throws(()=>requestAccess({...ask,delivery:'intermediate'},{}));
+ assert.throws(()=>requestAccess(ask,{askAccess:'chat'}));
+ assert.throws(()=>requestAccess({kind:'goal',delivery:'chat',source:'other'},{}));
+});
+test('Ask edits an approved new directory in a README-only checkout and requires approval',t=>{
+ const {path,s,pid,prefs}=fixture(t,true);
+ git(path,['config','user.name','Test']);git(path,['config','user.email','test@example.invalid']);
+ git(path,['config','commit.gpgsign','false']);
+ writeFileSync(join(path,'README.md'),'Project\n');
+ git(path,['add','README.md']);git(path,['commit','-m','Initial project']);
+ const cfg={target:git(path,['branch','--show-current']),writes:true,availability:'available',sparse:'game, @root',test:'["node","--version"]',fullTest:false};
+ prefs.put(pid,cfg);
+ const policy={...cfg,access:'edit',delivery:'goal'};
+ const base=revision(path);
+ const id=s.create(pid,'Director','Edit','Add file',null,'ask',null,{policy:JSON.stringify(policy),revision:base});
+ const tree=workspace(path,s.job(id),cfg);
+ s.q("UPDATE jobs SET status='running',changes=? WHERE id=?",JSON.stringify(tree),id);
+ const write=name=>editInTree(s,id,'edit_file',{path:name,before:'',after:'hello\n'});
+ assert.throws(()=>write('unapproved/main.txt'));
+ write('game/main.txt');
+ const c={...commitChanges(path,s.job(id),cfg),checkId:'test',stage:'approval'};
+ const j={...s.job(id),changes:JSON.stringify(c),status:'approval'};
+ const passed={task:id,pid,id:'test',revision:c.commit,status:'passed'};
+ assert.equal(gate(j,passed,cfg),'approval');
+ assert.throws(()=>integrate(path,j,cfg,passed));
+ assert.equal(revision(path),base);
+ assert.equal(integrate(path,j,cfg,passed,true).approval,'owner');
+ assert.equal(git(path,['show','HEAD:game/main.txt']),'hello');
 });
