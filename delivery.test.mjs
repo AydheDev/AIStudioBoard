@@ -103,3 +103,32 @@ test('never accept a missing manager report or let a blocked manager start a sec
  assert.ok(deliverReport(s,job(),(owner,status)=>{assert.equal(owner,id);assert.equal(status,'review')}));
  assert.equal(s.children(id).length,1);
 });
+
+import {holdQuestion,answerQuestion} from './delivery.mjs';
+import {guidance} from './conversations.mjs';
+test('Director forwards one owner answer back to the same worker while the team waits',t=>{
+ const f=fixture(t,'worker'),{s,id}=f;
+ const before=f.job();
+ const question='Which engine version?';
+ s.communicate(id,'ask_owner',{question});
+ assert.throws(()=>s.communicate(id,'ask_owner',{question}));
+ assert.ok(holdQuestion(s,id,'I need a version.'));
+ f.restart();
+ const j=f.job(),answer={id,pid:j.pid,thread:j.thread,questionSeq:j.questionSeq,body:'Use 4.3',files:validateFiles([{name:'answer.md',kind:'text',body:'Version 4.3'}])};
+ assert.equal(j.status,'paused');assert.equal(explainWaits([j],[])[0].wait.detail,question);
+ for(const bad of [{pid:'other'},{thread:'different'},{questionSeq:0}])assert.throws(()=>answerQuestion(f.s,{...answer,...bad}));
+ answerQuestion(f.s,answer);
+ assert.throws(()=>answerQuestion(f.s,answer));
+ assert.equal(f.job().question,null);assert.equal(f.job().status,'queued');
+ assert.equal(f.job().thread,before.thread);assert.equal(f.job().policy,before.policy);
+ assert.match(guidance(f.s,id),/Use 4.3/);assert.equal(jobFiles(f.s,f.job()).length,1);
+ assert.equal(f.s.all('SELECT * FROM jobs').length,1);
+});
+test('owner replies cannot approve, resume or change a stale Git candidate',t=>{
+ const {s,id,job}=fixture(t,'worker');
+ for(const status of ['approval','review','cancelled']){
+  s.q("UPDATE jobs SET status=?,changes='{}',question='Old question' WHERE id=?",status,id);
+  assert.throws(()=>answerQuestion(s,{id,pid:'lab',thread:'original',questionSeq:0,body:'Yes'}));
+  assert.equal(job().status,status);assert.equal(job().changes,'{}');
+ }
+});

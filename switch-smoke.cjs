@@ -53,6 +53,17 @@ async function run(){
  const done=a.events.find(e=>e.method==='turn/completed');
  assert.equal(done?.params.turn.id,first.turn.id);
  assert.equal(done?.params.turn.status,'completed',JSON.stringify(done?.params.turn.error));
+ let delivered=false;
+ for(let n=0;n<100;n++){
+  const page=await b.send('thread/turns/list',{threadId,itemsView:'full',limit:12,sortDirection:'desc'});
+  const mine=page.data.filter(t=>t.items?.some(i=>i.type==='userMessage'&&i.clientId===key));
+  assert.ok(mine.length<=1);
+  if(mine[0]?.status==='completed'&&mine[0].items.some(i=>i.type==='agentMessage'&&i.text==='Fixture reply')){delivered=true;break}
+  if(n===99)console.log('Fixture turn details',JSON.stringify(page.data.map(t=>[t.status,t.items?.map(i=>[i.type,i.clientId,i.text])])));
+  await delay(150);
+ }
+ assert.ok(delivered,'Did not observe exactly one completed queue reply on the other connection');
+ console.log('Cross-app reply matched by client ID');
  const list=await a.send('thread/queue/list',{threadId});
  console.log('Original turn completed, same-thread receipt verified, still queued:',list.data.length);
  if(list.data.length){
@@ -67,9 +78,12 @@ async function run(){
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{
  for(const child of children)child.stdin.end();
- await delay(900);
+ for(let n=0;n<100&&children.some(c=>c.exitCode===null);n++)await delay(100);
  for(const child of children)if(child.exitCode===null)child.kill();
  server.closeAllConnections();server.close();
  await delay(500);
- if(path.dirname(dir)===base&&path.basename(dir).startsWith('sb-switch-'))fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:300});
+ if(path.dirname(dir)===base&&path.basename(dir).startsWith('sb-switch-')){
+  try{await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:8,retryDelay:300})}
+  catch(e){if(!['EPERM','EBUSY','EACCES'].includes(e.code))throw e;console.warn('Windows still holds a fixture folder in the temporary directory. No user data was used.')}
+ }
 });

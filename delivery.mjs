@@ -1,3 +1,4 @@
+import {saveFiles} from './attachments.mjs';
 import {createHash} from 'node:crypto';
 
 // A request key only coalesces outstanding copies. A completed request may be
@@ -33,4 +34,22 @@ export function retryNow(s,id){
 }
 export function pendingWriter(j,now=Date.now()){
  return j.retryAt!=null&&j.retryAt>now;
+}
+
+export function holdQuestion(s,id,reply){
+ const j=s.job(id);
+ if(!j?.question||j.status!=='running'||!j.saved||!j.thread)return false;
+ s.q("UPDATE jobs SET status='paused',prior='queued',latest=?,activity='Waiting for your answer' WHERE id=?",reply||j.question,id);
+ return true;
+}
+export function answerQuestion(s,m){
+ return s.tx(()=>{
+  const j=s.job(m.id);
+  if(!j?.question||j.status!=='paused'||j.archived||!j.saved||!j.thread||j.thread!==m.thread||
+     j.pid!==m.pid||j.questionSeq!==m.questionSeq)throw Error('This question has changed or was already answered.');
+  if(typeof m.body!=='string'||!m.body.trim()||m.body.length>5000)throw Error('Enter an answer or attach a file.');
+  saveFiles(s,j.id,m.files||[]);
+  s.event(j.id,'guidance','Owner answer to '+JSON.stringify(j.question)+' — '+m.body.trim()+'\nContinue where you stopped. Inspect existing work before changing it. Do not repeat completed steps.');
+  s.q("UPDATE jobs SET question=NULL,status='queued',prior=NULL,activity='Answer received',started=NULL,ended=NULL WHERE id=?",j.id);
+ });
 }

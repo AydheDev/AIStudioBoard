@@ -192,6 +192,34 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await paste('#request',long);await page.click('#send');
  const only=(await messages()).filter(m=>m.type==='new').at(-1);
  assert.equal(only.files[0].body,long);assert.ok(only.brief);
+ await page.evaluate(()=>receive({type:'accepted',action:'new',projectId:'project1',focus:'g'}));
+ await page.selectOption('#intent','desktop');await page.fill('#request','Continue in Desktop');
+ await page.click('#send');
+ const directMessage=(await messages()).filter(m=>m.type==='new').at(-1);
+ assert.equal(directMessage.thread,'g');assert.equal(directMessage.desktop,true);assert.equal(directMessage.share,true);
+ await page.evaluate(()=>{
+  receive({type:'accepted',action:'new',projectId:'project1',focus:'g'});
+  const base=window.snapshot.jobs[0];
+  window.snapshot.jobs.unshift(
+   {...base,id:'blocked',phase:'worker',role:'Gameplay specialist',status:'review',thread:'specialist',problem:'Target branch or commit changed. Inspect it before starting fresh.',result:'Which engine version?',changes:JSON.stringify({stage:'editing',files:[],base:'123456789012',path:'C:/work',kind:'goal',branch:'task',target:'main'})},
+   {...base,id:'needs',phase:'worker',role:'Art lead',status:'paused',thread:'art',question:'Which material?',questionSeq:3},
+   {...base,id:'waiting',phase:'ask',status:'waiting',retryAt:Date.now()+60000}
+  );receive(window.snapshot);
+ });
+ await page.click('#contactCount');
+ assert.match(await page.innerText('#contactItems'),/Which material/);
+ await page.click('[data-contact=needs]');await page.fill('#contactReply','Paper');
+ await page.click('#submit');
+ assert.ok((await messages()).some(m=>m.type==='answerOwner'&&m.id==='needs'&&m.thread==='art'&&m.questionSeq===3&&m.body==='Paper'));
+ await page.evaluate(()=>receive({type:'accepted',action:'answerOwner',id:'needs'}));
+ await page.click('[data-contactopen=blocked]');
+ await page.waitForSelector('#replyText');
+ await page.fill('#replyText','Use Godot 4');await page.click('#replyBox [type=submit]');
+ assert.ok((await messages()).some(m=>m.type==='new'&&m.contact&&m.follow==='blocked'&&m.thread==='specialist'&&m.delivery==='read'&&!m.share));
+ await page.evaluate(()=>receive({type:'accepted',action:'new',contact:true,projectId:'project1'}));
+ await page.click('#inspect [data-act=close]');
+ await page.click('#conversation [data-retry-writer=waiting]');
+ assert.ok((await messages()).some(m=>m.type==='retryWriter'&&m.id==='waiting'));
  console.log('UI smoke passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
