@@ -19,6 +19,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Verification/**/*.cs" />
+    <Compile Remove="OnlineSetup/**/*.cs" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <EmbeddedResource Include="engine.cjs" LogicalName="engine.cjs" />
     <EmbeddedResource Include="answers.cjs" LogicalName="answers.cjs" />
