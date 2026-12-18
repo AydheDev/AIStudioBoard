@@ -110,6 +110,7 @@ export function explainWaits(jobs,deps,checks=[]){
   if(j.status==='approval')return user(j.phase==='director'?'Approve or reject the proposed assignments.':j.phase==='wrap'?'Review the completed goal.':'Review the proposed merge.');
   if(j.status==='paused')return user(j.activity||'Resume or cancel this task.');
   if(!['waiting','queued'].includes(j.status))return;
+  if(j.retryAt)return {who:'chat access',detail:'Another app has this chat. Your request is saved and will retry automatically.'};
   if(['sending','queued','responding'].includes(j.bridge))return {who:'ChatGPT',detail:j.activity||'Waiting for the same conversation in ChatGPT.'};
   const test=checks.find(c=>c.task===j.id&&['approval','queued','running'].includes(c.status));
   if(test?.status==='approval'||j.activity?.includes('Run once'))return user('Select Run once in Tests to continue.');

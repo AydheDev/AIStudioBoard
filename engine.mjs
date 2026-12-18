@@ -1,3 +1,4 @@
+import {checkDuplicate,requestKey,waitForWriter,retryNow,pendingWriter} from './delivery.mjs';
 import {validateFiles,saveFiles,fileIndex,jobFiles,attachmentInput} from './attachments.mjs';
 import {direction,autonomyLevel} from './autonomy.mjs';
 import {chatPermission,rememberAccess,selectDirector,initializeTeam,member,currentThread,roster,occupied,bindMember,openedChat,handover,retire,contextFull} from './team.mjs';
@@ -78,7 +79,7 @@ function main(){
     if(force||a!==ver||b!==lastChange){ver=a;lastChange=b;send({type:'board',...state()});watcher.update()}
   }
   function settle(id,status,problem='',answer=''){
-    q('UPDATE jobs SET status=?,ended=?,problem=?,result=?,activity=NULL WHERE id=?',status,Date.now(),problem,answer,id);
+    q('UPDATE jobs SET status=?,ended=?,problem=?,result=?,activity=NULL,retryAt=NULL,lockCount=0 WHERE id=?',status,Date.now(),problem,answer,id);
     if(!closing)alert(status==='approval'?'Approval needed':'Task '+status,job(id).title);
     event(id,ok(status)?'done':'stop',problem||(status==='passed'?'All four boundary checks passed':'Assignment completed'));
   }
@@ -107,12 +108,11 @@ function main(){
       const extra=guidance(store,j.id);
       let parts;
       try{parts=attachmentInput(jobFiles(store,j),true)}catch(e){
-        q("UPDATE jobs SET bridge='locked' WHERE id=?",j.id);settle(j.id,'review',e.message);return;
+        waitForWriter(store,j);return;
       }
-      shared.send({...j,attachmentInput:parts,brief:j.brief+(extra?'\n\n'+extra:'')}).catch(()=>{if(!closing&&job(j.id)?.status==='running'){settle(j.id,'review',conflictText);refresh()}});
+      shared.send({...j,attachmentInput:parts,brief:j.brief+(extra?'\n\n'+extra:'')}).catch(()=>{if(!closing&&job(j.id)?.status==='running'){waitForWriter(store,j);refresh()}});
     }else{
-      if(mayRelay(j))q("UPDATE jobs SET bridge='locked' WHERE id=?",j.id);
-      settle(j.id,'review',conflictText);
+      waitForWriter(store,j);
     }
   }
   function launch(j){
@@ -128,7 +128,7 @@ function main(){
     }
     if(!exe||!existsSync(cwd)){settle(id,'failed',!exe?'Codex CLI not found.':'Project folder is unavailable.');return}
     const after=one('SELECT role FROM jobs WHERE source=?',id)?.role;
-    q("UPDATE jobs SET status='running',started=? WHERE id=?",Date.now(),id);
+    q("UPDATE jobs SET status='running',started=?,retryAt=NULL WHERE id=?",Date.now(),id);
     event(id,'start',directWriter(j)?'Full access · editing the project directly':writable(j)?'Codex may edit its sparse worktree':'Started Codex CLI in read-only mode');
     q('UPDATE jobs SET activity=?,prior=NULL,ended=NULL,problem=NULL WHERE id=?',({route:'Preparing the project brief',director:'Choosing specialists',wrap:'Checking the goal',collect:'Combining results'})[j.phase]||'Working on the brief',id);
     if(j.pin){
@@ -136,9 +136,6 @@ function main(){
       j.effort=j.pin;
     }else j.effort=j.normalEffort||j.effort;
     q('UPDATE jobs SET effort=? WHERE id=?',j.effort,j.id);
-    if(mayRelay(j)&&watcher.busy(j.thread,job(j.follow)?.ended||0)){
-      locked(job(id));return;
-    }
     const child=spawn(exe,sessionArgs(j.id,__filename,root,chatOnly,directWriter(j)),{cwd,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
     const token={child,reason:'',timer:null};
     run.set(id,token);
@@ -156,7 +153,7 @@ function main(){
       else if(rejectedResume&&!turnStarted&&!done&&!closing)locked(cur);
       else if(failed||!done||!reply||!cur.thread){
         const detail=failureDetail(errorMessage,stderr,code,turnStarted);
-        settle(id,detail===conflictText?'review':'failed',detail,reply);
+        settle(id,detail===conflictText?'review':'failed',detail===conflictText?'Could not confirm whether this turn was accepted. Check the original chat before sending again.':detail,reply);
       }else if(j.phase==='route'){
         tx(()=>{
           const manager=create(j.pid,'Project manager',j.title,reply.slice(0,4800),null,'director',null,{lead:id,cap:j.cap,policy:j.policy,priority:j.priority,model:j.model,effort:j.normalEffort||j.effort,revision:j.revision});
@@ -203,7 +200,7 @@ function main(){
         case 'thread.started':
           openedChat(store,j,e.thread_id);
           event(id,'thread','Codex session opened');break;
-        case 'turn.started':turnStarted=true;if(extra)event(id,'guidanceReceived','Queued guidance delivered');event(id,'turn','Working on the brief');break;
+        case 'turn.started':turnStarted=true;if(j.lockCount)q('UPDATE jobs SET lockCount=0 WHERE id=?',id);if(extra)event(id,'guidanceReceived','Queued guidance delivered');event(id,'turn','Working on the brief');break;
         case 'item.started':
           acted=true;
           if(item?.type==='command_execution'||item?.type==='mcp_tool_call')q('UPDATE jobs SET activity=? WHERE id=?',item.type==='command_execution'?'Inspecting project files':'MCP · '+(item.tool||'communication'),id);
@@ -279,7 +276,7 @@ function main(){
     for(const id of run.keys()){const k=job(id).pid;counts[k]=(counts[k]||0)+1}
     for(const item of outstanding().sort((a,b)=>b.priority-a.priority)){
       let j=job(item.id);
-      if(j.status==='running'||run.has(j.id)||relayed(j))continue;
+      if(!['waiting','queued'].includes(j.status)||run.has(j.id)||relayed(j)||pendingWriter(j))continue;
       if(j.lead){
         let x=job(j.lead),blocked=false;
         while(x){if(x.status==='paused'||x.status==='approval'||x.status==='cancelled')blocked=true;x=x.lead?job(x.lead):null}
@@ -309,14 +306,14 @@ function main(){
       const deps=collecting?store.children(j.id):j.source?[job(j.source)]:store.parents(j.id);
       if(deps.some(d=>active(d.status)))continue;
       if(!collecting&&deps.some(d=>!ok(d.status))){settle(j.id,'cancelled','An input was not completed.');continue}
-      if(j.status==='waiting'){
+      if(j.status==='waiting'&&!j.retryAt){
         q("UPDATE jobs SET status='queued',activity='Ready to run' WHERE id=?",j.id);event(j.id,'ready','Inputs ready');
       }
       if(run.size>=limit()||(counts[j.pid]||0)>=prefs.read(j.pid).limit)continue;
       if(!watcher.models().length)continue;
       if(occupied(store,j))continue;
       j=bindMember(store,j);
-      if(j.saved&&j.thread&&one("SELECT id FROM jobs WHERE thread=? AND id<>? AND (status='running' OR bridge IN ('sending','queued','responding'))",j.thread,j.id))continue;
+      if(j.saved&&j.thread&&one("SELECT id FROM jobs WHERE thread=? AND id<>? AND (status='running' OR bridge IN ('sending','queued','responding') OR (status='waiting' AND retryAt IS NOT NULL AND rowid<(SELECT rowid FROM jobs WHERE id=?)))",j.thread,j.id,j.id))continue;
       try{
         const path=project(j.pid).path;
         if(path&&j.revision&&revision(path)!==j.revision){
@@ -466,6 +463,11 @@ function main(){
     else if(m.type==='priority'&&j&&[0,1,2].includes(m.priority)){
       const promote=id=>{q('UPDATE jobs SET priority=? WHERE id=?',m.priority,id);for(const c of store.children(id))promote(c.id)};promote(j.id);
     }
+    else if(m.type==='retryWriter'&&j)retryNow(store,j.id);
+    else if(m.type==='cancelWriter'&&j){
+      if(j.status!=='waiting'||!j.retryAt)throw Error('This request is no longer waiting.');
+      stop(j.id);
+    }
     else if(m.type==='cancel'&&j)stop(j.id);
     else if(m.type==='pause'&&j)stop(j.id,true);
     else if(m.type==='recheckGit'){
@@ -523,7 +525,10 @@ function main(){
         const sharedDirector=phase==='ask'&&m.follow&&job(m.follow)?.thread===currentThread(store,projectId)&&member(job(m.follow)||{})==='director';
         if(m.follow&&(job(m.follow)?.archived||!job(m.follow)?.saved||job(m.follow).pid!==projectId||!sharedDirector&&active(job(m.follow).status)))throw Error('Only a finished, saved chat in the same project can be continued.');
         tx(()=>{
+          const key=phase!=='custom'&&!m.fresh?requestKey(m,phase,pref.access):null;
+          if(key)checkDuplicate(store,projectId,m.thread||currentThread(store,projectId),key);
           focus=create(projectId,role,title,m.brief,m.source||null,phase,null,{...opts,follow:m.follow});
+          if(key)q('UPDATE jobs SET requestKey=? WHERE id=?',key,focus);
           saveFiles(store,focus,m.files);
           if(phase!=='custom'&&!m.fresh&&(!m.follow||sharedDirector)){
             const level=m.delivery==='milestone'?'milestone':pref.access;

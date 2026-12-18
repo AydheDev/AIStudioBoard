@@ -39,6 +39,7 @@ function desktopRow(t){
 function waitInfo(j){
  const w=j.wait;
  return w?'<div class="message"><strong>Waiting for '+esc(w.who)+'</strong><p>'+esc(w.detail)+'</p>'+
+  (j.status==='waiting'&&j.retryAt?btn('retry-writer',j.id,'Retry now','link')+btn('cancel-writer',j.id,'Cancel request','link'):'')+
   (w.ids||[]).map(id=>jobTag(jby(id),jby(id).role)).join(' ')+'</div>':'';
 }
 const desktopPending=j=>['sending','queued','responding'].includes(j?.bridge);
@@ -897,7 +898,7 @@ document.addEventListener('click',e=>{
  if(a.cancel){editing=a.cancel;return popup('Stop this assignment?','<p class="text desc">'+esc(jby(editing).title)+'</p>','Stops unfinished children. Completed results remain available.','Confirm','cancel')}
  if(a.adjust){overrideTask=a.adjust;return popup('Agent overrides',jby(overrideTask).phase==='ask'?askControls('form',JSON.parse(jby(overrideTask).policy||'{}'),null,true):choices(JSON.parse(jby(overrideTask).policy||'null')||data.preferences,true),'These choices apply to future turns for this task.','Save','adjust')}
  if(a.reuse||a.forward||a.reply){const j=jby(a.reuse||a.forward||a.reply);return newTask((a.reuse||a.reply)&&direct(j)?j.phase==='ask'?'ask':'goal':'custom',a.reuse?j.brief:'',j,a.forward||'',a.reply||'')}
- for(const type of ['pause','resume','approve'])if(a[type])return rpc(type,{id:a[type],attempt:jby(a[type])?.attempt});
+ for(const type of ['pause','resume','approve','retryWriter','cancelWriter'])if(a[type])return rpc(type,{id:a[type],attempt:jby(a[type])?.attempt});
  if(k==='close'){opened='';$('inspect').hidden=true;return}
  if(k==='float')return $('inspect').classList.toggle('floating');
  if(k==='fold'){
