@@ -3,7 +3,7 @@
 export function member(j){
  if(['ask','route','wrap'].includes(j.phase))return 'director';
  if(['director','collect'].includes(j.phase))return 'manager';
- if(j.phase==='worker'&&j.role)return 'worker:'+j.role.normalize('NFKC').toLowerCase()
+ if((j.phase==='worker'||j.phase==='custom'&&j.apiMember)&&j.role)return 'worker:'+j.role.normalize('NFKC').toLowerCase()
   .replace(/&/g,' and ').replace(/[\s_-]+/g,' ').trim();
  return null;
 }
@@ -18,7 +18,8 @@ export function initializeTeam(s){
  // Do this once. Reopening an old assignment must never change the main chat.
  if(s.one("SELECT 1 FROM settings WHERE name='teamMigration'"))return;
  s.tx(()=>{
-  for(const j of s.all("SELECT pid,role,phase,thread FROM jobs WHERE saved=1 AND archived=0 AND length(thread)>0 ORDER BY phase='ask' DESC,rowid DESC")){
+  s.q("UPDATE jobs SET apiMember=1 WHERE phase='custom' AND id IN (SELECT job FROM events WHERE kind='api')");
+  for(const j of s.all("SELECT pid,role,phase,apiMember,thread FROM jobs WHERE saved=1 AND archived=0 AND length(thread)>0 ORDER BY phase='ask' DESC,rowid DESC")){
    const key=member(j);
    if(key)s.q('INSERT OR IGNORE INTO team VALUES(?,?,?)',j.pid,key,j.thread);
   }
@@ -28,13 +29,13 @@ export function initializeTeam(s){
 export const currentThread=(s,pid,key='director')=>s.one('SELECT thread FROM team WHERE pid=? AND member=?',pid,key)?.thread;
 export function roster(s,pid){
  const roles=new Map();
- for(const j of s.all("SELECT role,phase FROM jobs WHERE pid=? AND phase='worker' AND archived=0 AND status<>'cancelled' ORDER BY rowid DESC",pid))
+ for(const j of s.all("SELECT role,phase,apiMember FROM jobs WHERE pid=? AND (phase='worker' OR apiMember=1) AND archived=0 AND status<>'cancelled' ORDER BY rowid DESC",pid))
   if(!roles.has(member(j)))roles.set(member(j),j.role);
  return [...roles.values()];
 }
 export function occupied(s,j){
  if(!member(j))return false;
- return s.all("SELECT pid,phase,role FROM jobs WHERE pid=? AND id<>? AND (status='running' OR bridge IN ('sending','queued','responding'))",j.pid,j.id).some(other=>sameMember(j,other));
+ return s.all("SELECT pid,phase,role,apiMember FROM jobs WHERE pid=? AND id<>? AND (status='running' OR bridge IN ('sending','queued','responding'))",j.pid,j.id).some(other=>sameMember(j,other));
 }
 const spent=(s,pid,thread)=>!!thread&&!!s.one('SELECT 1 FROM exhausted WHERE pid=? AND thread=?',pid,thread);
 export function bindMember(s,j){
@@ -58,8 +59,14 @@ export function openedChat(s,j,thread){
   const key=member(j);
   if(!key)return;
   const main=currentThread(s,j.pid,key);
-  if(!main||j.freshChat||j.handover===main)
+  if(!main||j.freshChat||j.handover===main){
+   if(key==='director'){
+    const p=JSON.parse(j.policy||'{}');
+    const level=j.freshChat?p.access:chatPermission(s,j.pid,main)||p.access;
+    if(level)rememberAccess(s,j.pid,level,thread);
+   }
    s.q('INSERT OR REPLACE INTO team VALUES(?,?,?)',j.pid,key,thread);
+  }
  });
 }
 export function handover(s,j){
@@ -81,4 +88,21 @@ export function retire(s,j,acted){
   s.event(j.id,'thread','Context full. Continuing with a handover in a new conversation.');
   return true;
  });
+}
+
+// A preference is not a grant. Direct writes still require the separate,
+// revocable project grant and a matching canonical folder at launch.
+const accessKey=(pid,thread)=>'directorAccess:'+JSON.stringify([pid,thread||'']);
+export function chatPermission(s,pid,thread=currentThread(s,pid)){
+ return s.one('SELECT value FROM settings WHERE name=?',accessKey(pid,thread))?.value;
+}
+export function rememberAccess(s,pid,level,thread=currentThread(s,pid)){
+ if(!s.project(pid)||!['chat','read','edit','goal','milestone','guarded','full'].includes(level))throw Error('Invalid chat permission.');
+ s.q('INSERT OR REPLACE INTO settings VALUES(?,?)',accessKey(pid,thread),level==='goal'?'edit':level);
+}
+export function selectDirector(s,id,pid){
+ const j=s.job(id);
+ if(!j||j.archived||!j.saved||!j.thread||member(j)!=='director'||j.pid!==pid||spent(s,pid,j.thread))throw Error('Choose an available saved Director conversation.');
+ if(occupied(s,j))throw Error('Wait for the current Director turn to finish.');
+ s.q("INSERT OR REPLACE INTO team VALUES(?,'director',?)",pid,j.thread);
 }

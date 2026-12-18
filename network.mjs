@@ -106,6 +106,7 @@ export function explainWaits(jobs,deps,checks=[]){
  for(const d of deps)add(d.child,d.parent);
  const user=detail=>({who:'you',detail});
  function reason(j){
+  if(j.status==='review')return user(/diff .*--check|Git check failed/i.test(j.problem||'')?'Git stopped before testing. Inspect the saved changes and retry the Git check.':j.bridge==='locked'?'Retry this message when the other app releases the chat.':'This assignment stopped. Check the issue below before continuing.');
   if(j.status==='approval')return user(j.phase==='director'?'Approve or reject the proposed assignments.':j.phase==='wrap'?'Review the completed goal.':'Review the proposed merge.');
   if(j.status==='paused')return user(j.activity||'Resume or cancel this task.');
   if(!['waiting','queued'].includes(j.status))return;
@@ -146,7 +147,7 @@ export function networkJobs(jobs,links){
  for(const {head,ids,created} of groups.values()){
   heads.add(head.id);
   for(const id of ids)aliases.set(id,head.id);
-  const parent=member(head)==='manager'?'director':head.phase==='worker'?'manager':null;
+  const parent=member(head)==='manager'?'director':head.phase==='worker'||head.apiMember?'manager':null;
   const lead=parent?groups.get(key(head,parent))?.head.id||head.lead:head.lead;
   out.push({...head,created,lead,assignments:ids.length});
  }

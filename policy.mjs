@@ -36,6 +36,10 @@ export function requestAccess(m,p){
   return 'chat';
  }
  if(delivery==='read')return 'read';
+ if(delivery==='guarded'){
+  if(m.type!=='new'||!['ask','goal'].includes(m.kind)||m.share||m.source||m.next||m.follow&&m.kind!=='ask')throw Error('Review risky changes requires a local Director request.');
+  return 'guarded';
+ }
  if(delivery==='full'){
   if(m.type!=='new'||!['ask','custom','goal'].includes(m.kind)||m.share||m.next)
    throw Error('Full access is limited to local project requests.');

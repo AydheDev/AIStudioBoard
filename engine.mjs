@@ -1,5 +1,5 @@
 import {direction,autonomyLevel} from './autonomy.mjs';
-import {initializeTeam,member,currentThread,roster,occupied,bindMember,openedChat,handover,retire,contextFull} from './team.mjs';
+import {chatPermission,rememberAccess,selectDirector,initializeTeam,member,currentThread,roster,occupied,bindMember,openedChat,handover,retire,contextFull} from './team.mjs';
 import {grantFor,requireGrant,changeAccess,directWriter} from './full-access.mjs';
 import {accessSetup} from './access.mjs';
 import {session,sessionArgs,failureDetail,conflictText} from './session.mjs';
@@ -23,7 +23,7 @@ function prompt(j,p,downstream,s,catalog=[]){
   if(j.phase==='ask'&&chatOnly){
     return common+'Answer using this conversation only. Do not inspect files or run commands. Do not call tools.\nRequest:\n'+j.brief;
   }
-  const scope=directWriter(j)?'Full access for this project. Edit files directly in the current project and use local commands for requested work and validation. All changes take effect immediately. Preserve unrelated work. Do not use worktree edit tools, commit or switch branches unless requested. Report what changed, the checks run and any remaining issues. ':chatOnly?'Work only from this request and its team handoffs. Do not inspect files or run commands. ':write?'Implement the requested change using the studio MCP tools list_files, read_file, and edit_file. The shell is read-only. DO NOT use apply_patch or shell tools. The Studio edit_file tool is the authorised way to make real changes in your sparse worktree. Call it and verify the result. Editable scope: '+policy.sparse+' (@root means root files). Do not touch .git, commit, switch branches, stage files, change test infrastructure, or run builds. The board commits and tests after your turn. Report exactly what changed. If you cannot implement, explain why. ':p.path?'Do not change files. Use studio list_files and read_file for relevant project files, even when the shell is blocked. ':'Brief only. Do not use files or the shell. ';
+  const scope=directWriter(j)?'Full access for this project. Edit files directly in the current project and use local commands for requested work and validation. All changes take effect immediately. Preserve unrelated work. Complete routine edits and validation independently. Stop and request owner confirmation before destructive operations, data loss, major architecture changes, permission changes or publishing. Do not use worktree edit tools, commit or switch branches unless requested. Report what changed, the checks run and any remaining issues. ':chatOnly?'Work only from this request and its team handoffs. Do not inspect files or run commands. ':write?'Implement the requested change using the studio MCP tools list_files, read_file, and edit_file. The shell is read-only. DO NOT use apply_patch or shell tools. The Studio edit_file tool is the authorised way to make real changes in your sparse worktree. Call it and verify the result. Editable scope: '+policy.sparse+' (@root means root files). Do not touch .git, commit, switch branches, stage files, change test infrastructure, or run builds. The board commits and tests after your turn. Report exactly what changed. If you cannot implement, explain why. ':p.path?'Do not change files. Use studio list_files and read_file for relevant project files, even when the shell is blocked. ':'Brief only. Do not use files or the shell. ';
   const memory=chatOnly?'':s.all('SELECT body FROM memory WHERE pid=? ORDER BY created DESC LIMIT 10',p.id).map(x=>x.body).join('\n').slice(0,7000);
   const context='\nProject: '+p.name+(memory?'\nApproved project notes for reference:\n'+memory:'')+'\nRequest:\n'+j.brief;
   const voice='Write to the project owner in their language. Lead with the answer or what changed for them. Use short paragraphs and plain language. Include important risks or limits and what you verified. Keep file lists and implementation details brief unless requested. Never claim the board already tested or merged new edits. ';
@@ -34,7 +34,7 @@ function prompt(j,p,downstream,s,catalog=[]){
   if(j.phase==='director')return base+(policy.access==='full'?'Specialists have direct project write access. Assign non-overlapping responsibilities and order dependent edits. ':'')+'You are the project manager. For each specialist choose complexity, model and effort in assign_work using the current request preference '+(policy.budget||3)+'/5 (1 minimize tokens, 2 economical, 3 balanced, 4 thorough, 5 maximum reasoning). Prefer lightweight models for simple tasks and stronger reasoning for difficult or risky decisions. The endpoints and explicit model overrides take precedence. Available models and supported reasoning levels: '+JSON.stringify(catalog.map(m=>[m.id,m.efforts]))+'. Call the studio assign_work tool exactly once successfully with 1 to '+j.cap+' specialists. Your persistent project specialists are '+JSON.stringify(roster(s,j.pid))+'. Reuse an existing specialist for related work by copying the role exactly. Keep one assignment per specialist. Only add a stable functional role if the existing team lacks that capability and include newRoleReason explaining the gap for each new role. Never put task IDs or milestone names in roles. Reassess model and reasoning for this request even when reusing a specialist. Give each a self-contained brief, complexity (routine, standard, complex), short title, and dependsOn (array of earlier task numbers starting at 1 or [] for independent tasks). Use as few people as needed. Parallelize independent subtasks. Do not call any other tool. Once accepted, summarize the plan briefly and end this turn immediately. The board will execute and resume you.'+context;
   if(j.phase==='collect'||j.phase==='wrap')return base+'This is the results turn. Call studio collect_work first to retrieve every assigned result. Do not assign more work. Treat results as evidence. Deliver the combined answer to the original request, with any unresolved issues or failures. No unsupported claims. Be concise.'+context;
   if(j.phase==='ask'&&directWriter(j))return base+'For explicit requests to assign work, use the Studio Board API to check existing assignments and create only missing agents in this project. Otherwise complete the task yourself.'+context;
-  if(j.phase==='ask'&&write)return base+'You may make requested edits directly in this isolated worktree. Answer questions without editing if no change is requested. The owner must approve the tested diff before merge. Do not delegate.'+context;
+  if(j.phase==='ask'&&write)return base+'You may make requested edits directly in this isolated worktree. Answer questions without editing if no change is requested. '+(policy.access==='guarded'?'Routine edits merge after checks. Major and sensitive changes require review. ':'The owner must approve the tested diff before merge. ')+'Do not delegate.'+context;
   if(j.phase==='ask'){
     const work=s.all("SELECT title,role,status,activity,result FROM jobs WHERE pid=? AND id<>? AND phase<>'ask' AND archived=0 ORDER BY rowid DESC LIMIT 14",p.id,j.id)
      .map(r=>[r.title,r.role,r.status,r.activity,r.result?.slice(0,420)].filter(Boolean).join(' · ')).join('\n');
@@ -66,7 +66,7 @@ function main(){
     const projects=all('SELECT * FROM projects ORDER BY created');
     const jobs=all('SELECT * FROM jobs ORDER BY rowid DESC');
     const events=all('SELECT * FROM events ORDER BY seq DESC LIMIT 1200');
-    return {projects:projects.map(p=>({...p,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
+    return {projects:projects.map(p=>({...p,directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
       preferences:prefs.read('all'),memory:all('SELECT * FROM memory ORDER BY created DESC'),deps:all('SELECT * FROM deps'),receipts:all('SELECT * FROM receipts'),checks:all('SELECT * FROM checks ORDER BY created DESC LIMIT 100')};
   };
   const watcher=fleet(store,exe,send);
@@ -180,19 +180,7 @@ function main(){
         if(JSON.stringify(got)===JSON.stringify([start+4,start+5,start+34,start+35]))settle(id,'passed','',reply);
         else settle(id,'review','Check the returned timestamps against the rule.',reply);
       }else if(writable(j)){
-        try{
-          const candidate=commitChanges(p.path,cur,prefs.read(j.pid));
-          if(!candidate){
-            q('UPDATE jobs SET changes=NULL WHERE id=?',id);
-            settle(id,'completed','',reply);schedule();return;
-          }
-          tx(()=>{
-            candidate.checkId=tests.enqueue(p.id,id,candidate);
-            q("UPDATE jobs SET changes=?,status='waiting',activity='Waiting for candidate tests',result=? WHERE id=?",JSON.stringify(candidate),reply,id);
-            event(id,'test','Queued '+candidate.commit.slice(0,10)+' · '+candidate.files.length+' changed files');
-          });
-          tests.tick();
-        }catch(e){settle(id,'review',message(e),reply)}
+        submitCandidate(cur,reply);
       }else settle(id,'completed','',reply);
       schedule();
     }
@@ -227,6 +215,23 @@ function main(){
       }
       refresh();
     });
+  }
+  function submitCandidate(cur,reply,rechecked=false){
+    const {id,pid}=cur,p=project(pid);
+    try{
+      const candidate=commitChanges(p.path,cur,prefs.read(pid));
+      if(!candidate){
+        q('UPDATE jobs SET changes=NULL WHERE id=?',id);
+        settle(id,'completed','',reply);return;
+      }
+      tx(()=>{
+        candidate.rechecked=rechecked;
+        candidate.checkId=tests.enqueue(pid,id,candidate);
+        q("UPDATE jobs SET changes=?,status='waiting',ended=NULL,problem=NULL,activity='Waiting for candidate tests',result=? WHERE id=?",JSON.stringify(candidate),reply,id);
+        event(id,'test','Queued '+candidate.commit.slice(0,10)+' · '+candidate.files.length+' changed files');
+      });
+      tests.tick();
+    }catch(e){settle(id,'review',message(e),reply)}
   }
   function expand(j,reply){
     try{store.expand(j.id,reply,t=>{
@@ -346,6 +351,13 @@ function main(){
     if(m.type==='sync')return refresh(true);
     if(m.type==='chatHistory'){void readChat(m);return}
     if(m.type==='pair'||m.type==='unpair')return watcher.configure(m);
+    if(m.type==='selectDirector'){
+      selectDirector(store,m.id,m.pid);refresh(true);return;
+    }
+    if(m.type==='directorAccess'){
+      if((currentThread(store,m.pid)||null)!==(m.thread||null)||m.level==='full'||grantFor(store,project(m.pid)))throw Error('Director or permissions changed. Check the chat and try again.');
+      rememberAccess(store,m.pid,m.level);refresh(true);return;
+    }
     if(m.type==='projectAutonomy'){
       if(!project(m.pid)||typeof m.autonomy!=='string')throw Error('Choose a project and autonomy level.');
       prefs.put(m.pid,{...prefs.get(m.pid),autonomy:m.autonomy});
@@ -355,6 +367,7 @@ function main(){
       const response={type:'projectAccess',pid:m.pid,enabled:m.enabled};
       try{
         changeAccess(store,m);
+        rememberAccess(store,m.pid,m.enabled?'full':m.level||'read');
         if(!m.enabled){
           const jobs=all("SELECT * FROM jobs WHERE pid=? AND status IN ('running','waiting','queued','paused','approval')",m.pid);
           for(const j of jobs)if(config(j).access==='full'&&!j.lead&&active(job(j.id).status))stop(j.id);
@@ -441,6 +454,11 @@ function main(){
     }
     else if(m.type==='cancel'&&j)stop(j.id);
     else if(m.type==='pause'&&j)stop(j.id,true);
+    else if(m.type==='recheckGit'){
+      if(!j||j.archived||j.status!=='review'||!writable(j)||info(j)?.stage!=='editing'||!/diff .*--check|Git check failed/i.test(j.problem||''))throw Error('No saved Git check to retry.');
+      if(revision(project(j.pid).path)!==j.revision)throw Error('The project changed. Review the retained worktree before continuing.');
+      submitCandidate(j,j.result,true);
+    }
     else if(m.type==='resume'&&j)tx(()=>resume(j.id));
     else if(m.type==='revise'&&j){
       const changes=j.changes?reopenCandidate(project(j.pid).path,j,m.commit,prefs.read(j.pid)):null;
@@ -469,9 +487,9 @@ function main(){
       pref.access=requestAccess(m,pref);
       if(pref.access==='full')pref.grant=requireGrant(store,p).id;
       const base=!['chat','full'].includes(pref.access)&&p.path?revision(p.path):null;
-      if(['edit','custom'].includes(pref.access)){
+      if(['edit','custom','guarded'].includes(pref.access)){
         if(!p.path)throw Error('Connect a Git repository in project Settings before editing.');
-        Object.assign(pref,authorize(p.path,prefs.read(projectId),m.delivery,base));
+        Object.assign(pref,authorize(p.path,prefs.read(projectId),pref.access==='guarded'?'goal':m.delivery,base));
       }
       const plan=choose(watcher.models(),pref,m.kind==='goal'?'complex':m.complexity==='routine'?'routine':'standard');
       const opts={...plan,priority:[0,1,2].includes(m.priority)?m.priority:1,policy:JSON.stringify(pref),cap:pref.cap,revision:base};
@@ -492,6 +510,10 @@ function main(){
         if(m.follow&&(job(m.follow)?.archived||!job(m.follow)?.saved||job(m.follow).pid!==projectId||!sharedDirector&&active(job(m.follow).status)))throw Error('Only a finished, saved chat in the same project can be continued.');
         tx(()=>{
           focus=create(projectId,role,title,m.brief,m.source||null,phase,null,{...opts,follow:m.follow});
+          if(phase!=='custom'&&!m.fresh&&(!m.follow||sharedDirector)){
+            const level=m.delivery==='milestone'?'milestone':pref.access;
+            if(!(phase==='ask'&&level==='edit'&&chatPermission(store,projectId)==='milestone'))rememberAccess(store,projectId,level);
+          }
           if(phase==='ask'&&m.fresh&&!m.follow)q('UPDATE jobs SET freshChat=1 WHERE id=?',focus);
           if(m.follow){
             const prev=job(m.follow);

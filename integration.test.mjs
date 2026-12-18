@@ -73,3 +73,20 @@ test('approval access covers intermediate edits and chat-only tasks cannot use f
  s.q("UPDATE jobs SET status='running' WHERE id=?",id);
  assert.throws(()=>editInTree(s,id,'list_files',{}),/No file access/);
 });
+
+import {reviewReason} from './integration.mjs';
+test('guarded edits merge small tested work only, holding risky, unknown or retried changes',()=>{
+ const task=candidate('goal'),policy={...cfg,access:'guarded',delivery:'goal'};
+ const job=(changes={},phase='ask')=>({...task,phase,policy:JSON.stringify(policy),changes:JSON.stringify({...JSON.parse(task.changes),risk:'',...changes})});
+ assert.equal(writable(job()),true);
+ assert.equal(gate(job(),pass,cfg),'automatic');
+ assert.equal(gate(job({},'worker'),pass,cfg),'automatic');
+ for(const delta of [{risk:'large'},{risk:undefined},{sensitive:true},{rechecked:true},{revisions:['last']}]){
+  assert.equal(gate(job(delta),pass,cfg),'approval');
+ }
+ assert.throws(()=>gate(job(),{...pass,status:'failed'},cfg));
+ assert.equal(reviewReason(['game/play.gd'],'3\t2\tgame/play.gd','+speed = 2',false),'');
+ for(const f of ['game/auth.js','project.godot','src/migrations/a.js'])assert.ok(reviewReason([f],'1\t0\t'+f,'',false));
+ assert.ok(reviewReason(['src/game.js'],'251\t0\tsrc/game.js','',false));
+ assert.ok(reviewReason(['src/game.js'],'2\t0\tsrc/game.js','+DROP TABLE items',false));
+});

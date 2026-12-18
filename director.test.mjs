@@ -413,3 +413,43 @@ test('autonomy is a project preference shared by Ask and Delegate, independent o
  assert.match(direction('auto'),/no safe path/);
  assert.throws(()=>prefs.put('lab',{autonomy:'unsafe'}));
 });
+
+test('two assignments for one role queue behind the same writer before a thread ID exists',t=>{
+ const {s}=fixture(t);initializeTeam(s);
+ const id=s.create('lab','Manager','Plan','B',null,'director',null,{cap:2});
+ s.q("UPDATE jobs SET status='running' WHERE id=?",id);
+ s.communicate(id,'assign_work',{tasks:[task('Audio'),task('audio')]});
+ const [a,b]=s.expand(id,'ok');
+ s.q("UPDATE jobs SET status='running' WHERE id=?",a);
+ assert.ok(occupied(s,s.job(b)));
+ openedChat(s,s.job(a),'audio-session');
+ s.q("UPDATE jobs SET status='completed' WHERE id=?",a);
+ assert.equal(occupied(s,s.job(b)),false);
+ assert.equal(bindMember(s,s.job(b)).thread,'audio-session');
+ const api=s.create('lab','AUDIO','Follow-up','C');
+ s.q('UPDATE jobs SET apiMember=1 WHERE id=?',api);
+ assert.equal(bindMember(s,s.job(api)).thread,'audio-session');
+});
+
+import {selectDirector,rememberAccess,chatPermission} from './team.mjs';
+test('Director chat permissions follow the selection across reopen and context rollover',t=>{
+ const {s}=fixture(t);initializeTeam(s);
+ const ask=()=>s.job(s.create('lab','Director','Q','B',null,'ask'));
+ rememberAccess(s,'lab','guarded');
+ const first=ask();openedChat(s,first,'main');
+ assert.equal(chatPermission(s,'lab'),'guarded');
+ const other=ask();openedChat(s,other,'old');
+ selectDirector(s,other.id,'lab');
+ rememberAccess(s,'lab','chat');
+ assert.throws(()=>selectDirector(s,first.id,'wrong'));
+ selectDirector(s,first.id,'lab');initializeTeam(s);
+ assert.equal(chatPermission(s,'lab'),'guarded');
+ const b=bindMember(s,ask());retire(s,b,false);
+ openedChat(s,bindMember(s,s.job(b.id)),'next');
+ assert.equal(chatPermission(s,'lab'),'guarded');
+ assert.equal(chatPermission(s,'lab','old'),'chat');
+ assert.throws(()=>selectDirector(s,first.id,'lab'));
+ assert.equal(requestAccess({kind:'ask',type:'new',delivery:'guarded'},{}),'guarded');
+ assert.throws(()=>requestAccess({kind:'goal',type:'new',delivery:'guarded',share:true},{}));
+ assert.equal(mayRelay({...b,policy:'{"access":"guarded"}'}),false);
+});

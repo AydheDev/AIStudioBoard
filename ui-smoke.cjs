@@ -36,7 +36,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
   const req=(await messages()).at(-1);
   assert.equal(req.type,'projectAccess');assert.equal(req.enabled,enabled);assert.equal(req.pid,'project1');
   await page.evaluate(m=>{
-   window.snapshot.projects[0].fullAccess=m.enabled;receive(window.snapshot);receive(m);
+   window.snapshot.projects[0].fullAccess=m.enabled;window.snapshot.projects[0].directorAccess=m.level;receive(window.snapshot);receive(m);
   },req);
  };
  await changeAccess('full',true);
@@ -109,7 +109,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.fill('#request','Draft request');
  await page.selectOption('#intent','goal');
  assert.equal(await page.locator('#chatModel').count(),0);
- assert.equal(await page.inputValue('#chatDelivery'),'read');
+ assert.equal(await page.inputValue('#chatDelivery'),'chat');
  await permission('chat');
  await page.click('#send');
  assert.equal(await page.inputValue('#delivery'),'chat');
@@ -131,7 +131,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.selectOption('#intent','ask');
  assert.equal(await page.inputValue('#chatModel'),'small');
  assert.equal(await page.inputValue('#chatEffort'),'low');
- assert.equal(await page.inputValue('#chatAccess'),'chat');
+ assert.equal(await page.inputValue('#chatAccess'),'edit');
  await permission('read');
  await page.fill('#request','Another question');await page.click('#send');
  assert.ok((await messages()).some(m=>m.type==='new'&&m.thread==='thread1'&&m.share===true&&m.overrides.askModel==='small'&&m.overrides.askEffort==='low'&&m.overrides.askAccess==='read'&&!m.overrides.budget));
@@ -141,12 +141,25 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.fill('#request','Prepare a change');await page.click('#send');
  assert.ok((await messages()).some(m=>m.type==='new'&&m.kind==='ask'&&m.thread==='thread1'&&m.share===false&&m.delivery==='goal'));
  await page.evaluate(()=>{
-  receive({type:'accepted',action:'new',projectId:'project1'});
+  receive({type:'accepted',action:'new',projectId:'project1',focus:'b'});
   receive({...window.snapshot,projects:window.snapshot.projects.map(p=>({...p,directorThread:'g'}))});
  });
  await permission('read');
  await page.fill('#request','Question after delegation');await page.click('#send');
  assert.ok((await messages()).some(m=>m.type==='new'&&m.kind==='ask'&&m.follow==='g'&&m.thread==='g'));
+ await page.evaluate(()=>{
+   receive({type:'accepted',action:'new',projectId:'project1',focus:'g'});
+   window.snapshot.projects[0].directorThread='g';receive(window.snapshot);
+ });
+ await permission('guarded');
+ assert.ok((await messages()).some(m=>m.type==='directorAccess'&&m.level==='guarded'&&m.thread==='g'));
+ await page.selectOption('#intent','goal');assert.equal(await page.inputValue('#chatDelivery'),'guarded');
+ await page.evaluate(()=>{
+   window.snapshot.jobs[0].status='running';window.snapshot.jobs[0].turnId='live-turn';receive(window.snapshot);
+ });
+ assert.equal(await page.textContent('#send'),'Steer');
+ await page.fill('#request','Continue');await page.click('#send');
+ assert.ok((await messages()).some(m=>m.type==='steer'&&m.id==='g'&&m.turnId==='live-turn'));
  console.log('UI smoke passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
