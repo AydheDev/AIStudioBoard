@@ -1,4 +1,12 @@
-# Studio Board 0.6.11 for Windows x64
+# Studio Board 0.6.12 for Windows x64
+
+## 0.6.12 • The Director and your team
+
+- **Ask** continues the Director thread. A confirmed writer lock before sending waits and retries automatically, up to once a minute. Retry now or cancel from the conversation. If delivery is uncertain, inspect the chat before resending. Old stopped requests stay in history and are never replayed automatically.
+- **Delegate** sends the approved brief to your persistent project manager. Once the main Director is established, the manager can work even if Desktop has that chat open. The board delivers the report for your approval and includes recent team status on the Director's next project turn. Internal plans, decisions and reports live on the board. They don't generate extra user messages in Desktop.
+- **Desktop** queues a message in the saved conversation using Desktop's own model, tools and permissions. The owning client must process the queue. Open that chat in Desktop if a reply stays queued. This does not change your Studio Board permissions. Use Ask or Delegate to enforce local project settings. Chat only stays local.
+- Open **Needs your attention** under the Director to see the requesting agent and the blocker. Answer & resume returns your response to that agent on the original assignment. A stopped task accepts a read-only follow-up on the same thread. It keeps the previous worktree separate. Use Review decision for approvals.
+- Switching windows leaves work running. Keep Studio Board running in the tray for background work. Exiting the process pauses active work.
 
 ## 0.6.11 • Message attachments
 
@@ -61,7 +69,7 @@ Set separate Ask and Delegate defaults under Settings. Steering an active turn k
 
 ## 0.6.6 • Conversations and approvals
 
-Drag the Director divider to resize the board. Expand chat with the arrows and use Escape to restore your split. Ask continues the saved Director thread. New chat starts a new main conversation. On a confirmed lock, Ask defaults to using ChatGPT’s settings and permissions. Clear **Use ChatGPT if locked** to keep the next message local. Recent ChatGPT replies refresh on focus and about every five seconds. Only one writer can run at a time. Check an uncertain delivery in the original conversation before retrying.
+Drag the Director divider to resize the board. Expand chat with the arrows and use Escape to restore your split. Ask continues the saved Director thread. New chat starts a new main conversation. On a confirmed lock, eligible Read files replies can use ChatGPT’s settings and permissions. Clear **Use ChatGPT if locked** to keep the next message local. Recent ChatGPT replies refresh on focus and about every five seconds. Only one writer can run at a time. Check an uncertain delivery in the original conversation before retrying.
 
 The five reasoning settings range from Save tokens through Balanced to Max reasoning. Choose a project default or change a single request. Automatic lets the manager select a supported model and effort per specialist. The endpoints prioritize the lightest available option or the default model’s highest supported effort. These preferences do not enforce a token quota or change ChatGPT’s settings on relayed turns.
 

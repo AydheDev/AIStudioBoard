@@ -277,7 +277,7 @@ function main(){
       let j=job(item.id);
       if(!['waiting','queued'].includes(j.status)||run.has(j.id)||relayed(j)||pendingWriter(j))continue;
       if(j.bridge==='desktop'){
-        if(one("SELECT id FROM jobs WHERE thread=? AND id<>? AND bridge IN ('sending','queued','responding')",j.thread,j.id))continue;
+        if(one("SELECT id FROM jobs WHERE thread=? AND id<>? AND (status='running' OR bridge IN ('sending','queued','responding'))",j.thread,j.id))continue;
         if(!mayRelay(j)||!j.thread||j.thread!==currentThread(store,j.pid)||chatPermission(store,j.pid)==='chat'){
           settle(j.id,'review','The selected Desktop chat or access changed. Nothing was sent.');continue;
         }
@@ -532,7 +532,7 @@ function main(){
       const pref=requestPolicy(prefs.read(projectId),m.kind,m.overrides);
       pref.access=requestAccess(m,pref);
       if(pref.access==='full')pref.grant=requireGrant(store,p).id;
-      const base=!['chat','full'].includes(pref.access)&&p.path?revision(p.path):null;
+      const base=!m.desktop&&!m.contact&&!['chat','full'].includes(pref.access)&&p.path?revision(p.path):null;
       if(['edit','custom','guarded'].includes(pref.access)){
         if(!p.path)throw Error('Connect a Git repository in project Settings before editing.');
         Object.assign(pref,authorize(p.path,prefs.read(projectId),pref.access==='guarded'?'goal':m.delivery,base));
@@ -558,6 +558,7 @@ function main(){
         if(m.desktop&&(!m.share||!m.follow||m.thread!==currentThread(store,projectId)||pref.access!=='read'||phase!=='ask'||m.fresh||m.source||m.next||chatPermission(store,projectId)==='chat'))
           throw Error('Choose a saved Director chat with Desktop sharing available.');
         if(m.desktop)attachmentInput(m.files,true);
+        if(m.contact&&one("SELECT id FROM jobs WHERE contactFor=? AND status IN ('waiting','running','queued','paused')",m.follow))throw Error('A reply to this agent is already pending.');
         if(phase==='ask'&&!m.fresh&&!m.desktop&&activeDirector(store,projectId))throw Error('A Director turn is already in progress. Steer it from the Director panel.');
         const role=phase==='custom'?m.role:'Studio Director';
         const title=m.title?.trim()||String(m.brief||'').trim().slice(0,75);
@@ -579,7 +580,7 @@ function main(){
             const prev=job(m.follow);
             if(!prev.thread||m.thread&&m.thread!==prev.thread)throw Error('The saved chat changed. Review your draft.');
             if(m.share===true&&(!['ask','custom'].includes(phase)||m.source||m.next||m.thread!==prev.thread))throw Error('Choose a saved conversation for your reply.');
-            if(!sharedDirector&&one("SELECT id FROM jobs WHERE thread=? AND status IN ('waiting','queued','running','approval','paused')",prev.thread))throw Error('This chat has an unfinished task.');
+            if(!sharedDirector&&!m.contact&&one("SELECT id FROM jobs WHERE thread=? AND status IN ('waiting','queued','running','approval','paused')",prev.thread))throw Error('This chat has an unfinished task.');
             q('UPDATE jobs SET thread=?,saved=1,bridge=? WHERE id=?',prev.thread,m.desktop?'desktop':m.share===true?'allowed':null,focus);
           }
           const pinned=m.overrides?.budget||m.overrides?.askEffort!==undefined?null:m.pin??(m.follow?job(m.follow).pin:null);

@@ -455,7 +455,7 @@ function drawContacts(project){
  const entries=jobs.filter(j=>!answered.has(j.id)&&(waiting(j)||j.contactFor&&j.status==='completed'));
  const count=entries.filter(waiting).length;
  hub.hidden=!entries.length;
- const label=[count?count+' need you':'',entries.length>count?(entries.length-count)+' team replies':''].filter(Boolean).join(' · ');
+ const label=[count?'Needs your attention · '+count:'',entries.length>count?'Team replies · '+(entries.length-count):''].filter(Boolean).join(' · ');
  if($('contactCount').textContent!==label)$('contactCount').textContent=label;
  const html=entries.sort((a,b)=>Number(needsAnswer(b))-Number(needsAnswer(a))).map(j=>{
   const question=needsAnswer(j),approval=j.status==='approval',responded=j.status==='completed';
@@ -526,7 +526,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.11';
+ $('notice').textContent='Studio Board  0.6.12';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -768,7 +768,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.11 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.12 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -1031,7 +1031,13 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
    indexBoard();
    const answered=new Set();
    for(const j of data.jobs){
-    if(j.phase!=='ask'||!j.thread)continue;
+    if(!j.thread)continue;
+    if(j.phase==='route'&&j.status==='review'&&writerBlocked(j)){
+      const legacy=JSON.stringify([j.origin,j.thread,j.phase,j.brief]);
+      if(answered.has(legacy))j.superseded=true;
+      answered.add(legacy);
+    }
+    if(j.phase!=='ask')continue;
     const key=JSON.stringify([j.thread,j.brief]);
     if(j.bridge==='locked'&&answered.has(key))j.superseded=true;
     if(j.status==='completed')answered.add(key);
