@@ -83,9 +83,12 @@ test('app server sends turn/steer to one active turn and rejects further correct
   })[m.method];
   if(result)queueMicrotask(()=>send({id:m.id,result}));
  });
- const run=session(child,{model:'model',effort:'low'},'repo','start',e=>events.push(e));
- assert.equal(await run.steer('one correction'),'B');
+ const parts=[{type:'text',text:'file contents',text_elements:[]}];
+ const run=session(child,{model:'model',effort:'low',attachmentInput:parts},'repo','start',e=>events.push(e));
+ assert.equal(await run.steer('one correction',parts),'B');
  const req=requests.find(x=>x.method==='turn/steer');
+ assert.deepEqual(req.params.input.slice(1),parts);
+ assert.deepEqual(requests.find(x=>x.method==='turn/start').params.input.slice(1),parts);
  assert.equal(req.params.expectedTurnId,'B');assert.equal(req.params.threadId,'A');
  assert.equal(requests.filter(x=>x.method==='turn/start').length,1);
  send({method:'turn/completed',params:{threadId:'A',turn:{id:'old',status:'completed'}}});

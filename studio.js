@@ -15,6 +15,10 @@ const waiting=j=>!j.superseded&&(['approval','review','failed','paused','interru
 const empty=(title,msg)=>'<div class="panel help"><h2>'+title+'</h2><p>'+msg+'</p></div>';
 const chosen=()=>data.projects.filter(p=>pid==='all'||p.id===pid);
 let archivedView=false,steering=null,pendingSteer=null,dockPid='',hints=[],steerTarget=null;
+const uploads=StudioUI.filePicker({esc,notify});
+const dockFiles=pid=>'dock:'+pid,taskFiles=id=>'task:'+id;
+let dialogDock='';
+$('modal').addEventListener('close',()=>{uploads.clear('dialog');dialogDock=''});
 const draftTexts=new Map();
 const retryTargets=new Map(),sharedChoices=new Map();
 const historyByThread=new Map();
@@ -441,6 +445,7 @@ function drawDock(){
   dockPid=p.id;const draft=draftTexts.get(dockPid);
   $('request').value=draft?.text||'';$('intent').value=draft?.mode||'ask';steerTarget=draft?.steerTarget||null;
  }
+ uploads.mount($('request'),dockFiles(p.id));
  const budget=$('requestBudget'),goal=val('intent')==='goal';
  const key=JSON.stringify([p.id,goal,p.fullAccess,p.directorThread,p.directorAccess,p.settings,p.path,fleet.models]);
  if(budget.dataset.key!==key){
@@ -453,7 +458,7 @@ function drawDock(){
  const rows=data.jobs.filter(j=>!j.archived&&!j.superseded&&direct(j)&&j.origin===p.id&&(!activeThread||!j.thread||j.thread===activeThread||live(j))).slice(0,24).reverse();
  if(remote)rows.push(...remote.turns.map(t=>({...t,desktop:true})));
  rows.sort((a,b)=>a.created-b.created);
- const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+(j.phase==='ask'&&j.status==='approval'&&j.changes?decision(j,JSON.parse(j.changes)):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&j.bridge!=='checked'?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
+ const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+uploads.history(j)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+(j.phase==='ask'&&j.status==='approval'&&j.changes?decision(j,JSON.parse(j.changes)):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&j.bridge!=='checked'?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
  '<div class="intro">'+avatar('Studio Director')+'<h2>What’s next?</h2><p>Ask about '+esc(p.name)+' or delegate a goal. I’ll brief the manager and bring back the team’s findings.</p><button data-act="new" class="link">Set up a goal '+icon('arrow',13)+'</button></div>';
  const content=html+(remote?.offline?'<p class="hint">Reconnecting to ChatGPT. Recent messages may be missing.</p>':'');
  if(lastChat!==content){const c=$('conversation'),bottom=c.scrollHeight-c.scrollTop-c.clientHeight<40;c.innerHTML=content;if(bottom||!lastChat)c.scrollTop=c.scrollHeight;lastChat=content}
@@ -469,7 +474,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.10';
+ $('notice').textContent='Studio Board  0.6.11';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -566,7 +571,7 @@ function exchange(j,t){
  const delegated=j.lead||['director','worker','collect'].includes(j.phase);
  const prompt=j.brief.length>300?'<details class="longPrompt"><summary>'+esc(j.title)+'</summary>'+esc(j.brief)+'</details>':esc(j.brief);
  const output=j.result||j.latest||t?.reply||t?.note;
- return '<div class="question">'+(delegated?'<small>Team brief</small>':'')+prompt+'</div>'+steerHistory(j)+
+ return '<div class="question">'+(delegated?'<small>Team brief</small>':'')+prompt+uploads.history(j)+'</div>'+steerHistory(j)+
  '<div class="byline">'+avatar(j.role)+'<strong>'+esc(j.role)+'</strong></div>'+
  recoveryNote(j)+(output?answer(output):'')+
  (j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':!output||live(j)&&j.status!=='approval'?'<p class="progressText">'+esc(j.activity||'Waiting for a response…')+'</p>':'')+
@@ -646,6 +651,7 @@ function drawInspect(){
   box.querySelector('.threadBody').scrollTop=pos;
   if($('replyText')){
    $('replyText').value=taskDrafts.get(opened)?.text||'';
+   uploads.mount($('replyText'),taskFiles(opened));
    if(focus){$('replyText').focus({preventScroll:true});$('replyText').setSelectionRange(...selection)}
    taskHints();
   }
@@ -678,15 +684,17 @@ $('inspect').onkeydown=e=>{
 };
 $('inspect').onsubmit=e=>{
  e.preventDefault();if(pendingReply||pendingSteer||lastSent)return;
- const {job,turn,mode}=e.target.dataset,j=jby(job),draft=taskDrafts.get(job),body=$('replyText').value.trim();
+ const {job,turn,mode}=e.target.dataset,j=jby(job),draft=taskDrafts.get(job)||{turn,mode};
+ const message=uploads.fields('replyText');if(!message)return;
+ const {body,files}=message;
  if(changingAccess||!j||!draft||!body)return;
  if(draft.mode!==mode||draft.turn&&turn!==draft.turn){
   taskDrafts.set(job,{mode,turn,text:body});return notify('The turn changed. Review your draft and send again.');
  }
  pendingReply=job;taskHints();updateIntent();
- if(mode==='Send')return rpc('new',{kind:direct(j)?'ask':'custom',role:j.role,pid:j.origin,brief:body,follow:job,thread:j.thread,share:!pby(j.origin).fullAccess&&(!direct(j)||val('taskAccess')==='read')&&!!$('taskShare')?.checked,overrides:direct(j)?askOverrides('task'):budgetValues('taskBudget'),delivery:!direct(j)&&pby(j.origin).fullAccess?'full':askDelivery('task')});
+ if(mode==='Send')return rpc('new',{kind:direct(j)?'ask':'custom',role:j.role,pid:j.origin,brief:body,files,follow:job,thread:j.thread,share:!pby(j.origin).fullAccess&&(!direct(j)||val('taskAccess')==='read')&&!!$('taskShare')?.checked,overrides:direct(j)?askOverrides('task'):budgetValues('taskBudget'),delivery:!direct(j)&&pby(j.origin).fullAccess?'full':askDelivery('task')});
  pendingSteer={inline:true};
- rpc('steer',{id:job,pid:j.origin,turnId:turn,queue:mode==='Queue',body});
+ rpc('steer',{id:job,pid:j.origin,turnId:turn,queue:mode==='Queue',body,files});
 };
 function addProject(attach=false){
  folder='';popup(attach?'Connect Git repository':'Add project',(attach?'':'<label>Project name<input id="name" maxlength="55" required></label>')+'<p id="location" class="sub">Select a Git root with at least one commit.</p>'+action('pick',icon('folder')+' Choose folder','alt clickable'),'The board matches existing Codex sessions by working folder. Adding a project starts no agents.',attach?'Connect':'Add project',attach?'attach':'add');
@@ -703,7 +711,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.10 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.11 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -713,6 +721,7 @@ function settings(scope='all'){
  $('scope').onchange=()=>settings(val('scope'));
 }
 function newTask(kind='goal',text='',j=null,from='',reply=''){
+ dialogDock='';
  const k=j?.origin||current(),p=pby(k);formFrom=from;replyTo=reply;
  const title=reply?'Continue saved chat':from?'Hand off work':'New assignment';
  popup(title,'<div class="row"><label>Project<select id="pid" '+(reply||from?'disabled':'')+'>'+projectOptions(k)+'</select></label><label>Route<select id="kind" '+(reply||from?'disabled':'')+'>'+opts([['goal','Delegate a goal'],['ask','Ask Director'],['custom','Single specialist']],kind)+'</select></label></div>'+
@@ -778,18 +787,22 @@ function submitEditor(e){
  if(mode==='restore')return rpc('restore',{pid:current(),name:val('snap')});
  if(mode==='priority')return rpc(mode,{id:editing,priority:+val('level')});
  if(mode==='cancel')return rpc(mode,{id:editing});
- if(mode==='revise')return rpc('revise',{...reviewVersion,body:val('feedback'),budget:+val('revisionBudget'),askModel:val('revisionModel'),askEffort:val('revisionEffort')});
+ const entry={revise:'feedback',steer:'guideText',new:'brief'}[mode];
+ const message=entry?uploads.fields(entry):null;
+ if(entry&&!message){$('submit').disabled=false;return}
+ if(mode==='revise')return rpc('revise',{...reviewVersion,...message,budget:+val('revisionBudget'),askModel:val('revisionModel'),askEffort:val('revisionEffort')});
  if(mode==='merge')return rpc('approve',reviewVersion);
  if(mode==='steer'){
-   pendingSteer={dialog:true};return rpc('steer',{...steering,body:val('guideText')});
+   pendingSteer={dialog:true};return rpc('steer',{...steering,...message});
  }
  if(mode==='new'&&changingAccess){$('submit').disabled=false;return}
- if(mode==='new')return rpc('new',{fresh:false,delivery:val('delivery')||askDelivery('form'),pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:val('brief'),priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
+ if(mode==='new')return rpc('new',{fresh:false,delivery:val('delivery')||askDelivery('form'),pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:message.body,files:message.files,priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
  $('modal').close();
 }
 $('editor').onsubmit=submitEditor;
 $('compose').onsubmit=e=>{
- e.preventDefault();if(!val('request').trim()||pendingSteer||pendingReply||lastSent)return;
+ e.preventDefault();if(pendingSteer||pendingReply||lastSent)return;
+ const message=uploads.fields('request');if(!message?.body)return;
  const k=val('target'),intent=val('intent'),liveJob=intent!=='fresh'?runningAsk(k):null;
  if($('send').disabled)return;
  if(intent==='ask'&&data.jobs.some(j=>j.origin===k&&j.phase==='ask'&&desktopPending(j)))return;
@@ -798,12 +811,15 @@ $('compose').onsubmit=e=>{
  }
  if(liveJob){
    pendingSteer={pid:k,body:val('request')};
-   rpc('steer',{id:liveJob.id,pid:k,turnId:liveJob.turnId,queue:liveJob.status!=='running',body:pendingSteer.body});drawDock();return;
+   rpc('steer',{id:liveJob.id,pid:k,turnId:liveJob.turnId,queue:liveJob.status!=='running',...message});drawDock();return;
  }
- if(intent==='goal')return newTask('goal',val('request'));
+ if(intent==='goal'){
+   newTask('goal',val('request'));dialogDock=k;
+   uploads.set('dialog',message.files.slice());return;
+ }
  const prior=intent==='ask'?latestAsk(k):null;
  if(intent==='ask'&&retryTargets.has(k)&&prior?.id!==retryTargets.get(k))return notify('That chat is no longer available. Restore it before retrying.');
- lastSent=val('request');rpc('new',{kind:'ask',pid:k,brief:lastSent,follow:prior?.id,thread:prior?.thread,share:!!prior&&!$('shareRow').hidden&&$('shareChat').checked,overrides:askOverrides('chat'),delivery:askDelivery('chat'),fresh:intent==='fresh'});drawDock();
+ lastSent=message.body;rpc('new',{kind:'ask',pid:k,brief:lastSent,files:message.files,follow:prior?.id,thread:prior?.thread,share:!!prior&&!$('shareRow').hidden&&$('shareChat').checked,overrides:askOverrides('chat'),delivery:askDelivery('chat'),fresh:intent==='fresh'});drawDock();
 };
 $('intent').onchange=()=>{retryTargets.delete(dockPid);steerTarget=null;drawDock()};
 $('target').onchange=()=>{lastChat='';pid=val('target');filter='all';render()};
@@ -814,6 +830,7 @@ function showTask(id){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.form&&b.type==='submit')return;
  const a=b.dataset,k=a.act;
+ if(a.file&&a.owner)return rpc('attachment',{id:a.owner,file:a.file});
  if(a.suggest!=null)return fillTask(b.textContent);
  if(a.hint!=null)return fillReply(hints[Number(a.hint)]);
  if(k==='archived'||k==='recent'){archivedView=k==='archived';render();return}
@@ -821,11 +838,12 @@ document.addEventListener('click',e=>{
  if(a.hidechat||a.unhide)return rpc('archive',{key:a.hidechat||a.unhide,hide:!!a.hidechat});
  if(a.withdraw)return rpc('withdraw',{id:a.withdraw});
  if(a.freshdraft){
-   if(val('request').trim())return notify('Keep or clear your current draft before restoring another message.');
+   if(val('request').trim()||uploads.get(dockFiles(dockPid)).length)return notify('Keep or clear your current draft before restoring another message.');
    const j=jby(a.freshdraft);
    if(!j||j.origin!==dockPid||lastSent||pendingSteer||pendingReply)return;
    if(!j.thread||!j.saved||j.archived||runningAsk(dockPid))return notify('Wait until this chat is idle before retrying.');
    retryTargets.set(dockPid,j.id);$('intent').value='ask';steerTarget=null;drawDock();fillReply(j.brief);
+   if(j.attachments?.length)rpc('attachment',{id:j.id,restore:true});
    if(!$('shareRow').hidden&&!$('shareChat').checked)$('shareChat').focus();return;
  }
  if(a.steer){
@@ -928,6 +946,11 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.type==='accessSetup')return onAccessSetup(m);
   if(m.type==='folder'&&$('accessSetup').open)return inspectAccess(m.path);
   if(m.type==='problem'&&$('accessSetup').open){$('setupError').textContent=m.message;$('setupSave').disabled=$('setupFields').hidden;return}
+  if(m.type==='attachment'){
+   if(!m.restore)return StudioUI.saveAttachment(m.file);
+   if(retryTargets.get(dockPid)===m.id&&!uploads.get(dockFiles(dockPid)).length)uploads.set(dockFiles(dockPid),m.files);
+   return;
+  }
   if(m.type==='startup'){startup=m.enabled;updateStatus=m.updates||updateStatus}
   if(m.type==='board'){
    data=m;available=m.cli;
@@ -958,15 +981,20 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.type==='accepted'){
     if(pendingReply&&(m.action==='new'||m.action==='steer')){
       const stay=opened===pendingReply;
+      uploads.clear(taskFiles(pendingReply));
       askDrafts.delete('task:'+pendingReply);drafts.delete('task:'+pendingReply);taskDrafts.delete(pendingReply);pendingReply='';pendingSteer=null;$('toast').hidden=true;
       if(stay&&m.focus)showTask(m.focus);
       if(stay&&$('replyText')){$('replyText').value='';taskHints()}
       render();return;
     }
     if(m.action==='withdraw'){render();return}
-    if(m.action==='new'&&m.projectId){retryTargets.delete(m.projectId);drafts.delete(m.projectId);}
+    if(m.action==='new'&&m.projectId){
+      if(lastSent)uploads.clear(dockFiles(m.projectId));
+      if(dialogDock&&$('modal').open&&mode==='new'&&m.projectId===dialogDock)uploads.clear(dockFiles(dialogDock));
+      retryTargets.delete(m.projectId);drafts.delete(m.projectId);}
     if(m.action==='archive'){opened='';$('inspect').hidden=true;render();return}
     if(m.action==='steer'){
+      if(pendingSteer?.pid)uploads.clear(dockFiles(pendingSteer.pid));
       if(pendingSteer?.dialog)$('modal').close();
       else if(pendingSteer?.pid===dockPid&&val('request')===pendingSteer.body){$('request').value='';steerTarget=null}
       else if(pendingSteer?.pid)draftTexts.delete(pendingSteer.pid);

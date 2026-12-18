@@ -1,4 +1,13 @@
-# Studio Board 0.6.10 for Windows x64
+# Studio Board 0.6.11 for Windows x64
+
+## 0.6.11 • Message attachments
+
+Select the paperclip, paste a screenshot or drop files onto the message box. UTF-8 text, source code, logs, Markdown, CSV, JSON and PNG, JPEG, GIF and WebP images are supported. Attach up to 20 files totalling 20 MB per message. Select a file chip to save a copy or use × to remove it before sending.
+
+The message box holds 5,000 characters. Pasting more than the remaining space automatically attaches the entire paste as a Markdown file. Your existing draft stays intact. A file can be sent by itself. This also works in agent replies, steering, goal briefs and revision requests.
+
+Attachments are saved in the local Studio Board database with the assignment. They are sent to the selected model or made available through the read_attachment tool, including to the delegated team for that assignment. Chat only can use the files you attach. Attaching a file does not grant access to its folder. Large documents may require multiple reads. If a locked desktop chat cannot accept a large attachment, retry in Studio Board when the chat is available.
+
 
 ## 0.6.10 • Persistent project team
 

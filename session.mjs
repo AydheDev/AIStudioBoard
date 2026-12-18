@@ -55,15 +55,15 @@ export function session(child,j,cwd,brief,emit){
  async function deliver(w){
   try{
    const id=turnId;
-   const r=await request('turn/steer',{threadId,expectedTurnId:id,input:input(w.text),clientUserMessageId:randomUUID()});
+   const r=await request('turn/steer',{threadId,expectedTurnId:id,input:[...input(w.text),...w.files],clientUserMessageId:randomUUID()});
    if(r.turnId!==id)throw Error('Changed turn');
    w.resolve(id);
   }catch(e){w.reject(e)}
  }
- function steer(text){
+ function steer(text,files=[]){
   return new Promise((resolve,reject)=>{
    if(closed||!text?.trim()||text.length>5000)return reject(Error('No live turn'));
-   const w={text,resolve,reject};
+   const w={text,files,resolve,reject};
    if(started)deliver(w);else waiting.push(w);
   });
  }
@@ -114,7 +114,7 @@ export function session(child,j,cwd,brief,emit){
   try{handle(m)}catch(e){finish(e.message)}
  });
  async function open(){
-  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.10'},capabilities:{experimentalApi:true}});
+  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.11'},capabilities:{experimentalApi:true}});
   write({method:'initialized',params:{}});
   const {config}=await request('config/read',{cwd,includeLayers:false});
   const {command,args,env}=config.mcp_servers.studio;
@@ -139,7 +139,7 @@ export function session(child,j,cwd,brief,emit){
   emit({type:'thread.started',thread_id:threadId});
   const inventory=await request('mcpServerStatus/list',{threadId,serverName:'studio',limit:10});
   if(!inventory.data?.some(t=>t.name==='studio'&&t.tools?.inbox))throw Error('Studio MCP server failed to register tools.');
-  const result=await request('turn/start',{threadId,input:input(brief),model:j.model,effort:j.effort,cwd,approvalPolicy:'never',sandboxPolicy});
+  const result=await request('turn/start',{threadId,input:[...input(brief),...(j.attachmentInput||[])],model:j.model,effort:j.effort,cwd,approvalPolicy:'never',sandboxPolicy});
   start(result.turn.id);
  }
  open().catch(e=>finish(e.message));

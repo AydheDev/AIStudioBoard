@@ -1,3 +1,4 @@
+import {initAttachments,readAttachment} from './attachments.mjs';
 import {member,roster} from './team.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {join,resolve} from 'node:path';
@@ -32,6 +33,7 @@ export function open(dir=root){
     'CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, job TEXT REFERENCES jobs, kind TEXT, body TEXT, target TEXT REFERENCES jobs, at INTEGER);'+
     'CREATE TABLE IF NOT EXISTS deps (child TEXT REFERENCES jobs, parent TEXT REFERENCES jobs, PRIMARY KEY(child,parent));'+
     'CREATE INDEX IF NOT EXISTS ixjob ON events(job); CREATE INDEX IF NOT EXISTS ixtarget ON events(target);');
+  initAttachments(db);
   const q=(s,...p)=>db.prepare(s).run(...p),one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p);
   db.exec('CREATE TABLE IF NOT EXISTS hidden_sessions(key TEXT PRIMARY KEY,pid TEXT,title TEXT,at INTEGER,hidden INTEGER)');
   const columns=new Set(all('PRAGMA table_info(jobs)').map(c=>c.name));
@@ -101,6 +103,7 @@ export function open(dir=root){
     return tx(()=>{
       const me=job(id);
       if(!me||me.status!=='running')throw Error('This task is no longer active.');
+      if(kind==='read_attachment')return readAttachment({one,job},me,args);
       if(kind==='suggest_replies'&&['ask','custom','wrap','worker'].includes(me.phase)){
         const replies=z.array(z.string().trim().min(2).max(130)).min(1).max(3).parse(args.replies);
         q('UPDATE jobs SET suggestions=? WHERE id=?',JSON.stringify([...new Set(replies)]),id);
@@ -178,13 +181,14 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.6.10'});
+  const server=new McpServer({name:'studio-link',version:'0.6.11'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
       catch(e){return {isError:true,content:[{type:'text',text:e.message}]}}
     });
   }
+  tool('read_attachment','Read the next section of a text file attached to this assignment. Start at zero and use next until null.',{id:z.string(),offset:z.number().int().nonnegative().optional()},true);
   const me=store.job(id);
   const policy=JSON.parse(me?.policy||'{}');
   const chatOnly=policy.access==='chat'||(!policy.access&&me?.phase==='ask'&&policy.askAccess==='chat');
