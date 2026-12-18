@@ -65,3 +65,11 @@ test('chat reasoning pin survives a follow-up without changing other chats or th
  assert.throws(()=>pinEffort(s,catalog,s.job(a),'xhigh'));
  pinEffort(s,catalog,s.job(b),'');assert.equal(s.job(b).effort,'medium');assert.equal(s.job(a).pin,null);
 });
+
+test('approval access covers intermediate edits and chat-only tasks cannot use file tools',t=>{
+ const j=candidate();
+ assert.equal(gate({...j,policy:JSON.stringify({...cfg,access:'edit',delivery:'intermediate'})},pass,cfg),'approval');
+ const s=fixture(t),id=s.create('lab','Worker','Chat','Plan',null,'worker',null,{policy:JSON.stringify({access:'chat'})});
+ s.q("UPDATE jobs SET status='running' WHERE id=?",id);
+ assert.throws(()=>editInTree(s,id,'list_files',{}),/No file access/);
+});

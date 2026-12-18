@@ -29,7 +29,10 @@ function scope(s,source,pid){
 }
 function config(s,pid,source){
  const cfg=settings(s).read(pid);
- if(source)cfg.cap=Math.min(cfg.cap,s.job(source)?.cap||cfg.cap);
+ if(source){
+  cfg.cap=Math.min(cfg.cap,s.job(source)?.cap||cfg.cap);
+  cfg.writes=false;
+ }
  return cfg;
 }
 export function projects(s,source){

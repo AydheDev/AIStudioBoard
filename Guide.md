@@ -1,4 +1,12 @@
-# Studio Board 0.6.6 for Windows x64
+# Studio Board 0.6.7 for Windows x64
+
+## 0.6.7 • Request controls
+
+**Ask** and **New chat** let you choose a Codex model, a supported reasoning level and access. **Chat only** keeps the conversation history, omits project notes and assignments, disables shell and project tools, and turns off ChatGPT fallback. Start a new chat for an empty history. **Read files** allows project inspection and read-only assignments. **Edit with approval** lets the Director propose edits in a separate Git worktree. Tests run as your Windows user. The main checkout only changes once you approve the tested diff. Chat only and Edit with approval keep the request local. If you allow ChatGPT fallback, a relayed turn uses ChatGPT’s own permissions, model and reasoning.
+
+**Delegate** has its own five-step slider. The manager chooses models and reasoning for specialists within the request preference. Choose **Chat only** for a team working just from the brief and its own handoffs, **Read files** for analysis, or **Edit with approval** for code changes. To permit implementation, connect a Git repository, configure the branch, folders and tests in project Settings, then choose worktree edits for a goal or milestone. Review access again before starting. Every change made in this mode requires approval, including intermediate work. A new project can name folders that have yet to be created. Use @root for top-level files.
+
+Set separate Ask and Delegate defaults under Settings. Steering an active turn keeps its existing settings.
 
 ## 0.6.6 • Conversations and approvals
 

@@ -4,10 +4,10 @@ import {randomUUID} from 'node:crypto';
 const input=text=>[{type:'text',text,text_elements:[]}];
 export const writerConflict=error=>/already has an active writer|thread .+ (?:is locked|is in use by another)/i.test(String(error));
 export const conflictText='Another app owns this chat. Your message was saved here. Continue in the same chat when it is available.';
-export function sessionArgs(id,engine,root){
+export function sessionArgs(id,engine,root,chatOnly=false){
  const str=x=>JSON.stringify(x.replaceAll('\\','/'));
  const studio='{command='+str(process.execPath)+',args=['+str(engine)+',"--mcp",'+str(id)+'],env={STUDIO_BOARD_DATA='+str(root)+'},required=true}';
- return ['app-server','--stdio',...['multi_agent','plugins','apps','hooks','skill_mcp_dependency_install'].flatMap(f=>['--disable',f]),
+ return ['app-server','--stdio',...['multi_agent','plugins','apps','hooks','skill_mcp_dependency_install',...(chatOnly?['shell_tool','unified_exec','view_image']:[])].flatMap(f=>['--disable',f]),
   '-c','mcp_servers={studio='+studio+'}','-c','approval_policy="never"','-c','sandbox_mode="read-only"','-c','web_search="disabled"'];
 }
 export function failureDetail(error,stderr,code,started){
@@ -108,7 +108,7 @@ export function session(child,j,cwd,brief,emit){
   try{handle(m)}catch(e){finish(e.message)}
  });
  async function open(){
-  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.6'},capabilities:{experimentalApi:true}});
+  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.7'},capabilities:{experimentalApi:true}});
   write({method:'initialized',params:{}});
   const {config}=await request('config/read',{cwd,includeLayers:false});
   const {command,args,env}=config.mcp_servers.studio;
