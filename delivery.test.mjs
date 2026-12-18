@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {open} from './store.mjs';
 import {explainWaits} from './network.mjs';
-import {saveFiles,jobFiles} from './attachments.mjs';
+import {validateFiles,saveFiles,jobFiles} from './attachments.mjs';
 import {requestKey,checkDuplicate,waitForWriter,retryNow,pendingWriter} from './delivery.mjs';
 
 function fixture(t,phase='ask'){
@@ -26,7 +26,7 @@ function fixture(t,phase='ask'){
 test('writer waits survive restart with the same grant, worktree, thread and attachment',t=>{
  const f=fixture(t),id=f.id;
  f.s.q("UPDATE jobs SET changes=? WHERE id=?",JSON.stringify({path:'existing'}),id);
- saveFiles(f.s,id,[{kind:'paste',name:'notes.md',body:'a'.repeat(5500)}]);
+ saveFiles(f.s,id,validateFiles([{kind:'paste',name:'notes.md',body:'a'.repeat(5500)}]));
  const before=f.job();
  waitForWriter(f.s,before,100);
  f.restart();
@@ -61,4 +61,45 @@ test('prevent repeated clicks on a pending request, distinguish file contents, a
  checkDuplicate(s,'lab','other',key('A'));checkDuplicate(s,'lab','original',key('B'));
  s.q("UPDATE jobs SET status='completed' WHERE id=?",id);
  checkDuplicate(s,'lab','original',key('A'));
+});
+
+import {dispatch,deliverReport,directorContext,teamContext} from './execution.mjs';
+import {initializeTeam,openedChat,bindMember,currentThread} from './team.mjs';
+test('switch apps while manager works, restart, return a single report and reuse the manager',async t=>{
+ const f=fixture(t,'route'),{s,id}=f; initializeTeam(s);
+ openedChat(s,f.job(),'original');
+ const manager=dispatch(s,f.job(),'Do this');
+ assert.throws(()=>dispatch(s,f.job(),'Do this'));
+ assert.equal(s.children(id).length,1);
+ const m=s.job(manager);
+ assert.equal(m.policy,f.job().policy);
+ assert.equal(m.effort,'high');
+ assert.equal(deliverReport(s,f.job(),()=>assert.fail()),false);
+ const external=await directorContext(s,m,async(method,p)=>{
+  assert.equal(method,'thread/turns/list');assert.equal(p.threadId,'original');
+  const turn=(id,startedAt,text)=>({id,startedAt,status:'completed',items:[{type:'userMessage',content:[{type:'text',text}]},{type:'commandExecution',text:'secret'}]});
+  return {data:[turn('b',Date.now()/1000+20,'future'),turn('a',1,'move left')]};
+ });
+ assert.match(external,/move left/);assert.doesNotMatch(external,/future|secret/);
+ openedChat(s,m,'manager');
+ const ask=s.create('lab','Studio Director','Title','Another question',null,'ask');
+ assert.equal(bindMember(s,s.job(ask)).thread,'original');
+ s.q("UPDATE jobs SET phase='collect',status='completed',received=1,result='Report' WHERE id=?",manager);
+ f.restart();
+ const settle=(id,status,problem,result)=>f.s.q('UPDATE jobs SET status=?,result=? WHERE id=?',status,result,id);
+ assert.ok(deliverReport(f.s,f.job(),settle));
+ assert.equal(deliverReport(f.s,f.job(),settle),false);
+ assert.equal(f.job().status,'approval');assert.equal(f.job().result,'Report');
+ assert.equal(currentThread(f.s,'lab'),'original');
+ assert.match(teamContext(f.s,f.s.job(ask)),/Report/);
+ const id2=f.s.create('lab','Studio Director','Title','Next',null,'route',null,{cap:2});
+ const mgr2=dispatch(f.s,bindMember(f.s,f.s.job(id2)),'Next');
+ assert.equal(bindMember(f.s,f.s.job(mgr2)).thread,'manager');
+});
+test('never accept a missing manager report or let a blocked manager start a second plan',t=>{
+ const {s,id,job}=fixture(t,'route');
+ const manager=dispatch(s,job(),'Do this');
+ s.q("UPDATE jobs SET status='review' WHERE id=?",manager);
+ assert.ok(deliverReport(s,job(),(owner,status)=>{assert.equal(owner,id);assert.equal(status,'review')}));
+ assert.equal(s.children(id).length,1);
 });
