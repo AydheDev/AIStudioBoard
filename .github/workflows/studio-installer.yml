@@ -1,8 +1,6 @@
 name: Build Windows installer
 on:
-  push:
-    branches: [feature/guided-access]
-    paths: ['.github/workflows/studio-installer.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -74,26 +72,3 @@ jobs:
             publish/StudioBoard-Setup.exe
             publish/Studio Board.exe
           if-no-files-found: error
-  publish:
-    needs: installer
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: StudioBoard-Windows
-      - name: Publish and verify manual installer
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag=v0.6.8-preview.2
-          sha256sum StudioBoard-Setup.exe > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target 0ddfd92bcd5f78ee2468a16fdc344b84229a9708 --prerelease --title 'Studio Board 0.6.8 • Windows preview 2' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Automatically installs and restores an app-local Codex CLI. Choose permissions at the lower left of the composer. Edit with approval opens guided setup when needed. Choose an Ask model and reasoning level or a Delegate budget from the button beside Send. The basic Git check verifies whitespace and conflict markers only.'
-          gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size}]}'
-          gh release download "$tag" --pattern 'StudioBoard-Setup.exe' --dir verify
-          (cd verify && sha256sum -c ../SHA256SUMS.txt)
