@@ -1,4 +1,4 @@
-import {day,hash,folderProject,monitor} from './monitor.mjs';
+import {day,hash,clean,folderProject,monitor} from './monitor.mjs';
 import {deviceLink} from './devices.mjs';
 
 export const jobKey=(device,id)=>device+':'+hash('job:'+id);
@@ -32,12 +32,16 @@ export function fleet(store,exe,send,observe=monitor){
       const recorded=rows.find(r=>j.thread&&r.thread===j.thread);
       const open=!j.ended;
       const newer=recorded&&j.ended&&recorded.at>j.ended+2000;
-      const note=(open||newer?recorded?.note:'')||j.latest||j.result||'';
+      const reply=(open||newer)&&recorded?.note||undefined;
+      const note=clean(reply||j.latest||j.result,600);
       return {id:hash('job:'+j.id),title:j.title,job:j.id,client:'Studio Board',role:j.role,lead:j.lead,phase:j.phase,thread:j.saved?j.thread:null,
         external:!!newer,status:newer?recorded.status:j.status,at:Math.max(j.ended||e?.at||j.started||j.created,recorded?.at||0),
-        model:recorded?.model||j.model,effort:recorded?.effort||j.effort,note:note.slice(0,600),action:newer?recorded.action:j.activity||action};
+        model:recorded?.model||j.model,effort:recorded?.effort||j.effort,note,reply,action:newer?recorded.action:j.activity||action};
     });
-    for(const t of rows)if(!threads.has(t.thread))result.push(error&&t.status==='running'?{...t,status:'stale'}:t);
+    // Outside sessions have no local conversation pane. Keep only the bounded preview.
+    for(const t of rows)if(!threads.has(t.thread)){
+      result.push({...t,note:clean(t.note,600),status:error&&t.status==='running'?'stale':t.status});
+    }
     return result;
   }
   function update(){

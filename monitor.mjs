@@ -49,8 +49,11 @@ export function parseEvents(raw,previous={}){
         try{
           const p=JSON.parse(line).payload;
           if(p.role==='assistant'&&['commentary','final_answer',null,undefined].includes(p.phase)){
-            const text=clean(p.content?.find(c=>c.type==='output_text')?.text,600);
-            if(text){note=text;action=p.phase==='commentary'?'Progress update':'Response'}
+            // Preserve Markdown structure and code indentation until we make the card preview.
+            const text=p.content?.filter(c=>c.type==='output_text'&&typeof c.text==='string')
+              .map(c=>c.text).join('').replace(/\r\n?/g,'\n')
+              .replace(/[\x00-\x08\x0b-\x1f\u202a-\u202e\u2066-\u2069]/g,'');
+            if(text?.trim()){note=text;action=p.phase==='commentary'?'Progress update':'Response'}
           }
         }catch{}
       }
@@ -108,7 +111,7 @@ export function monitor(exe,onChange,onModels=()=>{}){
     createInterface({input:c.stdout,crlfDelay:Infinity}).on('line',line=>{
       try{const m=JSON.parse(line);if(c===proc)requests.get(m.id)?.(m.result,!!m.error)}catch{}
     });
-    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.2'},capabilities:{experimentalApi:true}});
+    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.4'},capabilities:{experimentalApi:true}});
     send({method:'initialized',params:{}});
     base=await realpath(join(process.env.CODEX_HOME||join(homedir(),'.codex'),'sessions')).catch(()=>null);
     const models=await req('model/list',{limit:100}).catch(()=>null);

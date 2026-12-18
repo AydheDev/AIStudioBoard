@@ -1,5 +1,5 @@
 let updateStatus='Checking signed releases';
-let scale=1,opened='',startup=false,drag='',settingScope='',lastSent='',lastChat='',autoFocus=false,overrideTask='',editing='',formFrom='',replyTo='';
+let opened='',startup=false,drag='',settingScope='',lastSent='',lastChat='',autoFocus=false,overrideTask='',editing='',formFrom='',replyTo='';
 const opts=(items,id)=>items.map(([k,v])=>'<option value="'+esc(k)+'" '+(String(k)===String(id)?'selected':'')+'>'+esc(v)+'</option>').join('');
 const options=(ss,id)=>opts(ss.map(s=>[s,s]),id);
 const projectOptions=id=>opts(data.projects.map(p=>[p.id,p.name]),id);
@@ -139,7 +139,7 @@ function drawDock(){
  $('using').textContent=p.settings.model||'Auto model';
  updateIntent();
  const rows=data.jobs.filter(j=>!j.archived&&direct(j)&&j.origin===p.id).slice(0,16).reverse();
- const html=rows.map(j=>'<div class="question">'+esc(j.brief)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+externalReply(j)+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&j.bridge!=='checked'?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
+ const html=rows.map(j=>'<div class="question">'+esc(j.brief)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+externalReply(j,j.result||j.latest)+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&j.bridge!=='checked'?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
  '<div class="intro">'+avatar('Studio Director')+'<h2>What’s next?</h2><p>Ask about '+esc(p.name)+' or delegate a goal. I’ll brief the manager and bring back the team’s findings.</p><button data-act="new" class="link">Set up a goal '+icon('arrow',13)+'</button></div>';
  if(lastChat!==html){const c=$('conversation'),bottom=c.scrollHeight-c.scrollTop-c.clientHeight<40;c.innerHTML=html;if(bottom||!lastChat)c.scrollTop=c.scrollHeight;lastChat=html}
 }
@@ -154,19 +154,23 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.2';
+ $('notice').textContent='Studio Board  0.6.4';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
  }
  drawDock();if(opened)drawInspect();
  if(drag)return;
- const shifts=new Map([...document.querySelectorAll('[data-branch]')].map(b=>[b.dataset.branch,b.scrollLeft]));
+ if(tab==='network'){
+  const external=fleet.tasks.filter(t=>!t.job),groups=chosen();
+  if(pid==='all'&&external.some(t=>!t.pid))groups.push({id:'unassigned',name:'Unassigned'});
+  teamMap.show(groups,jobs,external,data.deps,pid);return;
+ }
+ teamMap.leave();
  const box=$('body'),old=box.querySelector('.scrollable'),sx=old?.scrollLeft||0,sy=old?.scrollTop||0;
  if(tab==='live')renderLive();
  else if(tab==='history')box.innerHTML=historyPage(jobs);
- else box.innerHTML=({board:kanban,network:network,inbox:inbox,history:historyList,messages:messages,knowledge:knowledge,tests:tests})[tab](jobs);
- for(const b of box.querySelectorAll('[data-branch]'))b.scrollLeft=shifts.get(b.dataset.branch)||0;
+ else box.innerHTML=({board:kanban,inbox:inbox,history:historyList,messages:messages,knowledge:knowledge,tests:tests})[tab](jobs);
  const scroll=box.querySelector('.scrollable');if(scroll){scroll.scrollLeft=sx;scroll.scrollTop=sy}
 }
 function historyPage(jobs){
@@ -198,33 +202,11 @@ function kanban(jobs){
   return '<section class="lane" data-lane="'+esc(name)+'"><div class="between"><b><i class="dot" style="color:'+colors[i%5]+'"></i> '+esc(name)+'</b>'+rows.length+'</div>'+rows.map(j=>'<button draggable="true" class="panel kcard" data-task="'+j.id+'"><div class="person">'+avatar(j.role)+esc(j.role)+'</div><h3>'+esc(j.title)+'</h3><small>'+esc(pby(j.pid)?.name)+'</small>'+label(j.status)+'</button>').join('')+'</section>'
  }).join('')+'</div>';
 }
-const collapsed=new Set();
-document.addEventListener('toggle',e=>{
- const el=e.target,id=el.dataset?.branch;
- if(!id||!el.isConnected)return;
- if(el.open)collapsed.delete(id);else collapsed.add(id);
-},true);
-function externalReply(j){
+const teamMap=StudioUI.networkView($('body'),{esc,icon,avatar,label,drawTask});
+function externalReply(j,shown){
  const r=fleet.tasks.find(t=>t.job===j.id&&t.external);
- return r?.note?'<p class="hint">Latest in ChatGPT</p>'+answer(r.note):'';
-}
-function network(jobs){
- const node=j=>'<button class="node '+(live(j)?'awake':'')+'" data-task="'+j.id+'"><div class="person">'+avatar(j.role)+'<div><b>'+esc(j.role)+'</b>'+label(j.status)+'</div></div><p>'+esc(j.title)+'</p>'+(scale>=.8?meta(j):'')+(scale>=1.12?'<small>'+esc((j.activity||j.latest||j.result||'').slice(0,95))+'</small>':'')+'</button>';
- const tree=j=>{
-  const children=jobs.filter(k=>k.lead===j.id||(!k.lead&&k.source===j.id));
-  return '<li class="'+(j.status==='running'?'pulse':'')+'">'+node(j)+(children.length?'<ul>'+children.map(tree).join('')+'</ul>':'')+'</li>';
- };
- const external=fleet.tasks.filter(t=>!t.job);
- const groups=chosen();
- if(pid==='all'&&external.some(t=>!t.pid))groups.push({id:'unassigned',name:'Unassigned'});
- const sections=groups.map(p=>{
-   const observed=external.filter(t=>(t.pid||'unassigned')===p.id);
-   const outside=observed.length?'<div class="micro">Other sessions · '+observed.length+'</div>'+observed.map(drawTask).join(''):'';
-   const local=jobs.filter(j=>j.pid===p.id);
-   const roots=local.filter(j=>!local.some(x=>x.id===(j.lead||j.source)));
-   return '<details '+(collapsed.has(p.id)?'':'open')+' data-branch="'+p.id+'" class="branch panel"><summary>'+esc(p.name)+' <small> · '+local.length+' assignments</small></summary>'+(roots.length?'<div class="tree"><div class="hub">'+icon('messages')+' Project bridge · MCP</div><ul>'+roots.map(tree).join('')+'</ul></div>':outside?'':'<p class="hint">No team assigned yet.</p>')+outside+'</details>'
- }).join('');
- return '<div class="between"><p class="hint">Select an agent to inspect its work.</p><div class="row">'+action('out','−')+Math.round(scale*100)+'%'+action('in','+')+'</div></div><div class="scrollable graph"><div style="zoom:'+scale+'">'+sections+'</div></div>';
+ const reply=r?.reply||r?.note;
+ return reply&&reply!==shown?'<p class="hint">Latest in ChatGPT</p>'+answer(reply):'';
 }
 function knowledge(){
  const p=pby(current());if(!p)return '';
@@ -236,18 +218,18 @@ function tests(){
  return (connected?'':'<p class="hint">Connect a Git repository in project Settings to run local tests.</p>')+'<div class="between"><h2>Test queue</h2>'+action('pilot','Test MCP handoff')+'</div><p class="hint">One validation at a time. Configure availability and a test command in Settings.</p>'+chosen().filter(p=>p.path).map(p=>'<div class="message panel between"><div><b>'+esc(p.name)+'</b><p class="sub">'+esc(p.settings.availability)+' · '+esc(p.settings.test||'No command configured')+'</p></div>'+(p.settings.test?btn('check',p.id,'Queue test'):btn('configure',p.id,'Set up'))+'</div>').join('')+data.checks.filter(c=>pid==='all'||c.pid===pid).map(c=>'<div class="message panel"><div class="between"><b>'+esc(pby(c.pid)?.name)+'</b>'+label(c.status)+'</div>'+(c.task?jobTag(jby(c.task),'Candidate · '+jby(c.task).title):'')+'<p class="text">'+esc(c.details)+'</p>'+(['queued','approval','running'].includes(c.status)?btn('stoptest',c.id,'Cancel'):'')+(c.status==='approval'?btn('runtest',c.id,'Run once'):'')+(['failed','passed','review'].includes(c.status)?btn('analyse',c.id,'Ask a tester'):'')+'</div>').join('');
 }
 
-const answer=text=>'<div class="answer">'+StudioAnswers.format(text)+'</div>';
+const answer=text=>'<div class="answer">'+StudioUI.format(text)+'</div>';
 const taskDrafts=new Map();
 let pendingReply='';
 function exchange(j,t){
  const delegated=j.lead||['director','worker','collect'].includes(j.phase);
  const prompt=j.brief.length>300?'<details class="longPrompt"><summary>'+esc(j.title)+'</summary>'+esc(j.brief)+'</details>':esc(j.brief);
- const output=j.result||j.latest||t?.note;
+ const output=j.result||j.latest||t?.reply||t?.note;
  return '<div class="question">'+(delegated?'<small>Team brief</small>':'')+prompt+'</div>'+steerHistory(j)+
  '<div class="byline">'+avatar(j.role)+'<strong>'+esc(j.role)+'</strong></div>'+
  recoveryNote(j)+(output?answer(output):'')+
  (j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':!output||live(j)&&j.status!=='approval'?'<p class="progressText">'+esc(j.activity||'Waiting for a response…')+'</p>':'')+
- (t?.note===output?'':externalReply(j));
+ externalReply(j,output);
 }
 function decision(j,c){
  const merge=c?.stage==='approval',plan=j.phase==='director';
@@ -368,7 +350,7 @@ const values=()=>({model:val('model'),effort:val('effort'),max:val('max'),autono
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.2 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.4 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -531,7 +513,12 @@ document.addEventListener('click',e=>{
  for(const type of ['pause','resume','approve'])if(a[type])return rpc(type,{id:a[type]});
  if(k==='close'){opened='';$('inspect').hidden=true;return}
  if(k==='float')return $('inspect').classList.toggle('floating');
- if(k==='fold')return document.body.classList.toggle('folded');
+ if(k==='fold'){
+  if(tab==='network'&&matchMedia('(max-width:980px)').matches){
+   document.body.classList.remove('folded');document.body.classList.toggle('mapChat');return;
+  }
+  return document.body.classList.toggle('folded');
+ }
  if(k==='dismiss')return $('modal').close();
  if(k==='pick')return rpc('pick');
  if(k==='add')return addProject();
@@ -540,7 +527,6 @@ document.addEventListener('click',e=>{
  if(k==='settings')return settings(pid);
  if(k==='reset')return rpc('settings',{pid:settingScope,values:{}});
  if(k==='search')return search();
- if(k==='in'||k==='out'){scale=Math.min(1.6,Math.max(.55,scale+(k==='in'?.15:-.15)));render();return}
  if(k==='note')return popup('Project memory','<label>Knowledge approved for '+esc(pby(current()).name)+'<textarea rows="6" required maxlength="8000" id="note"></textarea></label>','Available to future agents in this project. Omit credentials.','Save note','note');
  if(k==='backups'){const files=pby(current()).snapshots;return popup('Knowledge snapshots','<div class="row wrap">'+action('backup','Back up now','clickable')+action('exportNotes','Export JSON')+action('importNotes','Import JSON')+'</div>'+(files.length?'<label>Recover missing records<select id="snap">'+opts(files.map(f=>[f,new Date(+f.slice(0,13)).toLocaleString()]),files[0])+'</select></label>':''),'Restore merges missing notes and preserves current records. Snapshots are local.',files.length?'Restore':'','restore')}
  if(['backup','importNotes','exportNotes'].includes(k))return rpc(k,{pid:current()});
@@ -553,7 +539,10 @@ document.addEventListener('dragover',e=>{if(drag&&e.target.closest('.lane'))e.pr
 document.addEventListener('drop',e=>{const lane=e.target.closest('.lane');if(drag&&lane){e.preventDefault();rpc('lane',{id:drag,lane:lane.dataset.lane});drag=''}});
 document.addEventListener('dragend',()=>drag='');
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&!$('modal').open){opened='';$('inspect').hidden=true}
+ if(e.key==='Escape'&&!$('modal').open){
+  if(opened){opened='';$('inspect').hidden=true}
+  else if(tab==='network'){document.body.classList.remove('mapChat');teamMap.restore()}
+ }
  if(e.ctrlKey&&e.key==='Enter'&&e.target===$('request'))$('compose').requestSubmit();
 });
 function notify(msg){pendingReply='';if($('replyText'))taskHints();pendingSteer=null;const box=$($('modal').open?'modalError':'toast');box.hidden=false;box.textContent=msg;$('submit').disabled=false;lastSent='';if(data.preferences)drawDock()}

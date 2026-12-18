@@ -1,4 +1,4 @@
-# Studio Board 0.6.2 for Windows x64
+# Studio Board 0.6.4 for Windows x64
 
 Open **Studio Board.exe** to see local Codex activity. Windows needs the .NET 10 Desktop Runtime, Microsoft Edge WebView2, Node.js 24 or newer and a signed-in Codex CLI. Use Git for Windows for connected projects. Studio Board verifies its local release manifest. The executable has no Windows Authenticode certificate. No separate MCP registration is required.
 
@@ -11,6 +11,8 @@ The Studio Board plugin exposes `studio_board_list_projects`, `studio_board_list
 The API returns real assignment IDs. Use a stable key for each task. An identical retry returns the existing ID. A different request cannot reuse that key. Each batch must fit the project cap. The live Board scheduler runs eligible assignments under its existing concurrency limit. Supervised assignments wait in **Inbox** until you select **Approve and start**. Project Git restrictions, test settings and approval gates also apply to API-created work.
 
 ## Continue a conversation
+
+Director and task chats display Markdown in **Latest in ChatGPT** replies, including tables, headings, lists and code blocks. Wide tables scroll horizontally within the reply. Live task cards still show short previews. Links and images remain inert.
 
 - Choose **Ask** for a Director question. When a Director turn is running in Studio Board, **Steer** adds guidance to that turn. **New chat** starts separately. To direct a specific agent, open its task. For a waiting team, **Queue** saves guidance until its next turn. A pending approval still needs a decision.
 - Select a suggested reply or type its first words and press Tab. Edit the draft before sending. Suggestions never send messages or approve changes. Open **Task details & settings** for reasoning, token counts, related tasks and Git information.
@@ -42,6 +44,10 @@ The API returns real assignment IDs. Use a stable key for each task. An identica
 > Use two specialists. The first calculates when an effect starting at second 11 and lasting 4 seconds expires. The second must use the first specialist’s result to calculate when the effect is available again after an 8-second cooldown. Report both seconds.
 
 Expected answers are **15** and **23**. A successful two-specialist goal uses six Codex turns in four saved chats. **Tests → Test MCP handoff** runs a separate two-turn exercise that checks four timing boundaries automatically.
+
+## Explore the Network
+
+**Fit** arranges assignments around each project bridge as the window changes size. Hover over a card or reach it with Tab to see its full title and highlight its connections. Select it to inspect the work. Use **Expand** for the whole window and **Esc** to return. **+**, **−** and **Ctrl + mouse wheel** adjust card size. When a project is too large to fit legibly, scroll vertically or drag the background. Open **Other sessions** below the project to see activity outside the team.
 
 ## Talk to the team
 

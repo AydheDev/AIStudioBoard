@@ -146,3 +146,33 @@ test('two independent local stores exchange encrypted reports, isolate project l
    cleanupDb(dirA);cleanupDb(dirB);rmdirSync(shared);
  }
 });
+
+test('Director gets intact assistant Markdown while task cards and unrelated sessions stay compact',()=>{
+ const dir=join(temp,'reply'),s=open(dir);
+ let view,report;
+ const f=fleet(s,null,x=>view=x,(_,notify)=>{report=notify;return ()=>{}});
+ try{
+  const id=s.create('lab','Studio Director','Roster','List agents');
+  s.q("UPDATE jobs SET status='completed',ended=?,thread=?,saved=1,result='Earlier answer' WHERE id=?",now-3000,'chat',id);
+  const head='**Specialists**\r\n\r\n| Agent | Status |\r\n|---|---|\r\n';
+  const rows=Array.from({length:8},(_,i)=>'| ACE-0'+(i+1)+' | Created |').join('\n');
+  const tail='\n\n'+('Extra context. '.repeat(40))+'\n\n**Waiting for review**\n\n~~~js\n  a();\n\tb();\n~~~';
+  const msg=item('message',{role:'assistant',phase:'final_answer',content:[
+    {type:'output_text',text:head+rows},{type:'output_text',text:tail}
+  ]});
+  const ev=parseEvents([event('task_started'),msg,event('task_complete')].join('\n'));
+  report([{...task,...ev,thread:'chat'},{...task,...ev,thread:'other'}],'');
+  const chat=view.tasks.find(t=>t.job===id);
+  assert.equal(chat.external,true);
+  assert.equal(chat.reply,head.replaceAll('\r\n','\n')+rows+tail);
+  for(const row of view.tasks){
+   assert.equal(row.note.length,600);
+   assert.doesNotMatch(row.note,/[\r\n]/);
+   assert.equal(publicRow(row).reply,undefined);
+  }
+  assert.equal(view.tasks.find(t=>!t.job).reply,undefined);
+  report([{...task,...ev,thread:'chat',at:now-5000}],'');
+  assert.equal(view.tasks[0].reply,undefined);
+  assert.equal(parseEvents(event('task_started'),ev).note,'');
+ }finally{f.close();s.db.close();cleanupDb(dir)}
+});
