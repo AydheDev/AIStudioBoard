@@ -1,0 +1,35 @@
+name: Build Windows installer
+on:
+  push:
+    branches: [build/studio-board-0.6.6]
+    paths: ['.github/workflows/studio-installer.yml']
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          ./Build-Installer.ps1 -MakeNSIS "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StudioBoard-Windows
+          path: |
+            publish/StudioBoard-Setup.exe
+            publish/Studio Board.exe
+          if-no-files-found: error
