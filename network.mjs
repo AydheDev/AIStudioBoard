@@ -167,7 +167,7 @@ export function networkView(host,{esc,icon,avatar,label,drawTask}){
   const info=[j.role,j.status,wait?.detail,j.title,[j.model,j.effort].filter(Boolean).join(' · '),j.activity].filter(Boolean).join('\n');
   return '<button class="node" data-task="'+esc(j.id)+'" data-state="'+esc(j.status)+'" aria-label="'+esc(info)+'" style="left:'+n.x+'px;top:'+n.y+'px;width:'+n.w+'px;height:'+n.h+'px">'+
    '<span class="mapRole">'+avatar(j.role)+'<b>'+esc(j.role)+'</b>'+label(j.status)+'</span>'+
-   '<span class="mapTitle">'+esc(wait&&n.h<96?'For '+wait.who:j.title)+'</span><small class="mapModel">'+(wait?'<span class="label '+j.status+'">'+esc('Waiting for '+wait.who)+'</span>':label(j.status))+'<span>'+esc(wait?'':[j.model,j.effort].filter(Boolean).join(' · '))+'</span></small>'+
+   '<span class="mapTitle">'+esc(wait&&n.h<96?'Waiting for '+wait.who:j.title)+'</span><small class="mapModel">'+(wait?'<span class="label '+j.status+'">'+esc('Waiting for '+wait.who)+'</span>':label(j.status))+'<span>'+esc(wait?'':[j.model,j.effort].filter(Boolean).join(' · '))+'</span></small>'+
    '<small class="mapUpdate">'+esc(wait?.detail||j.activity||j.latest||j.result||'')+'</small></button>';
  }
  function paint(){
@@ -182,13 +182,14 @@ export function networkView(host,{esc,icon,avatar,label,drawTask}){
    const section=sections[Number(canvas.dataset.group)],list=section.local;
    const room=Math.max(120,lastH-canvas.closest('.branch').querySelector('summary').offsetHeight-(section.observed.length?38:0)-6);
    const g=layout(list,deps,w,room,offset);
+   const marker='dep'+canvas.dataset.group;
    const jobs=new Map(list.map(j=>[j.id,j])),points=new Map(g.nodes.map(n=>[n.id,n]));
    min=Math.min(min,g.index);max=Math.max(max,g.index);
    const paths=g.links.map(l=>{
     const a=points.get(l.from),b=points.get(l.to);
-    return '<path data-from="'+esc(l.from||'')+'" data-to="'+esc(l.to)+'" '+(l.kind==='dependency'?'marker-end="url(#dep'+section.project.id.replace(/[^a-zA-Z0-9-]/g,'')+')" ':'')+'class="'+l.kind+(jobs.get(l.to).status==='running'?' busy':'')+'" d="'+wire(a,b,w,g)+'"/>';
+    return '<path data-from="'+esc(l.from||'')+'" data-to="'+esc(l.to)+'" '+(l.kind==='dependency'?'marker-end="url(#'+marker+')" ':'')+'class="'+l.kind+(jobs.get(l.to).status==='running'?' busy':'')+'" d="'+wire(a,b,w,g)+'"/>';
    }).join('');
-   const markup='<svg aria-hidden="true" class="mapLines" width="'+w+'" height="'+g.extent+'">'+'<defs><marker id="dep'+section.project.id.replace(/[^a-zA-Z0-9-]/g,'')+'" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><polygon points="0,0 8,4 0,8" fill="#92abd8"/></marker></defs>'+paths+'</svg>'+
+   const markup='<svg aria-hidden="true" class="mapLines" width="'+w+'" height="'+g.extent+'">'+'<defs><marker id="'+marker+'" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><polygon points="0,0 8,4 0,8" fill="#92abd8"/></marker></defs>'+paths+'</svg>'+
     g.headings.map(r=>'<div style="position:absolute;left:10px;top:'+r.y+'px;color:var(--muted);font-size:12px;line-height:24px">'+r.section+'</div>').join('')+
     g.nodes.map(n=>card(jobs.get(n.id),n)).join('');
    canvas.style.height=g.extent+'px';

@@ -131,7 +131,7 @@ export function monitor(exe,onChange,onModels=()=>{}){
     return new Promise((resolve,reject)=>{
       const id=++seq;
       const timeout=setTimeout(()=>{requests.delete(id);reject(Error('Monitor timed out'))},12000);
-      requests.set(id,(value,failed)=>{requests.delete(id);clearTimeout(timeout);requests.delete(id);failed?reject(Error('Monitor unavailable')):resolve(value)});
+      requests.set(id,(value,failed)=>{clearTimeout(timeout);requests.delete(id);failed?reject(Error('Monitor unavailable')):resolve(value)});
       send({id,method,params});
     });
   }
