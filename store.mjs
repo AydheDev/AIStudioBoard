@@ -8,7 +8,7 @@ import {z} from 'zod';
 export const root=resolve(process.env.STUDIO_BOARD_DATA||join(process.env.LOCALAPPDATA,'StudioBoard','desktop'));
 export const scratch=join(root,'playground');
 export const roleSchema=z.string().trim().min(1).max(52).regex(/^[\p{L}\p{N}][\p{L}\p{N} .+&()'’/#_-]*$/u);
-const taskSpec=z.object({delivery:z.enum(['read','intermediate','goal','milestone']).optional(),role:roleSchema,title:z.string().trim().min(1).max(110),brief:z.string().trim().min(1).max(3500),dependsOn:z.array(z.number().int().positive()).max(4),complexity:z.enum(['routine','standard','complex']).optional()});
+const taskSpec=z.object({delivery:z.enum(['read','intermediate','goal','milestone']).optional(),role:roleSchema,title:z.string().trim().min(1).max(110),brief:z.string().trim().min(1).max(3500),dependsOn:z.array(z.number().int().positive()).max(4),model:z.string().max(160).optional(),effort:z.string().max(32).optional(),complexity:z.enum(['routine','standard','complex']).optional()});
 export const planSchema=z.array(taskSpec).min(1).max(5);
 export function validatePlan(tasks,max){
   const parsed=planSchema.safeParse(tasks);
@@ -170,7 +170,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.6.5'});
+  const server=new McpServer({name:'studio-link',version:'0.6.6'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
@@ -193,7 +193,7 @@ export async function serve(id){
     }
   }
   if(['ask','wrap','worker'].includes(me?.phase))tool('suggest_replies','Offer up to three short, specific follow-up questions the owner could ask. Never approve work on the owner’s behalf.',{replies:z.array(z.string().trim().min(2).max(130)).min(1).max(3)});
-  if(me?.phase==='director')tool('assign_work','Submit one plan. When implementing specify delivery for each task. Give each specialist a functional role, title, brief and dependsOn. Dependencies are 1-based earlier indices. Independent tasks use []. Maximum '+me.cap+'.',{tasks:planSchema});
+  if(me?.phase==='director')tool('assign_work','Submit one plan. When implementing specify delivery for each task. Choose model and effort per specialist from the provided catalog. Give each specialist a functional role, title, brief and dependsOn. Dependencies are 1-based earlier indices. Independent tasks use []. Maximum '+me.cap+'.',{tasks:planSchema});
   if(['collect','wrap'].includes(me?.phase))tool('collect_work','Read every result and failure from this lead assignment.',{},true);
   tool('list_tasks','List other recent assignments in this project only.',{},true);
   tool('publish_handoff','Store your concise findings for the next assigned specialist. Replaces your earlier handoff.',{content:z.string().min(1).max(6000)});

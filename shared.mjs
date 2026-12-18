@@ -3,12 +3,33 @@
 export function sharedInput(j){
  const text=value=>({type:'text',text:value,text_elements:[]});
  const input=[text(j.brief)];
- if(j.phase==='ask')input.push(text('\n\n[Studio Board Director routing for project '+j.pid+'] For Studio Board agent management, use only the built-in studio_board_list_projects, studio_board_list_agents and studio_board_create_agents MCP tools. Only create agents if explicitly requested above. Check the existing roles and project cap first. Do not use Computer Use, UI automation, shell commands or database edits for agent management. If these tools are missing, report that the Studio Board plugin needs to reload and stop.'));
+ if(j.phase==='ask')input.push(text('\n\n[Studio Board Director routing for project '+j.pid+'] Answer the user’s question from this conversation. Planning, design, reviews, checklists and ordinary replies never require the Studio Board plugin. Ignore earlier instructions to stop or reload for missing tools. Do not modify files or run commands. Only for explicit Studio Board agent management requests, use studio_board_list_projects and studio_board_list_agents, then studio_board_create_agents only for explicitly requested missing assignments after checking the project cap. Do not use Computer Use, UI automation, shell commands or database edits for agent management. If these tools are unavailable, explain only the action that could not be performed, never claim it succeeded, and still answer the rest.'));
  return input;
 }
 export const relayed=j=>['sending','queued','responding'].includes(j?.bridge);
 export function mayRelay(j){
  return !!(j?.saved&&j.thread&&j.follow&&!j.lead&&!j.source&&!j.changes&&!j.prior&&['ask','custom'].includes(j.phase));
+}
+// Return visible chat text only. Never export tools, internal prompts or attachments.
+// Local turns are already in the job history. Old clients lack turn IDs, so
+// also recognize their prompt envelope and the original relay routing note.
+export function desktopTurns(turns,localIds){
+ const out=[];
+ for(const t of turns){
+  if(!t.id||!t.startedAt||!Array.isArray(t.items))continue;
+  const users=t.items.filter(i=>i.type==='userMessage');
+  if(!users.length||users.some(i=>localIds.has(i.clientId)))continue;
+  const parts=users.flatMap(i=>i.content||[]);
+  const lines=parts.filter(c=>c.type==='text'&&typeof c.text==='string').map(c=>c.text.trim());
+  if(lines.some(s=>s.startsWith('Studio Board · ')||s.includes('[Studio Board Director routing for project ')))continue;
+  const prompt=lines.filter(s=>!/^<(environment_context|permissions instructions|app-context|image\b|\/image>)/i.test(s)&&!s.startsWith('# AGENTS.md instructions')).join('\n');
+  const visible=prompt.replace(/^# Files mentioned by the user:[\s\S]*?# My request for Codex:\s*/i,'').trim();
+  const body=visible|| (parts.some(c=>/image/i.test(c.type))?'[Image]':'');
+  if(!body)continue;
+  const answer=t.items.filter(i=>i.type==='agentMessage'&&i.text).at(-1)?.text||'';
+  out.push({id:t.id,created:t.startedAt*1000,brief:body.slice(0,8000),result:answer.slice(0,25000),status:t.status});
+ }
+ return out.reverse();
 }
 export function sharedChat(s,request,settle,refresh,closing){
  const busy=new Set();
@@ -23,9 +44,19 @@ export function sharedChat(s,request,settle,refresh,closing){
   });
   refresh();
  }
+ async function findPage(method,params,match){
+  let cursor;
+  for(let n=0;n<5;n++){
+   const page=await request(method,{...params,cursor});
+   const found=page.data.find(match);
+   if(found||!page.nextCursor)return found;
+   if(cursor===page.nextCursor)break;
+   cursor=page.nextCursor;
+  }
+  throw Error('Incomplete conversation history');
+ }
  const queued=async j=>{
-  const page=await request('thread/queue/list',{threadId:j.thread,limit:100});
-  return page.data.find(x=>x.clientUserMessageId===j.id);
+  return findPage('thread/queue/list',{threadId:j.thread,limit:100},x=>x.clientUserMessageId===j.id);
  };
  async function send(j){
   if(!mayRelay(j)||j.bridge!=='allowed'||j.status!=='running'||busy.has(j.id))throw Error('This message cannot be sent to ChatGPT.');
@@ -53,9 +84,9 @@ export function sharedChat(s,request,settle,refresh,closing){
    const item=await queued(j);
    if(closing())return;
    if(item){if(j.bridge!=='queued')update(id,'queued','Queued in the same chat. Open it in ChatGPT if it stays queued.');return}
-   const result=await request('thread/turns/list',{threadId:j.thread,itemsView:'full',limit:6,sortDirection:'desc'});
+   const t=await findPage('thread/turns/list',{threadId:j.thread,itemsView:'full',limit:12,sortDirection:'desc'},
+    t=>t.items?.some(i=>i.type==='userMessage'&&i.clientId===id));
    if(closing())return;
-   const t=result.data.find(t=>t.items?.some(i=>i.type==='userMessage'&&i.clientId===id));
    const expired=Date.now()-j.started>120000;
    if(!t){
     if(expired)finish(j,'review','Unable to confirm delivery. Check the original chat before sending again.');
@@ -68,6 +99,8 @@ export function sharedChat(s,request,settle,refresh,closing){
     return finish(j,'review','Check this turn in ChatGPT. No second message was sent.');
    if(j.bridge!=='responding')update(id,'responding','ChatGPT is working in the original chat…');
   }catch{
+   if(!closing()&&Date.now()-j.started>120000&&j.bridge==='sending')
+    return finish(j,'review','Delivery could not be confirmed. Check this chat in ChatGPT before sending again.');
    if(!closing()&&!j.activity?.startsWith('Reconnecting'))update(id,j.bridge,'Reconnecting to ChatGPT. Check the original chat before resending.');
   }finally{busy.delete(id)}
  }

@@ -1,4 +1,20 @@
 import {active} from './store.mjs';
+// A revision reuses the assignment and its saved session, not a new goal.
+// Record the last proposal before clearing anything needed by the next turn.
+export function requestChanges(s,j,m,changes=null,plan=null){
+ const text=typeof m.body==='string'?m.body.trim():'';
+ if(!text||text.length>5000)throw Error('Describe the changes in up to 5,000 characters.');
+ if(j?.status!=='approval'||j.archived||!j.saved||!j.thread||m.attempt!==j.attempt||
+    (!changes&&!['director','wrap'].includes(j.phase))||!!j.changes!==!!changes)
+  throw Error('Review the current proposal before requesting changes.');
+ s.tx(()=>{
+  if(plan)s.q('UPDATE jobs SET policy=?,model=?,effort=?,normalEffort=?,pin=NULL,reason=? WHERE id=?',plan.policy,plan.model,plan.effort,plan.effort,plan.reason,j.id);
+  s.event(j.id,'proposal',j.plan||j.result||j.latest||j.title);
+  s.event(j.id,'revision',text);
+  s.q("UPDATE jobs SET status='queued',activity='Revision requested',attempt=attempt+1,plan=NULL,received=0,started=NULL,ended=NULL,latest=NULL,result=NULL,problem=NULL,changes=? WHERE id=?",
+   changes?JSON.stringify(changes):null,j.id);
+ });
+}
 export function archive(s,id,hide){
  if(typeof hide!=='boolean')throw Error('Unknown archive operation.');
  const j=s.job(id);

@@ -1,27 +1,9 @@
 // A finite set of detail levels keeps the type readable even on dense boards.
-// width, height, horizontal lane, vertical gap, height reserved for the bridge
+// width, height, horizontal gap, vertical gap, section spacing
 export const levels=[
  [106,44,14,7,54],[128,58,18,10,68],[154,76,22,12,76],
  [178,96,26,16,88],[214,116,32,20,104],[258,142,38,24,116]
 ];
-function geometry(n,w,h,index){
- const [minWidth,minH,gap,dy,band]=levels[index];
- const maxCols=Math.max(1,Math.floor((w-8)/(minWidth+gap)));
- const rows=Math.max(n>1?2:1,Math.ceil(n/maxCols));
- const cols=Math.ceil(n/rows);
- const top=Math.ceil(rows/2),bottom=rows-top;
- const stride=Math.min(minWidth*1.28+gap,(w-8)/cols);
- const width=Math.max(1,Math.floor(stride-gap));
- const minHeight=minH*rows+dy*(rows-Math.min(2,rows))+band+16;
- const bonus=Math.min(20,Math.floor(Math.max(0,h-minHeight)*.72/rows));
- const height=minH+bonus;
- const extra=Math.min(28,Math.max(0,(h-minHeight-bonus*rows)/(rows+1)));
- const pitch=height+dy+extra,span=k=>k?k*pitch-dy-extra:0;
- const natural=span(top)+span(bottom)+band+extra+16;
- const mid=8+span(top)+(band+extra)/2;
- return {cols,top,bottom,width,height,gap,stride,pitch,mid,band:band+extra,minHeight,extent:Math.ceil(natural)};
-}
-
 // A parent precedes its descendants. A missing, archived or cyclic link cannot
 // hide an assignment. Include handoff and dependency edges as well as team leads.
 function forest(jobs,deps){
@@ -56,87 +38,124 @@ function forest(jobs,deps){
  };
  for(const j of jobs)if(!parent.has(j.id))visit(j.id);
  for(const j of jobs)visit(j.id);
- return {groups,links};
+ return {groups,links,parent};
 }
+// Keep independent teams in separate blocks. Within a team rank by lead,
+ // with prerequisites used only when the agent has no reporting line.
 export function layout(jobs,deps,w,h,offset=0){
  if(!jobs.length)return {nodes:[],links:[],extent:0,index:0};
- let fit=0;
- for(let i=1;i<=4;i++){
-  const g=geometry(jobs.length,w,h,i);
-  if(g.width>=levels[i][0]&&g.minHeight<=h)fit=i;
- }
- const index=Math.max(0,Math.min(levels.length-1,fit+offset));
- const g=geometry(jobs.length,w,h,index);
- const {groups,links}=forest(jobs,deps);
- const nodes=[],lanes=[];
- // Each arm runs outward from the centre. Give the middle arms the spare
- // nodes, leaving open space in the corners rather than a ragged final row.
- for(const [side,capacity] of [[-1,g.top],[1,g.bottom]]){
-  if(!capacity)continue;
-  for(let i=0;i<g.cols;i++)lanes.push({side,col:i,room:capacity,ids:[]});
- }
- const centre=(g.cols-1)/2;
- const priority=lanes.slice().sort((a,b)=>Math.abs(a.col-centre)-Math.abs(b.col-centre)||a.side-b.side);
- let spare=g.cols*(g.top+g.bottom)-jobs.length;
- for(let i=priority.length-1;spare>0;i=(i+priority.length-1)%priority.length){
-  if(priority[i].room){priority[i].room--;spare--}
- }
- // Pack connected families first, then fill the remaining slots in source order.
- const singles=[];
+ const sorted=jobs.slice().sort((a,b)=>(a.created||0)-(b.created||0)||a.id.localeCompare(b.id));
+ const {groups,links,parent}=forest(sorted,deps);
+ const rows=[],singles=[],chats=[],byId=new Map(sorted.map(j=>[j.id,j]));
  for(const group of groups){
-  if(group.length===1){singles.push(group[0]);continue}
-  let next=0;
-  while(next<group.length){
-   const arm=priority.find(a=>a.room>=group.length-next)||priority.find(a=>a.room);
-   const take=Math.min(arm.room,group.length-next);
-   arm.ids.push(...group.slice(next,next+take));arm.room-=take;next+=take;
+  if(group.length===1){
+   (byId.get(group[0]).phase==='ask'?chats:singles).push(group[0]);continue;
+  }
+  const depth=new Map(),team=[];
+  for(const id of group){
+   const rank=(depth.get(parent.get(id))??-1)+1;
+   depth.set(id,rank);(team[rank]??=[]).push(id);
+  }
+  for(const ids of team)rows.push({ids,section:ids===team[0]?'Delegation':''});
+ }
+ if(singles.length)rows.push({ids:singles,section:'Assignments'});
+ if(chats.length)rows.push({ids:chats,section:'Director chats'});
+ function place(i){
+  const [min,height,gap,dy]=levels[i],cols=Math.max(1,Math.floor((w-12+gap)/(min+gap)));
+  const width=Math.max(1,Math.min(Math.floor(min*1.25),Math.floor((w-12+gap)/Math.min(cols,Math.max(...rows.map(r=>r.ids.length))))-gap));
+  const nodes=[],headings=[];
+  let y=0;
+  for(const {ids,section} of rows){
+   if(section){headings.push({y,section});y+=26}
+   for(let first=0;first<ids.length;first+=cols){
+    const part=ids.slice(first,first+cols),left=(w-part.length*(width+gap)+gap)/2;
+    part.forEach((id,k)=>nodes.push({id,x:Math.floor(left+k*(width+gap)),y,w:width,h:height}));
+    y+=height+(rows.length>1?Math.max(24,dy):dy);
+   }
+  }
+  return {nodes,headings,extent:y,index:i,links:links.filter(l=>l.from!==null)};
+ }
+ let fit=0;
+ for(let i=1;i<=4;i++)if(w>=levels[i][0]+12&&place(i).extent<=h)fit=i;
+ const index=Math.max(0,Math.min(levels.length-1,fit+offset));
+ return {...place(index),fit};
+}
+
+function wire(a,b,w){
+ const x=p=>p.x+p.w/2;
+ if(a.y===b.y){
+  const base=a.y+a.h,track=base+12;
+  return 'M'+x(a)+' '+base+' V'+track+' H'+x(b)+' V'+(base+2);
+ }
+ const start=a.y+a.h,end=b.y;
+ if(end-start<=28&&end>start)
+  return 'M'+x(a)+' '+start+' V'+(start+end)/2+' H'+x(b)+' V'+(end-2);
+ const gutter=x(b)<w/2?3:w-3;
+ return 'M'+x(a)+' '+start+' v9 H'+gutter+' V'+(end-9)+' H'+x(b)+' V'+(end-2);
+}
+// Resolve waits from current job links, rather than guessing from a role or title.
+export function explainWaits(jobs,deps,checks=[]){
+ const byId=new Map(jobs.map(j=>[j.id,j])),inputs=new Map();
+ function add(id,from){
+  if(!byId.has(from))return;
+  if(!inputs.has(id))inputs.set(id,new Set());
+  inputs.get(id).add(from);
+ }
+ for(const j of jobs){add(j.id,j.source);add(j.lead,j.id)}
+ for(const d of deps)add(d.child,d.parent);
+ const user=detail=>({who:'you',detail});
+ function reason(j){
+  if(j.status==='approval')return user(j.phase==='director'?'Approve or reject the proposed assignments.':j.phase==='wrap'?'Review the completed goal.':'Review the proposed merge.');
+  if(j.status==='paused')return user(j.activity||'Resume or cancel this task.');
+  if(!['waiting','queued'].includes(j.status))return;
+  if(['sending','queued','responding'].includes(j.bridge))return {who:'ChatGPT',detail:j.activity||'Waiting for the same conversation in ChatGPT.'};
+  const test=checks.find(c=>c.task===j.id&&['approval','queued','running'].includes(c.status));
+  if(test?.status==='approval'||j.activity?.includes('Run once'))return user('Select Run once in Tests to continue.');
+  if(test||/Testing candidate|Waiting for candidate tests|Test queued/.test(j.activity))return {who:'tests',detail:j.activity||'Waiting for the test runner.'};
+  const pending=[...(inputs.get(j.id)||[])].map(id=>byId.get(id)).filter(x=>['queued','running','waiting','paused','approval'].includes(x.status));
+  const lead=byId.get(j.lead);
+  if(['paused','approval'].includes(lead?.status))pending.push(lead);
+  if(pending.length){
+   const needs=pending.filter(x=>['approval','paused'].includes(x.status));
+   const targets=needs.length?needs:pending;
+   const names=targets.map(x=>x.role+' ('+x.status+')').join(', ');
+   return {who:needs.length?'you':targets.length===1?'agent':'agents',
+    detail:(needs.length?'Your action is needed on ':'Waiting for ')+names+'.',ids:targets.map(x=>x.id)};
+  }
+  if(j.status==='waiting')return {who:'queue',detail:j.activity||'Waiting for the scheduler.'};
+ }
+ return jobs.map(j=>({...j,wait:reason(j)}));
+}
+
+// A saved Director chat has a job per attempt. Collapse only its Ask turns,
+// preserving the latest actionable job and all edges to earlier turns.
+export function networkJobs(jobs,links){
+ const chats=new Map(),aliases=new Map(),out=[];
+ for(const j of jobs){
+  if(j.phase!=='ask'||!j.thread||!j.saved){out.push(j);continue}
+  const key=JSON.stringify([j.pid,j.origin||j.pid,j.thread]);
+  const old=chats.get(key);
+  if(!old)chats.set(key,{head:j,first:j,ids:[j.id]});
+  else{
+   old.ids.push(j.id);
+   if(j.created>old.head.created)old.head=j;
+   if(j.created<old.first.created)old.first=j;
   }
  }
- let s=0;
- for(const a of lanes){
-  a.ids.push(...singles.slice(s,s+a.room));s+=a.room;
-  const x=Math.round(w/2+(a.col-centre)*g.stride-g.width/2);
-  a.ids.forEach((id,k)=>{
-   const cy=g.mid+a.side*(g.band/2+g.height/2+k*g.pitch);
-   nodes.push({id,x,y:Math.round(cy-g.height/2),w:g.width,h:g.height,col:a.col,side:a.side,k});
-  });
+ for(const {head,first,ids} of chats.values()){
+  for(const id of ids)aliases.set(id,head.id);
+  out.push({...head,title:first.title});
  }
- return {nodes,links,index,fit,extent:g.extent,mid:g.mid,gap:g.gap};
+ const ref=id=>aliases.get(id)??id;
+ return {jobs:out.map(j=>({...j,lead:ref(j.lead),source:ref(j.source)})),
+  links:links.map(d=>({...d,parent:ref(d.parent),child:ref(d.child)})).filter(d=>d.parent!==d.child)};
 }
-
-function wire(a,b,w,g){
- const y=p=>p.y+p.h/2,x=p=>p.x+p.w/2;
- const sx=p=>x(p)<w/2?1:-1,edge=p=>x(p)+sx(p)*p.w/2;
- const track=p=>edge(p)+sx(p)*g.gap*.38;
- const port=p=>p.side<0?p.y+p.h:p.y;
- if(!a&&b.k===0){
-  const middle=(port(b)+g.mid)/2;
-  return 'M'+w/2+' '+g.mid+' C'+w/2+' '+middle+' '+x(b)+' '+middle+' '+x(b)+' '+port(b);
- }
- if(a&&a.side===b.side&&a.col===b.col&&Math.abs(a.k-b.k)===1){
-  return 'M'+x(a)+' '+y(a)+' V'+y(b);
- }
- // Run the long parts in the gutters so they never obscure other labels.
- const stem=(p,base)=>'M'+edge(p)+' '+y(p)+' Q'+track(p)+' '+y(p)+' '+track(p)+' '+(y(p)-p.side*10)+' L'+track(p)+' '+(base+p.side*15);
- const end=p=>' L'+track(p)+' '+(y(p)-p.side*10)+' Q'+track(p)+' '+y(p)+' '+edge(p)+' '+y(p);
- if(a&&a.side===b.side&&Math.abs(a.col-b.col)===1){
-  const mid=(x(a)+x(b))/2;
-  return 'M'+x(a)+' '+y(a)+' H'+mid+' V'+y(b)+' H'+x(b);
- }
- if(a&&a.col===b.col)return stem(a,y(a)-a.side*25)+end(b);
- const base=g.mid+(a?b.side*21:0);
- const start=a?stem(a,base):'M'+w/2+' '+base;
- return start+' C'+(a?track(a):w/2)+' '+base+' '+track(b)+' '+base+' '+track(b)+' '+(base+b.side*15)+end(b);
-}
-
-// Keep the mounted canvas during live updates. Recompute geometry only when
-// content, display preference or the actual available space changes.
 export function networkView(host,{esc,icon,avatar,label,drawTask}){
  let offset=0,pan=null,signature='',lastW=0,lastH=0,current='',sections=[],deps=[],frame=0;
  const folded=new Set(),sessions=new Set();
  const graph=()=>host.querySelector('.graph');
  const focused=()=>document.body.classList.contains('mapFocus');
- const controls=()=>'<div class="mapControls"><span class="mapTip">Select an agent to inspect its work</span><button class="mapDirector" data-act="fold">'+icon('messages',15)+' Director</button><div class="row">'+
+ const controls=()=>'<div class="mapControls"><span class="mapTip">Solid lines show delegation · Dashed arrows show dependencies</span><button class="mapDirector" data-act="fold">'+icon('messages',15)+' Director</button><div class="row">'+
   '<button data-map="less" aria-label="Smaller cards" title="Smaller cards">−</button>'+
   '<button data-map="fit" title="Fit to the available space" aria-pressed="'+(offset===0)+'">Fit</button>'+
   '<button data-map="more" aria-label="Larger cards" title="Larger cards">+</button>'+
@@ -144,11 +163,12 @@ export function networkView(host,{esc,icon,avatar,label,drawTask}){
   '<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="'+
   (focused()?'M7 2v5H2m11-5v5h5M2 13h5v5m11-5h-5v5':'M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5')+'"/></svg>'+(focused()?'Restore':'Expand')+'</button></div></div>';
  function card(j,n){
-  const info=[j.role,j.status,j.title,[j.model,j.effort].filter(Boolean).join(' · '),j.activity].filter(Boolean).join('\n');
+  const wait=j.wait;
+  const info=[j.role,j.status,wait?.detail,j.title,[j.model,j.effort].filter(Boolean).join(' · '),j.activity].filter(Boolean).join('\n');
   return '<button class="node" data-task="'+esc(j.id)+'" data-state="'+esc(j.status)+'" aria-label="'+esc(info)+'" style="left:'+n.x+'px;top:'+n.y+'px;width:'+n.w+'px;height:'+n.h+'px">'+
    '<span class="mapRole">'+avatar(j.role)+'<b>'+esc(j.role)+'</b>'+label(j.status)+'</span>'+
-   '<span class="mapTitle">'+esc(j.title)+'</span><small class="mapModel">'+label(j.status)+'<span>'+esc([j.model,j.effort].filter(Boolean).join(' · '))+'</span></small>'+
-   '<small class="mapUpdate">'+esc(j.activity||j.latest||j.result||'')+'</small></button>';
+   '<span class="mapTitle">'+esc(wait&&n.h<96?'For '+wait.who:j.title)+'</span><small class="mapModel">'+(wait?'<span class="label '+j.status+'">'+esc('Waiting for '+wait.who)+'</span>':label(j.status))+'<span>'+esc(wait?'':[j.model,j.effort].filter(Boolean).join(' · '))+'</span></small>'+
+   '<small class="mapUpdate">'+esc(wait?.detail||j.activity||j.latest||j.result||'')+'</small></button>';
  }
  function paint(){
   frame=0;
@@ -166,10 +186,10 @@ export function networkView(host,{esc,icon,avatar,label,drawTask}){
    min=Math.min(min,g.index);max=Math.max(max,g.index);
    const paths=g.links.map(l=>{
     const a=points.get(l.from),b=points.get(l.to);
-    return '<path data-from="'+esc(l.from||'')+'" data-to="'+esc(l.to)+'" class="'+l.kind+(jobs.get(l.to).status==='running'?' busy':'')+'" d="'+wire(a,b,w,g)+'"/>';
+    return '<path data-from="'+esc(l.from||'')+'" data-to="'+esc(l.to)+'" '+(l.kind==='dependency'?'marker-end="url(#dep'+section.project.id.replace(/[^a-zA-Z0-9-]/g,'')+')" ':'')+'class="'+l.kind+(jobs.get(l.to).status==='running'?' busy':'')+'" d="'+wire(a,b,w,g)+'"/>';
    }).join('');
-   const markup='<svg aria-hidden="true" class="mapLines" width="'+w+'" height="'+g.extent+'">'+paths+'</svg>'+
-    '<div class="mapHub" style="top:'+g.mid+'px">'+icon('network',16)+'Project bridge <span>MCP</span></div>'+
+   const markup='<svg aria-hidden="true" class="mapLines" width="'+w+'" height="'+g.extent+'">'+'<defs><marker id="dep'+section.project.id.replace(/[^a-zA-Z0-9-]/g,'')+'" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><polygon points="0,0 8,4 0,8" fill="#92abd8"/></marker></defs>'+paths+'</svg>'+
+    g.headings.map(r=>'<div style="position:absolute;left:10px;top:'+r.y+'px;color:var(--muted);font-size:12px;line-height:24px">'+r.section+'</div>').join('')+
     g.nodes.map(n=>card(jobs.get(n.id),n)).join('');
    canvas.style.height=g.extent+'px';
    canvas.dataset.level=g.index;
@@ -196,7 +216,7 @@ export function networkView(host,{esc,icon,avatar,label,drawTask}){
   const key=document.activeElement?.dataset.map,selected=document.activeElement?.dataset.task;
   const html=sections.map(({project:p,local,observed},i)=>{
    const open=!folded.has(p.id);
-   const title='<summary><span>'+esc(p.name)+'</span> <small>'+local.length+' assignment'+(local.length===1?'':'s')+'</small></summary>';
+   const title='<summary><span>'+esc(p.name)+'</span> <small>'+local.length+' node'+(local.length===1?'':'s')+'</small></summary>';
    const outside=observed.length?'<details class="otherSessions" data-sessions="'+esc(p.id)+'" '+(sessions.has(p.id)?'open':'')+'><summary>Other sessions · '+observed.length+'</summary>'+observed.map(drawTask).join('')+'</details>':'';
    return '<details data-branch="'+esc(p.id)+'" class="branch panel" '+(open?'open':'')+'>'+title+
     (local.length?'<div class="mapCanvas" data-group="'+i+'"></div>':outside?'':'<p class="hint">No team assigned yet.</p>')+outside+'</details>';
@@ -213,10 +233,11 @@ export function networkView(host,{esc,icon,avatar,label,drawTask}){
   if(reset)offset=0;
   current=projectId;
   document.body.classList.add('mapping');host.classList.add('networkView');
+  ({jobs,links}=networkJobs(jobs,links));
   sections=projects.map(project=>({project,local:jobs.filter(j=>j.pid===project.id),observed:external.filter(t=>(t.pid||'unassigned')===project.id)}));
   deps=links;
   const sig=JSON.stringify([sections.map(({project,local,observed})=>[project.id,project.name,
-    local.map(j=>[j.id,j.lead,j.source,j.title,j.role,j.status,j.model,j.effort,j.activity,(j.latest||j.result||'').slice(0,110)]),
+    local.map(j=>[j.id,j.lead,j.source,j.title,j.role,j.status,j.model,j.effort,j.activity,j.wait,(j.latest||j.result||'').slice(0,110)]),
     observed.map(drawTask)]),deps]);
   if(!reset&&sig===signature)return;
   signature=sig;refresh(reset);
@@ -281,7 +302,7 @@ export function networkView(host,{esc,icon,avatar,label,drawTask}){
   const tip=document.createElement('div');
   tip.className='mapPreview';tip.setAttribute('aria-hidden','true');
   tip.innerHTML='<div class="between">'+label(j.status)+'<span>'+esc([j.model,j.effort].filter(Boolean).join(' · '))+'</span></div><strong>'+esc(j.role)+'</strong><p>'+esc(j.title)+'</p>'+
-    (j.activity?'<small>'+esc(j.activity.slice(0,120))+'</small>':'');
+    (j.wait||j.activity?'<small>'+esc(j.wait?.detail||j.activity.slice(0,120))+'</small>':'');
   host.appendChild(tip);
   const rect=node.getBoundingClientRect(),size=tip.getBoundingClientRect();
   const x=Math.max(8,Math.min(innerWidth-size.width-8,rect.left+(rect.width-size.width)/2));

@@ -2,7 +2,7 @@ name: Build Windows installer
 on:
   push:
     branches: [build/studio-board-0.6.6]
-    paths: ['.github/workflows/studio-installer.yml']
+
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: npm ci
-      - run: npm test
+      - run: npm run bundle
+      - shell: pwsh
+        run: |
+          $env:TEMP = $env:TMP = "C:\StudioTests"
+          New-Item -ItemType Directory -Force $env:TEMP
+          npm test
       - run: npm run build
       - shell: pwsh
         run: |

@@ -8,8 +8,8 @@ import {PassThrough} from 'node:stream';
 import {setImmediate as later} from 'node:timers/promises';
 import {open} from './store.mjs';
 import {session,writerConflict,failureDetail,conflictText} from './session.mjs';
-import {archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
-import {sharedChat,mayRelay,relayed,sharedInput} from './shared.mjs';
+import {requestChanges,archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
+import {sharedChat,mayRelay,relayed,sharedInput,desktopTurns} from './shared.mjs';
 import {fleet} from './fleet.mjs';
 function fixture(t){
  const dir=mkdtempSync(join(tmpdir(),'conversations-')),s=open(dir);
@@ -188,4 +188,46 @@ test('lost acknowledgements trigger observation only, never a second submission'
  await connect(async(...args)=>{await rpc(...args);throw Error('transport stopped')}).send(job());
  assert.equal(job().bridge,'sending');await connect().observe(job());assert.equal(job().bridge,'queued');
  assert.equal(requests.filter(m=>m==='thread/queue/add').length,1);
+});
+
+test('Director routing allows planning without plugin access and keeps agent creation explicit',()=>{
+ const [question,note]=sharedInput({phase:'ask',brief:'What remains to decide?',pid:'lab'});
+ assert.equal(question.text,'What remains to decide?');
+ assert.match(note.text,/ordinary replies never require/);
+ assert.match(note.text,/only for explicitly requested missing assignments/);
+ assert.doesNotMatch(note.text,/reload and stop/);
+});
+test('desktop history omits local turns, relay notes, environment and tool calls',()=>{
+ const msg=(text,clientId)=>({type:'userMessage',clientId,content:[{type:'text',text}]});
+ const turn=(id,...items)=>({id,startedAt:id,status:'completed',items});
+ const raw=[turn(5,msg('Last')),turn(4,msg('local','mine')),turn(3,msg('[Studio Board Director routing for project lab]')),
+  turn(2,msg('<environment_context>private'),msg('First'),{type:'commandExecution',text:'internal'},{type:'agentMessage',text:'Visible'}),
+  turn(1,msg('Studio Board · Studio Director · prompt'))];
+ const visible=desktopTurns(raw,new Set(['mine']));
+ assert.deepEqual(visible.map(t=>t.brief),['First','Last']);
+ assert.equal(visible[0].result,'Visible');
+});
+test('look past other turns after switching apps without sending twice',async t=>{
+ const {job,connect,rpc,pending,requests}=sharedFixture(t);
+ const link=connect(async(method,params)=>{
+  if(method!=='thread/turns/list')return rpc(method,params);
+  if(!params.cursor)return {data:[],nextCursor:'older'};
+  return {data:[{status:'completed',items:[{type:'userMessage',clientId:job().id},{type:'agentMessage',text:'Right turn'}]}]};
+ });
+ await link.send(job());pending.pop();await link.observe(job());
+ assert.equal(job().result,'Right turn');
+ assert.equal(requests.filter(m=>m==='thread/queue/add').length,1);
+});
+test('request changes preserves the original proposal, scope and thread and refuses stale feedback',t=>{
+ const {s,id}=fixture(t);
+ s.q("UPDATE jobs SET phase='wrap',saved=1,thread='original',status='approval',result='Proposal',received=1 WHERE id=?",id);
+ const m={attempt:0,body:'Correct automatic swing'};
+ assert.throws(()=>requestChanges(s,s.job(id),{...m,body:' '}));
+ requestChanges(s,s.job(id),m);
+ const j=s.job(id);
+ assert.equal(j.status,'queued');assert.equal(j.thread,'original');assert.equal(j.received,0);
+ assert.equal(j.changes,null);assert.equal(j.attempt,1);
+ assert.equal(s.one("SELECT body FROM events WHERE kind='proposal' AND job=?",id).body,'Proposal');
+ s.q("UPDATE jobs SET status='approval' WHERE id=?",id);
+ assert.throws(()=>requestChanges(s,s.job(id),m));
 });

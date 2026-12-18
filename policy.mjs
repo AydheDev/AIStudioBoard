@@ -3,13 +3,13 @@ import {resolve,join,isAbsolute} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {mkdirSync,existsSync,writeFileSync,readFileSync,readdirSync,unlinkSync,realpathSync} from 'node:fs';
 import {root} from './store.mjs';
-export const defaults={limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',target:'',writes:false,fullTest:false,reuse:true};
+export const defaults={budget:3,limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',target:'',writes:false,fullTest:false,reuse:true};
 const levels=['none','minimal','low','medium','high','xhigh','max','ultra','persistent'];
 export function validate(raw){
  const r={};
  for(const [k,v] of Object.entries(raw)){
   if(!Object.hasOwn(defaults,k))continue;
-  const bounds={limit:[1,6],cap:[1,5],minutes:[1,90],retries:[0,3],retention:[1,90]}[k];
+  const bounds={budget:[1,5],limit:[1,6],cap:[1,5],minutes:[1,90],retries:[0,3],retention:[1,90]}[k];
   if(bounds&&(!Number.isInteger(v)||v<bounds[0]||v>bounds[1]))throw Error('Invalid '+k);
   if(typeof defaults[k]!==typeof v||v===null)throw Error('Invalid '+k);
   if(k==='columns'&&(!Array.isArray(v)||v.length<2||v.length>8||new Set(v).size!==v.length||v.some(c=>typeof c!=='string'||!c.trim()||c.length>30)))throw Error('Choose 2–8 distinct column names.');
@@ -27,16 +27,26 @@ export function validate(raw){
  }
  return r;
 }
-export function choose(catalog,p,complexity='standard'){
+export function choose(catalog,p,complexity='standard',suggestion={}){
+ const budget=p.budget??3;
  const def=catalog.find(m=>m.default)||catalog[0];
- const m=p.model?catalog.find(m=>m.id===p.model):complexity==='routine'?(catalog.find(m=>m.id.endsWith('-sol'))||def):def;
+ const lean=catalog.find(m=>/(-sol|-mini|-nano)(-|$)/.test(m.id))||def;
+ const recommended=catalog.find(m=>m.id===suggestion.model);
+ const m=p.model?catalog.find(m=>m.id===p.model):
+  budget===1?lean:budget===5?def:recommended||((complexity==='routine'||budget===2&&complexity==='standard')?lean:def);
  if(!m)throw Error('Select a model currently available in Codex.');
- const possible=m.efforts.filter(e=>levels.includes(e)&&levels.indexOf(e)<=levels.indexOf(p.max));
+ const available=levels.filter(e=>m.efforts.includes(e));
+ const possible=available.filter(e=>levels.indexOf(e)<=levels.indexOf(p.max||'high'));
  if(!possible.length)throw Error('No compatible reasoning level. Check Settings.');
- const desired=p.effort||({routine:'low',standard:m.effort,complex:'high'}[complexity]||m.effort);
+ const rank={routine:0,standard:1,complex:2}[complexity]??1;
+ const target=[null,[possible[0],possible[0],possible[0]],['low','low','medium'],
+  ['low',m.effort,'high'],['medium','high','xhigh'],[possible.at(-1),possible.at(-1),possible.at(-1)]][budget][rank];
+ const proposed=budget>1&&budget<5&&recommended===m&&possible.includes(suggestion.effort);
+ const desired=p.effort||(proposed?suggestion.effort:target);
  if(p.effort&&!possible.includes(p.effort))throw Error('Selected effort exceeds the limit or is unavailable on this model.');
- const effort=possible.includes(desired)?desired:possible.at(-1);
- return {model:m.id,effort,reason:(p.model||p.effort?'Explicit preference':'Automatic selection')+' · '+complexity+' task · '+p.max+' ceiling'};
+ const effort=possible.find(e=>levels.indexOf(e)>=levels.indexOf(desired))||possible.at(-1);
+ const source=p.model||p.effort?'Explicit preference':proposed?'Manager selection':'Automatic selection';
+ return {model:m.id,effort,reason:source+' · '+complexity+' task · '+budget+'/5 · '+m.id+' · '+effort};
 }
 export function inWindow(p,now=new Date()){
  if(p.availability!=='scheduled')return p.availability==='available';
