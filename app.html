@@ -196,8 +196,27 @@ body.chatFull:not(.folded) :is(main,aside,#inspect){visibility:hidden}
 <section id="director">
 <div id="chatGrip" role="separator" aria-label="Chat width" aria-orientation="vertical" aria-controls="director" tabindex="0" title="Drag to resize chat · Enter toggles full window"></div>
 <div class="between" id="dockHead"><strong class="row" id="directorTitle"></strong><button type="button" id="chatExpand"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path/></svg></button><button data-act="fold" id="fold" title="Toggle chat"></button></div><div id="conversation"></div>
-<form id="compose"><div class="row"><select id="target" aria-label="Director project"></select><select id="intent" aria-label="Action"><option value="ask">Ask</option><option value="fresh">New chat</option><option value="goal">Delegate</option></select></div><div id="routing" class="routing" aria-live="polite"></div><label class="shareChat" id="shareRow" hidden><input type="checkbox" id="shareChat">Use ChatGPT if locked</label><div id="requestBudget"></div><div id="suggested" class="suggested" aria-label="Suggested replies"></div><textarea required maxlength="5000" rows="3" id="request" placeholder="Ask about the project…"></textarea><div class="between"><span id="using"></span><button class="primary" id="send" type="submit">Send</button></div></form></section>
+<form id="compose"><div class="row"><select id="target" aria-label="Director project"></select><select id="intent" aria-label="Action"><option value="ask">Ask</option><option value="fresh">New chat</option><option value="goal">Delegate</option></select></div><div id="routing" class="routing" aria-live="polite"></div><label class="shareChat" id="shareRow" hidden><input type="checkbox" id="shareChat">Use ChatGPT if locked</label><div id="suggested" class="suggested" aria-label="Suggested replies"></div><textarea required maxlength="5000" rows="3" id="request" placeholder="Ask about the project…"></textarea><div class="composeActions"><button type="button" id="accessButton" aria-haspopup="dialog" popovertarget="accessPop"></button><button type="button" id="modelButton" aria-haspopup="dialog" popovertarget="requestBudget"></button><button class="primary" id="send" type="submit">Send</button></div></form></section>
 <section id="inspect" hidden></section>
+<div id="requestBudget" class="composePop" popover="auto" role="dialog" aria-label="Model and reasoning"></div>
+<div id="accessPop" class="composePop" popover="auto" role="dialog" aria-label="Permissions"></div>
+<dialog id="accessSetup" aria-labelledby="setupTitle">
+ <form id="setupForm">
+  <h2 id="setupTitle">Set up edits</h2>
+  <p class="sub" id="setupPath"></p>
+  <button id="setupPick" class="alt" type="button">Choose Git folder…</button>
+  <div id="setupFields" hidden>
+   <p class="sub">Target branch <strong id="setupBranch"></strong></p>
+   <label>Editable folders<input required id="setupScope" maxlength="500" placeholder="@root, scenes, scripts"></label>
+   <p class="sub">Use @root for top-level files. Add folder names separated by commas, including folders you plan to create.</p>
+   <label>Verification<select id="setupCheck"></select></label>
+   <p class="sub" id="setupCheckInfo"></p>
+   <p class="sub">Edits stay in a separate Git worktree. You approve each merge. Saving enables edits for this project and selects them for this request.</p>
+  </div>
+  <p role="alert" class="warning" id="setupError"></p>
+  <div class="actions"><button type="button" id="setupCancel">Cancel</button><button class="primary" type="submit" id="setupSave" disabled>Enable edits</button></div>
+ </form>
+</dialog>
 <dialog id="modal"><form id="editor"><h2 id="modalTitle"></h2><div id="fields"></div><p class="sub" id="terms"></p><p id="modalError" role="alert" hidden></p><div class="actions"><button type="button" data-act="dismiss">Cancel</button><button class="primary" type="submit" id="submit">Create</button></div></form></dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -205,6 +224,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const rpc=(type,args={})=>window.chrome.webview.postMessage({type,...args});
 const colors=['#b2a0fa','#ffae82','#72d9b0','#78c3ed','#ff9abd'];
 const paths={
+ shield:'M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6Z M8 12l3 3 5-6',
   search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',network:'M9 2h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4',inbox:'M2 14l3-10h14l3 10v6H2zM2 14h6l2 3h4l2-3h6',knowledge:'M4 4v16M9 4v16M15 4l4 16',tests:'M8 3h8m-6 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',settings:'M3 6h5m4 0h9M3 18h10m4 0h4M8 3h4v6H8zM13 15h4v6h-4z',close:'M5 5l14 14M19 5 5 19',
   live:'M2 12h5l3-8 4 16 3-8h5',pc:'M3 4h18v13H3zM12 17v4M8 21h8',devices:'M3 4h14v5M3 4v12h8M8 16v4M5 20h6M14 10h7v11h-7zM17 18h1',guide:'M3 4h5q4 0 4 3 0-3 4-3h5v15h-5q-4 0-4 2 0-2-4-2H3zM12 7v14',
   all:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -270,7 +290,7 @@ function avatar(role){
  expand.onclick=toggle;
  $('fold').addEventListener('click',()=>{if(full)toggle()});
  document.addEventListener('keydown',e=>{
-  if(full&&e.key==='Escape'&&!$('modal').open){
+  if(full&&e.key==='Escape'&&!document.querySelector('dialog[open],:popover-open')){
    e.stopImmediatePropagation();toggle();expand.focus();
   }
  },true);

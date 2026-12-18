@@ -324,3 +324,27 @@ body.mapFocus #inspect:not(.floating){right:0}
  .mapControls{margin-bottom:6px}
  .mapping .hero #subtitle{margin-top:1px}
 }
+
+/* Composer controls stay reachable when the conversation is narrow. */
+.composeActions{display:flex;gap:4px;align-items:center;min-width:0}
+#compose .composeActions button[popovertarget]{display:flex;align-items:center;gap:4px;min-width:0;padding:7px 5px;background:transparent;border:0;color:var(--muted);font-size:11.5px;border-radius:12px}
+#compose .composeActions button[popovertarget]:hover,#compose .composeActions button[popovertarget]:focus-visible{background:#343442;color:var(--ink)}
+.composeActions button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.composeActions svg,#compose #send{flex-shrink:0}
+#accessButton{flex:0 1 auto;max-width:49%}
+#modelButton{margin-left:auto;flex:0 2 auto}
+.composePop{position:fixed;inset:auto;margin:0;background:#25252f;border:1px solid #41414f;color:var(--ink);box-shadow:0 10px 32px #0008;border-radius:16px;padding:12px;width:min(318px,calc(100vw - 16px));box-sizing:border-box;overflow:auto;max-height:calc(100vh - 16px)}
+.composePop .popTitle{display:block;color:var(--muted);font-weight:600;font-size:12px;margin:2px 5px 8px}
+.composePop select{width:100%;font-size:13px;padding:8px;margin:0}
+.composePop .budget{margin:14px 3px 4px}
+.composePop .budget input[type=range]{height:22px;margin:6px 0}
+.composePop button{background:transparent;color:inherit;font-size:13px;border:0;display:flex;width:100%;align-items:center;gap:8px;text-align:left;padding:9px;border-radius:9px}
+.composePop button:hover,.composePop button:focus-visible{background:#363644}
+.composePop button[aria-pressed=true]{color:var(--accent);background:#302e42}
+.composePop button small{display:block;margin-top:3px;line-height:1.35;color:var(--muted);font-size:11.5px}
+.composePop button span{flex:1}
+.composePop .finePrint{font-size:12px;line-height:1.45;color:var(--muted);margin:9px 5px 3px}
+.composePop .checkMark{font-size:15px;color:var(--accent)}
+#setupError{overflow-wrap:anywhere}
+#setupFields strong{color:var(--ink)}
+#setupForm :is(input,select){width:100%}

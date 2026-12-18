@@ -1,3 +1,4 @@
+import {accessSetup} from './access.mjs';
 import {session,sessionArgs,failureDetail,conflictText} from './session.mjs';
 import {requestChanges,archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
 import {mayRelay,relayed,sharedChat,desktopTurns} from './shared.mjs';
@@ -325,6 +326,15 @@ function main(){
     if(m.type==='sync')return refresh(true);
     if(m.type==='chatHistory'){void readChat(m);return}
     if(m.type==='pair'||m.type==='unpair')return watcher.configure(m);
+    if(m.type==='accessSetup'){
+      const response={type:'accessSetup',pid:m.pid,request:m.request};
+      try{
+        const result=accessSetup(store,prefs,m);
+        if(result.saved)refresh(true);
+        send({...response,...result});
+      }catch(e){send({...response,error:message(e)})}
+      return;
+    }
     if(m.type==='move'){
       watcher.move(m.key,m.pid);
       refresh(true);send({type:'moved',key:m.key,pid:m.pid});return;
