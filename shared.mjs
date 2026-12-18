@@ -15,6 +15,10 @@ export function mayRelay(j){
  if(['chat','edit','guarded','full'].includes(p.access)||j?.phase==='ask'&&p.askAccess==='chat')return false;
  return !!(j?.saved&&j.thread&&j.follow&&!j.lead&&!j.source&&!j.changes&&!j.prior&&['ask','custom'].includes(j.phase));
 }
+export function canHandoff(j){
+ return !!(j?.status==='waiting'&&j.retryAt&&j.lockCount&&!j.archived&&!j.bridge&&
+  JSON.parse(j.policy||'{}').access==='read'&&mayRelay(j));
+}
 // Return visible chat text only. Never export tools, internal prompts or attachments.
 // Local turns are already in the job history. Old clients lack turn IDs, so
 // also recognize their prompt envelope and the original relay routing note.
@@ -102,6 +106,8 @@ export function sharedChat(s,request,settle,refresh,closing){
     if(expired&&readQueue)finish(j,'review','Unable to confirm delivery. Check the original chat before sending again.');
     return;
    }
+   const last=s.one("SELECT kind FROM events WHERE job=? AND kind IN ('guidance','guidanceReceived') ORDER BY seq DESC LIMIT 1",id);
+   if(last?.kind==='guidance')s.event(id,'guidanceReceived','Desktop received guidance with this message.');
    const answer=t.items.filter(i=>i.type==='agentMessage'&&i.text).at(-1)?.text;
    // Cross-process readers can see an interrupted placeholder for a live turn.
    if(t.status==='completed'&&answer)return finish(j,'completed','',answer.slice(0,25000));

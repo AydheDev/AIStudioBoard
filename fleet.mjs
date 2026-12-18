@@ -39,7 +39,7 @@ export function fleet(store,exe,send,observe=monitor){
       const recorded=byThread.get(j.thread);
       const open=!j.ended;
       const newer=recorded&&j.ended&&recorded.at>j.ended+2000;
-      const reply=(open||newer)&&recorded?.note||undefined;
+      const reply=(newer||open&&j.status==='running'&&j.started&&recorded?.at>=j.started)&&recorded?.note||undefined;
       const note=clean(reply||j.latest||j.result,600);
       return {id:hash('job:'+j.id),title:j.title,job:j.id,client:'Studio Board',role:j.role,lead:j.lead,phase:j.phase,thread:j.saved?j.thread:null,
         external:!!newer,status:newer?recorded.status:j.status,at:Math.max(j.ended||e?.at||j.started||j.created,recorded?.at||0),

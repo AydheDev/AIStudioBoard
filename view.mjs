@@ -3,3 +3,5 @@ export {networkView,explainWaits} from './network.mjs';
 
 export {autonomyLevels,autonomyLevel} from './autonomy.mjs';
 export {filePicker,saveAttachment} from './file-picker.mjs';
+
+export {goalCommand} from './goals.mjs';
