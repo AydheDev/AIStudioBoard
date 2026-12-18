@@ -5,7 +5,8 @@ import {randomUUID} from 'node:crypto';
 import {mkdirSync,existsSync,writeFileSync,readFileSync,readdirSync,unlinkSync,realpathSync} from 'node:fs';
 import {root} from './store.mjs';
 export const defaults={askModel:'',askEffort:'',askAccess:'read',budget:3,limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',target:'',writes:false,fullTest:false,reuse:true};
-const levels=['none','minimal','low','medium','high','xhigh','max','ultra','persistent'];
+import {levels,choose} from './allocation.mjs';
+export {choose};
 export function validate(raw){
  const r={};
  for(const [k,v] of Object.entries(raw)){
@@ -53,29 +54,8 @@ export function requestAccess(m,p){
 export function requestPolicy(settings,kind,overrides={}){
  const p={...settings,...validate(overrides),autonomy:settings.autonomy};
  if(kind==='ask')return {...p,budget:3,model:p.askModel||'',effort:p.askEffort||'',max:'persistent',writes:false};
- if(kind==='goal')return {...p,model:'',effort:'',max:'persistent'};
+ if(kind==='goal')return {...p,coordination:true,model:'',effort:'',max:'persistent'};
  return p;
-}
-export function choose(catalog,p,complexity='standard',suggestion={}){
- const budget=p.budget??3;
- const def=catalog.find(m=>m.default)||catalog[0];
- const lean=catalog.find(m=>/(-sol|-mini|-nano)(-|$)/.test(m.id))||def;
- const recommended=catalog.find(m=>m.id===suggestion.model);
- const m=p.model?catalog.find(m=>m.id===p.model):
-  budget===1?lean:budget===5?def:recommended||((complexity==='routine'||budget===2&&complexity==='standard')?lean:def);
- if(!m)throw Error('Select a model currently available in Codex.');
- const available=levels.filter(e=>m.efforts.includes(e));
- const possible=available.filter(e=>levels.indexOf(e)<=levels.indexOf(p.max||'high'));
- if(!possible.length)throw Error('No compatible reasoning level. Check Settings.');
- const rank={routine:0,standard:1,complex:2}[complexity]??1;
- const target=[null,[possible[0],possible[0],possible[0]],['low','low','medium'],
-  ['low',m.effort,'high'],['medium','high','xhigh'],[possible.at(-1),possible.at(-1),possible.at(-1)]][budget][rank];
- const proposed=budget>1&&budget<5&&recommended===m&&possible.includes(suggestion.effort);
- const desired=p.effort||(proposed?suggestion.effort:target);
- if(p.effort&&!possible.includes(p.effort))throw Error('Selected effort exceeds the limit or is unavailable on this model.');
- const effort=possible.find(e=>levels.indexOf(e)>=levels.indexOf(desired))||possible.at(-1);
- const source=p.model||p.effort?'Explicit preference':proposed?'Manager selection':'Automatic selection';
- return {model:m.id,effort,reason:source+' · '+complexity+' task · '+budget+'/5 · '+m.id+' · '+effort};
 }
 export function inWindow(p,now=new Date()){
  if(p.availability!=='scheduled')return p.availability==='available';

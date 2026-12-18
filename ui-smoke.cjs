@@ -115,7 +115,10 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  assert.equal(await page.inputValue('#delivery'),'chat');
  await page.click('#modal [data-act=dismiss]');
  await permission('milestone');await page.click('#modelButton');
- await page.focus('#chatBudget');await page.keyboard.press('End');await page.keyboard.press('Escape');
+ await page.focus('#chatBudget');await page.keyboard.press('Home');await page.keyboard.press('ArrowRight');
+ assert.equal(await page.inputValue('#chatBudget'),'2');
+ assert.match(await page.textContent('#chatBudgetHelp'),/Sol/);
+ await page.keyboard.press('End');await page.keyboard.press('Escape');
  await page.click('#send');
  assert.equal(await page.inputValue('#delivery'),'milestone');
  assert.equal(await page.inputValue('#budget'),'5');

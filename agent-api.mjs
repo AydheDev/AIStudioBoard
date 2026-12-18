@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {open,root,roleSchema,active} from './store.mjs';
+import {specialistPolicy} from './allocation.mjs';
 import {settings,choose,revision} from './policy.mjs';
 import {requireGrant} from './full-access.mjs';
 import {authorize} from './integration.mjs';
@@ -13,6 +14,7 @@ const projectId=z.string().min(1).max(64);
 const entry=z.object({
  key:z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/).describe('Stable assignment key unique to this project, e.g. ACE-01. Reuse it for retries.'),
  role:roleSchema,title:z.string().trim().min(1).max(110),brief:z.string().trim().min(1).max(5000),
+ focus:z.enum(['implementation','verification','design','diagnosis']).optional(),risk:z.string().trim().max(200).optional(),
  complexity:z.enum(['routine','standard','complex']).default('standard'),
  delivery:z.enum(['read','intermediate','goal','milestone']).default('read')
 }).strict();
@@ -74,7 +76,7 @@ export function createAgents(s,pid,raw,catalog,source){
    if(existing)throw Error('This assignment or active role already exists: '+existing.id+'. List agents before assigning more work.');
    if(s.one("SELECT count(*) n FROM jobs WHERE status IN ('running','queued','waiting','paused','approval')").n>=31)throw Error('Too many open tasks. Finish existing work first.');
    if(base===undefined)base=cfg.access!=='full'&&p.path?revision(p.path):null;
-   const policy={...cfg};
+   const policy=specialistPolicy(cfg,t,tasks);
    if(cfg.access!=='full'&&t.delivery!=='read')Object.assign(policy,authorize(p.path,cfg,t.delivery,base));
    const plan=choose(catalog,policy,t.complexity);
    const id=s.create(pid,t.role,t.title,t.brief,null,'custom',null,{...plan,revision:base,policy:JSON.stringify(policy)});
