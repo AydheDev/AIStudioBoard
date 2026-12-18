@@ -30,6 +30,30 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  const controls=await page.locator('.composeActions').evaluate(el=>[el.scrollWidth<=el.clientWidth,el.firstElementChild.id,el.lastElementChild.id]);
  assert.deepEqual(controls,[true,'accessButton','send']);
  await page.fill('#request','Preserve this draft');
+ const changeAccess=async (level,enabled)=>{
+  await permission(level);
+  const req=(await messages()).at(-1);
+  assert.equal(req.type,'projectAccess');assert.equal(req.enabled,enabled);assert.equal(req.pid,'project1');
+  await page.evaluate(m=>{
+   window.snapshot.projects[0].fullAccess=m.enabled;receive(window.snapshot);receive(m);
+  },req);
+ };
+ await changeAccess('full',true);
+ assert.ok(await page.locator('#shareRow').isHidden());
+ assert.equal(await page.inputValue('#chatAccess'),'full');
+ assert.ok(await page.locator('#accessButton.fullEnabled').count());
+ await page.selectOption('#intent','goal');
+ assert.equal(await page.inputValue('#chatDelivery'),'full');
+ await page.click('#send');assert.equal(await page.inputValue('#delivery'),'full');
+ await page.click('#modal [data-act=dismiss]');
+ await page.selectOption('#intent','ask');
+ await page.click('#send');
+ assert.ok((await messages()).some(m=>m.type==='new'&&m.delivery==='full'&&m.kind==='ask'&&!m.share));
+ await page.evaluate(()=>receive({type:'accepted',action:'new',projectId:'project1',focus:'b'}));
+ assert.equal(await page.inputValue('#chatAccess'),'full');
+ await changeAccess('read',false);
+ assert.equal(await page.inputValue('#chatAccess'),'read');
+ await page.fill('#request','Preserve this draft');
  await permission('edit');
  await page.waitForSelector('#accessSetup[open]');
  const inspect=(await messages()).at(-1);

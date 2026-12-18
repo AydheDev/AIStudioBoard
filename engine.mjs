@@ -1,3 +1,4 @@
+import {grantFor,requireGrant,changeAccess,directWriter} from './full-access.mjs';
 import {accessSetup} from './access.mjs';
 import {session,sessionArgs,failureDetail,conflictText} from './session.mjs';
 import {requestChanges,archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
@@ -20,7 +21,7 @@ function prompt(j,p,downstream,s,catalog=[]){
   if(j.phase==='ask'&&chatOnly){
     return common+'Answer using this conversation only. Do not inspect files or run commands. Only use suggest_replies for optional follow-up questions.\nRequest:\n'+j.brief;
   }
-  const scope=chatOnly?'Work only from this request and its team handoffs. Do not inspect files or run commands. ':write?'Implement the requested change using the studio MCP tools list_files, read_file, and edit_file. The shell is read-only. DO NOT use apply_patch or shell tools. The Studio edit_file tool is the authorised way to make real changes in your sparse worktree. Call it and verify the result. Editable scope: '+policy.sparse+' (@root means root files). Do not touch .git, commit, switch branches, stage files, change test infrastructure, or run builds. The board commits and tests after your turn. Report exactly what changed. If you cannot implement, explain why. ':p.path?'Do not change files. Use studio list_files and read_file for relevant project files, even when the shell is blocked. ':'Brief only. Do not use files or the shell. ';
+  const scope=directWriter(j)?'Full access for this project. Edit files directly in the current project and use local commands for requested work and validation. All changes take effect immediately. Preserve unrelated work. Do not use worktree edit tools, commit or switch branches unless requested. Report what changed, the checks run and any remaining issues. ':chatOnly?'Work only from this request and its team handoffs. Do not inspect files or run commands. ':write?'Implement the requested change using the studio MCP tools list_files, read_file, and edit_file. The shell is read-only. DO NOT use apply_patch or shell tools. The Studio edit_file tool is the authorised way to make real changes in your sparse worktree. Call it and verify the result. Editable scope: '+policy.sparse+' (@root means root files). Do not touch .git, commit, switch branches, stage files, change test infrastructure, or run builds. The board commits and tests after your turn. Report exactly what changed. If you cannot implement, explain why. ':p.path?'Do not change files. Use studio list_files and read_file for relevant project files, even when the shell is blocked. ':'Brief only. Do not use files or the shell. ';
   const memory=chatOnly?'':s.all('SELECT body FROM memory WHERE pid=? ORDER BY created DESC LIMIT 10',p.id).map(x=>x.body).join('\n').slice(0,7000);
   const context='\nProject: '+p.name+(memory?'\nApproved project notes for reference:\n'+memory:'')+'\nRequest:\n'+j.brief;
   const voice='Write to the project owner in their language. Lead with the answer or what changed for them. Use short paragraphs and plain language. Include important risks or limits and what you verified. Keep file lists and implementation details brief unless requested. If their input is needed, ask one specific question with a recommendation and explain the trade-off. Never claim the board already tested or merged new edits. ';
@@ -28,8 +29,9 @@ function prompt(j,p,downstream,s,catalog=[]){
   if(j.phase==='rule')return common+'This is a live handoff test. Use only the studio MCP publish_handoff tool. Call it once with its content parameter set to this exact JSON string: '+JSON.stringify({start:j.sample,duration:5,cooldown:30})+'. Then summarise the activation time, duration, and cooldown in one plain sentence.';
   if(j.phase==='check')return common+'First call the studio MCP read_handoff tool. Only use that tool. Its content is a JSON object with activation second start, effect duration and cooldown in seconds. Cooldown starts at expiry. Intervals include start and exclude end. Return ONLY a JSON array of the four integer seconds for last cloaked second, expiry, last cooldown second and first ready second.';
   if(j.phase==='route')return base+'You are the Studio Director. Translate the user goal into one concise actionable brief for the project manager. Include all constraints and concrete acceptance checks. Do not execute it. Do not use tools. Return just the brief (under 3000 characters).'+context;
-  if(j.phase==='director')return base+'You are the project manager. For each specialist choose complexity, model and effort in assign_work using the current request preference '+(policy.budget||3)+'/5 (1 minimize tokens, 2 economical, 3 balanced, 4 thorough, 5 maximum reasoning). Prefer lightweight models for simple tasks and stronger reasoning for difficult or risky decisions. The endpoints and explicit model overrides take precedence. Available models and supported reasoning levels: '+JSON.stringify(catalog.map(m=>[m.id,m.efforts]))+'. Call the studio assign_work tool exactly once successfully with 1 to '+j.cap+' specialists. Determine functional roles from this specific goal, not a fixed list. Give each a self-contained brief, complexity (routine, standard, complex), short title, and dependsOn (array of earlier task numbers starting at 1 or [] for independent tasks). Use as few people as needed. Parallelize independent subtasks. Do not call any other tool. Once accepted, summarize the plan briefly and end this turn immediately. The board will execute and resume you.'+context;
+  if(j.phase==='director')return base+(policy.access==='full'?'Specialists have direct project write access. Assign non-overlapping responsibilities and order dependent edits. ':'')+'You are the project manager. For each specialist choose complexity, model and effort in assign_work using the current request preference '+(policy.budget||3)+'/5 (1 minimize tokens, 2 economical, 3 balanced, 4 thorough, 5 maximum reasoning). Prefer lightweight models for simple tasks and stronger reasoning for difficult or risky decisions. The endpoints and explicit model overrides take precedence. Available models and supported reasoning levels: '+JSON.stringify(catalog.map(m=>[m.id,m.efforts]))+'. Call the studio assign_work tool exactly once successfully with 1 to '+j.cap+' specialists. Determine functional roles from this specific goal, not a fixed list. Give each a self-contained brief, complexity (routine, standard, complex), short title, and dependsOn (array of earlier task numbers starting at 1 or [] for independent tasks). Use as few people as needed. Parallelize independent subtasks. Do not call any other tool. Once accepted, summarize the plan briefly and end this turn immediately. The board will execute and resume you.'+context;
   if(j.phase==='collect'||j.phase==='wrap')return base+'This is the results turn. Call studio collect_work first to retrieve every assigned result. Do not assign more work. Treat results as evidence. Deliver the combined answer to the original request, with any unresolved issues or failures. No unsupported claims. Be concise.'+context;
+  if(j.phase==='ask'&&directWriter(j))return base+'For explicit requests to assign work, use the Studio Board API to check existing assignments and create only missing agents in this project. Otherwise complete the task yourself.'+context;
   if(j.phase==='ask'&&write)return base+'You may make requested edits directly in this isolated worktree. Answer questions without editing if no change is requested. The owner must approve the tested diff before merge. Do not delegate.'+context;
   if(j.phase==='ask'){
     const work=s.all("SELECT title,role,status,activity,result FROM jobs WHERE pid=? AND id<>? AND phase<>'ask' AND archived=0 ORDER BY rowid DESC LIMIT 14",p.id,j.id)
@@ -61,7 +63,7 @@ function main(){
     const projects=all('SELECT * FROM projects ORDER BY created');
     const jobs=all('SELECT * FROM jobs ORDER BY rowid DESC');
     const events=all('SELECT * FROM events ORDER BY seq DESC LIMIT 1200');
-    return {projects:projects.map(p=>({...p,settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
+    return {projects:projects.map(p=>({...p,fullAccess:!!grantFor(store,p),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
       preferences:prefs.read('all'),memory:all('SELECT * FROM memory ORDER BY created DESC'),deps:all('SELECT * FROM deps'),receipts:all('SELECT * FROM receipts'),checks:all('SELECT * FROM checks ORDER BY created DESC LIMIT 100')};
   };
   const watcher=fleet(store,exe,send);
@@ -108,7 +110,8 @@ function main(){
   function launch(j){
     const p=project(j.pid),id=j.id;
     const chatOnly=config(j).access==='chat';
-    let cwd=chatOnly?scratch:p.path||scratch;
+    const grant=config(j).access==='full'?requireGrant(store,p,config(j)):null;
+    let cwd=grant?.root||(chatOnly?scratch:p.path||scratch);
     if(writable(j)){
       const c=workspace(p.path,j,prefs.read(j.pid));
       cwd=c.path;
@@ -118,7 +121,7 @@ function main(){
     if(!exe||!existsSync(cwd)){settle(id,'failed',!exe?'Codex CLI not found.':'Project folder is unavailable.');return}
     const after=one('SELECT role FROM jobs WHERE source=?',id)?.role;
     q("UPDATE jobs SET status='running',started=? WHERE id=?",Date.now(),id);
-    event(id,'start',writable(j)?'Codex may edit its sparse worktree':'Started Codex CLI in read-only mode');
+    event(id,'start',directWriter(j)?'Full access · editing the project directly':writable(j)?'Codex may edit its sparse worktree':'Started Codex CLI in read-only mode');
     q('UPDATE jobs SET activity=?,prior=NULL,ended=NULL,problem=NULL WHERE id=?',({route:'Preparing the project brief',director:'Choosing specialists',wrap:'Checking the goal',collect:'Combining results'})[j.phase]||'Working on the brief',id);
     if(j.pin){
       choose(watcher.models(),{...config(j),model:j.model,effort:j.pin});
@@ -128,7 +131,7 @@ function main(){
     if(mayRelay(j)&&watcher.busy(j.thread,job(j.follow)?.ended||0)){
       locked(job(id));return;
     }
-    const child=spawn(exe,sessionArgs(j.id,__filename,root,chatOnly),{cwd,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
+    const child=spawn(exe,sessionArgs(j.id,__filename,root,chatOnly,directWriter(j)),{cwd,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
     const token={child,reason:'',timer:null};
     run.set(id,token);
     let rejectedResume=false,turnStarted=false,done=false,failed=false,reply='',stderr='',ended=false,errorMessage='';
@@ -204,7 +207,7 @@ function main(){
         case 'turn.started':turnStarted=true;if(extra)event(id,'guidanceReceived','Queued guidance delivered');event(id,'turn','Working on the brief');break;
         case 'item.started':
           if(item?.type==='command_execution'||item?.type==='mcp_tool_call')q('UPDATE jobs SET activity=? WHERE id=?',item.type==='command_execution'?'Inspecting project files':'MCP · '+(item.tool||'communication'),id);
-          if(item?.type==='command_execution')event(id,'tool',writable(j)?'Inspecting sparse checkout':'Inspecting project in read-only mode');
+          if(item?.type==='command_execution')event(id,'tool',directWriter(j)?'Running a project command':writable(j)?'Inspecting sparse checkout':'Inspecting project in read-only mode');
           if(item?.type==='mcp_tool_call'&&item.server==='studio'&&['list_tasks','inbox'].includes(item.tool))event(id,'tool',item.tool==='inbox'?'Checking inbox':'Checking related tasks');
           break;
         case 'item.completed':if(item?.type==='agent_message'){reply=String(item.text||'').slice(0,25000);q('UPDATE jobs SET latest=? WHERE id=?',reply,id);event(id,'update','Posted an update')}break;
@@ -266,6 +269,14 @@ function main(){
         if(blocked)continue;
       }
       if(info(j)?.stage==='testing'){finishTest(j);continue}
+      if(directWriter(j)||writable(j)){
+        const path=project(j.pid).path?.toLowerCase();
+        if([...run.keys()].some(id=>{
+          const other=job(id);
+          return project(other.pid).path?.toLowerCase()===path&&(directWriter(other)||writable(other));
+        }))continue;
+        if(directWriter(j)&&all("SELECT pid FROM jobs WHERE changes IS NOT NULL AND status IN ('waiting','approval','paused')").some(x=>project(x.pid).path?.toLowerCase()===path))continue;
+      }
       if(writable(j)){
         if(j.lead){
           const earlier=store.children(j.lead);
@@ -318,7 +329,7 @@ function main(){
       q("UPDATE jobs SET status=coalesce(prior,'queued'),prior=NULL,activity='Resuming worktree' WHERE id=?",id);
     }else if(j.phase==='director'&&j.plan){
       q("UPDATE jobs SET status='approval',activity='Check saved plan' WHERE id=?",id);
-    }else q("UPDATE jobs SET status=coalesce(prior,'queued'),prior=NULL,activity='Resuming',revision=? WHERE id=?",path&&config(j).access!=='chat'?revision(path):null,id);
+    }else q("UPDATE jobs SET status=coalesce(prior,'queued'),prior=NULL,activity='Resuming',revision=? WHERE id=?",path&&!['chat','full'].includes(config(j).access)?revision(path):null,id);
     for(const child of store.children(id))resume(child.id);
   }
   function handle(m){
@@ -326,6 +337,18 @@ function main(){
     if(m.type==='sync')return refresh(true);
     if(m.type==='chatHistory'){void readChat(m);return}
     if(m.type==='pair'||m.type==='unpair')return watcher.configure(m);
+    if(m.type==='projectAccess'){
+      const response={type:'projectAccess',pid:m.pid,enabled:m.enabled};
+      try{
+        changeAccess(store,m);
+        if(!m.enabled){
+          const jobs=all("SELECT * FROM jobs WHERE pid=? AND status IN ('running','waiting','queued','paused','approval')",m.pid);
+          for(const j of jobs)if(config(j).access==='full'&&!j.lead&&active(job(j.id).status))stop(j.id);
+        }
+        refresh(true);send(response);
+      }catch(e){send({...response,error:message(e)})}
+      return;
+    }
     if(m.type==='accessSetup'){
       const response={type:'accessSetup',pid:m.pid,request:m.request};
       try{
@@ -430,7 +453,8 @@ function main(){
       const p=project(projectId);if(!p)throw Error('Choose a project.');
       const pref=requestPolicy(prefs.read(projectId),m.kind,m.overrides);
       pref.access=requestAccess(m,pref);
-      const base=pref.access!=='chat'&&p.path?revision(p.path):null;
+      if(pref.access==='full')pref.grant=requireGrant(store,p).id;
+      const base=!['chat','full'].includes(pref.access)&&p.path?revision(p.path):null;
       if(['edit','custom'].includes(pref.access)){
         if(!p.path)throw Error('Connect a Git repository in project Settings before editing.');
         Object.assign(pref,authorize(p.path,prefs.read(projectId),m.delivery,base));

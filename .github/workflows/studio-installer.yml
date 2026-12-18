@@ -65,6 +65,11 @@ jobs:
             if ($LASTEXITCODE) { throw 'Cannot run the private CLI' }
             if ($attempt -eq 1) { Rename-Item -LiteralPath $cli -NewName 'codex.exe.missing' }
           }
+      - name: Verify packaged project permissions in a fresh Windows profile
+        shell: pwsh
+        run: |
+          $env:STUDIO_BOARD_CLI = "$env:LOCALAPPDATA\Programs\Studio Board\runtime\codex\bin\codex.exe"
+          node permissions-smoke.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: StudioBoard-Windows
