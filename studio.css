@@ -351,3 +351,24 @@ body.mapFocus #inspect:not(.floating){right:0}
 
 #compose .composeActions #accessButton.fullEnabled,.composePop button[data-permission="full"]{color:var(--amber)}
 #accessPop [data-permission="full"][aria-pressed="true"]{background:#433628}
+
+.autonomyControl{padding-top:6px;margin:10px 0;border-top:1px solid var(--border,#41414f)}
+.autonomyControl .finePrint{font-size:12px;line-height:1.4;margin:6px 0;color:var(--ink)}
+.autonomyControl small{display:block;font-size:11px;color:var(--muted)}
+
+#switcher{flex-wrap:wrap;row-gap:2px}
+#switcher button{flex:none}
+.projectSettings{display:grid;gap:16px;max-width:760px}
+.projectSettings article{padding:clamp(14px,3vw,26px)}
+.projectSettings h2{overflow-wrap:anywhere}
+.projectSettings .autonomyControl{padding:16px 0;margin:14px 0 0;border-color:var(--line)}
+.projectSettings .budget{margin:0 0 12px}
+.projectSettings .budget .between{font-size:12px}
+.projectSettings .budget .between:first-child{color:var(--ink);font-weight:600;font-size:14px}
+.projectSettings .budget output{color:var(--accent)}
+.projectSettings .budget input[type=range]{margin:12px 0;height:20px}
+.projectSettings .finePrint{font-size:14px}
+.projectSettings .autonomyControl small{font-size:12px;line-height:1.5}
+.projectDefaults{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 0;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+.projectDefaults strong{font-weight:500;color:var(--ink)}
+.projectDefaults:last-child{padding-bottom:0}

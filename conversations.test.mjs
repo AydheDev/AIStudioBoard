@@ -258,3 +258,64 @@ test('a resumed Director chat applies the current access level to the thread and
   await later();child.emit('close',0);
  }
 });
+
+import {initializeTeam,openedChat,bindMember} from './team.mjs';
+test('Ask, two delegations, collection and a return to Ask use three threads for three people',async t=>{
+ const {s,id}=fixture(t);
+ initializeTeam(s);
+ const calls=[];
+ async function turn(job){
+  const j=bindMember(s,job),child=new EventEmitter();
+  child.stdin=new PassThrough();child.stdout=new PassThrough();child.exitCode=0;
+  const requests=[];
+  child.stdin.on('data',line=>{
+   const m=JSON.parse(line);
+   requests.push(m);
+   const thread=m.params?.threadId||j.role;
+   const result=({
+    initialize:{},'config/read':{config:{mcp_servers:{studio:{command:'node',args:[]}}}},
+    'thread/start':{thread:{id:thread},sandbox:{type:'readOnly'},approvalPolicy:'never'},
+    'thread/resume':{thread:{id:thread},sandbox:{type:'readOnly'},approvalPolicy:'never'},
+    'mcpServerStatus/list':{data:[{name:'studio',tools:{inbox:{}}}]},
+    'turn/start':{turn:{id:j.id}}
+   })[m.method];
+   if(result)queueMicrotask(()=>child.stdout.write(JSON.stringify({id:m.id,result})+'\n'));
+  });
+  const runner=session(child,j,tmpdir(),j.brief,e=>{
+   if(e.type==='thread.started')openedChat(s,j,e.thread_id);
+  });
+  await later();
+  const threadId=s.job(j.id).thread;
+  assert.equal(runner.turnId,j.id);
+  assert.equal(threadId,j.role);
+  calls.push(...requests.filter(r=>/^thread\//.test(r.method)).map(r=>r.method));
+  child.stdout.write(JSON.stringify({method:'turn/completed',params:{threadId,turn:{id:j.id,status:'completed'}}})+'\n');
+  await later();child.emit('close',0);
+  s.q("UPDATE jobs SET status='completed' WHERE id=?",j.id);
+ }
+ const create=(role,phase)=>s.job(s.create('lab',role,'T','B',null,phase,null,{cap:1}));
+ await turn(s.job(id));
+ for(let n=0;n<2;n++){
+  const goal=create('Director','route'),pm=create('PM','director');
+  await turn(goal);await turn(pm);await turn(create('Audio','worker'));
+  s.q("UPDATE jobs SET phase='collect' WHERE id=?",pm.id);
+  s.q("UPDATE jobs SET phase='wrap' WHERE id=?",goal.id);
+  await turn(s.job(pm.id));await turn(s.job(goal.id));
+ }
+ await turn(create('Director','ask'));
+ assert.equal(calls.filter(x=>x==='thread/start').length,3);
+ assert.equal(calls.filter(x=>x==='thread/resume').length,9);
+});
+test('a resumed Director stays live when a more recent question is complete',t=>{
+ const {s,id}=fixture(t);
+ const other=s.create('lab','Director','Newer','B',null,'ask');
+ s.q("UPDATE jobs SET saved=1,thread='shared',status='completed'");
+ s.q("UPDATE jobs SET phase='wrap',status='running' WHERE id=?",id);
+ let last;
+ const f=fleet(s,null,m=>last=m,()=>()=>{});
+ try{
+  f.update();assert.equal(last.tasks.length,1);assert.equal(last.tasks[0].job,id);
+  s.q("UPDATE jobs SET status='completed' WHERE id=?",id);f.update();
+  assert.equal(last.tasks[0].job,other);
+ }finally{f.close()}
+});

@@ -100,10 +100,10 @@ export function session(child,j,cwd,brief,emit){
     if(t?.type==='agentMessage'&&t.text)emit({type:'item.completed',item:{type:'agent_message',text:t.text}});
     break;
    case 'error':
-    lastError=p.error?.message||'Turn error';break;
+    lastError=p.error?.codexErrorInfo==='contextWindowExceeded'?'contextWindowExceeded':p.error?.message||'Turn error';break;
    case 'turn/completed':
     if(p.turn.status==='completed'){emit({type:'turn.completed',usage});finish()}
-    else finish(p.turn.error?.message||lastError||p.turn.status||'Turn failed');
+    else finish(p.turn.error?.codexErrorInfo==='contextWindowExceeded'?'contextWindowExceeded':p.turn.error?.message||lastError||p.turn.status||'Turn failed');
     break;
   }
  }
@@ -114,7 +114,7 @@ export function session(child,j,cwd,brief,emit){
   try{handle(m)}catch(e){finish(e.message)}
  });
  async function open(){
-  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.9'},capabilities:{experimentalApi:true}});
+  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.10'},capabilities:{experimentalApi:true}});
   write({method:'initialized',params:{}});
   const {config}=await request('config/read',{cwd,includeLayers:false});
   const {command,args,env}=config.mcp_servers.studio;
@@ -123,7 +123,7 @@ export function session(child,j,cwd,brief,emit){
   const sandboxPolicy=full?{type:'workspaceWrite',writableRoots:[cwd],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}:{type:'readOnly',networkAccess:false};
   const options={model:j.model,cwd,approvalPolicy:'never',sandbox:full?'workspace-write':'read-only',config:{...windowsDefaults(config,full),mcp_servers:restrictions,model_reasoning_effort:j.effort}};
   const resume=!!(j.saved&&j.thread);
-  if(!resume&&(j.follow||j.saved||j.thread||['wrap','collect'].includes(j.phase)))throw Error('Saved thread not found');
+  if(!resume&&!j.handover&&(j.follow||j.saved||j.thread||['wrap','collect'].includes(j.phase)))throw Error('Saved thread not found');
   let opened;
   if(resume){
    try{opened=await request('thread/resume',{...options,threadId:j.thread,excludeTurns:true})}

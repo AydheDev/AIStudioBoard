@@ -78,6 +78,7 @@ export function createAgents(s,pid,raw,catalog,source){
    if(cfg.access!=='full'&&t.delivery!=='read')Object.assign(policy,authorize(p.path,cfg,t.delivery,base));
    const plan=choose(catalog,policy,t.complexity);
    const id=s.create(pid,t.role,t.title,t.brief,null,'custom',null,{...plan,revision:base,policy:JSON.stringify(policy)});
+   s.q('UPDATE jobs SET apiMember=1 WHERE id=?',id);
    if(cfg.autonomy==='supervised'){
     s.q("UPDATE jobs SET status='paused',prior='queued',activity='Awaiting your approval to start' WHERE id=?",id);
    }

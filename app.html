@@ -190,7 +190,7 @@ body.chatFull:not(.folded) :is(main,aside,#inspect){visibility:hidden}
 <div class="between hero"><div><h1 id="heading">All projects</h1><p id="subtitle" class="sub">Connecting to the task engine…</p></div>
 <div class="row" id="headRight"><button class="clickable" id="search" data-act="search">Search</button><button class="primary" id="new" data-act="new" disabled>New goal</button></div></div>
 <div id="toast" role="alert" hidden></div>
-<nav id="switcher"><button data-tab="live">Live tasks</button><button data-tab="network">Network</button><button data-tab="board">Kanban</button><button data-tab="inbox">Inbox</button><button data-tab="messages">MCP</button><button data-tab="history">History</button><button data-tab="knowledge">Memory</button><button data-tab="tests">Tests</button></nav>
+<nav id="switcher"><button data-tab="live">Live tasks</button><button data-tab="network">Network</button><button data-tab="board">Kanban</button><button data-tab="inbox">Inbox</button><button data-tab="messages">MCP</button><button data-tab="history">History</button><button data-tab="knowledge">Memory</button><button data-tab="tests">Tests</button><button data-tab="settings">Project settings</button></nav>
 <div id="body"></div>
 </div></main>
 <section id="director">
@@ -241,15 +241,31 @@ const paths={
 const icon=(key,w=16)=>'<svg aria-hidden="true" class="ico" width="'+w+'" height="'+w+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[key]+'"/></svg>';
 let data={jobs:[],projects:[],events:[],roles:[]},pid='all',tab='live',focus='',mode='',folder='',source='',available=false;
 let fleet={scanning:true,tasks:[],devices:[]},filter='all',order='project',moving='',newFor='';
-const jby=id=>data.jobs.find(j=>j.id===id);
-const pby=id=>data.projects.find(p=>p.id===id);
+let jobIndex=new Map(),projectIndex=new Map(),byLead=new Map(),eventsByJob=new Map();
+const jby=id=>jobIndex.get(id);
+const pby=id=>projectIndex.get(id);
+function indexBoard(){
+ jobIndex=new Map(data.jobs.map(j=>[j.id,j]));
+ projectIndex=new Map(data.projects.map(p=>[p.id,p]));
+ const group=(rows,key)=>{
+  const result=new Map();
+  for(const row of rows){
+   const id=row[key];if(!id)continue;
+   if(!result.has(id))result.set(id,[]);
+   result.get(id).push(row);
+  }
+  return result;
+ };
+ byLead=group(data.jobs,'lead');
+ eventsByJob=group(data.events,'job');
+}
 const live=j=>['running','waiting','queued','paused','approval'].includes(j.status);
 const good=j=>['completed','passed'].includes(j.status);
 const time=t=>new Date(t).toLocaleTimeString('en-GB',{hour12:false});
 const date=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' · '+time(t).slice(0,5);
 const span=(j)=>j.started?((j.ended||Date.now())-j.started>60000?Math.floor(((j.ended||Date.now())-j.started)/60000)+'m ':'')+Math.floor(((j.ended||Date.now())-j.started)/1000%60)+'s':'';
 const shown=()=>data.jobs.filter(j=>!j.archived&&(pid==='all'||j.pid===pid));
-const label=s=>'<span class="label '+s+'">'+(s==='passed'||s==='completed'?icon('check',14):s==='waiting'||s==='queued'?icon('clock',13):'<i class="dot"></i>')+(s==='review'?'Review':s[0].toUpperCase()+s.slice(1))+'</span>';
+const label=s=>'<span class="label '+s+'">'+(s==='passed'||s==='completed'?icon('check',14):s==='waiting'||s==='queued'?icon('clock',13):'<i class="dot"></i>')+(s==='review'?'Needs your attention':s==='approval'?'Awaiting your approval':s[0].toUpperCase()+s.slice(1))+'</span>';
 function avatar(role){
  const i=Math.abs([...role].reduce((n,c)=>(31*n+c.charCodeAt(0))|0,0))%5,c=colors[i];
  const hat=['M3 9V4l4 3h6l4-3v5z','M5 8V4h2v2h2V3h2v3h2V4h2v4z','M5 7V4H3V2h3v2h1v3zm8 0V4h1V2h3v2h-2v3z','M3 7h2V5h2V3h10v2h-3v2z','M9 7V4H8V2h4v2h-1v3ZM1 10h2v5H1zm16 0h2v5h-2z'][i];

@@ -1,15 +1,16 @@
+import {direction} from './autonomy.mjs';
 // Sending and observation are separate. The local scheduler never runs a queued
 // desktop submission, even after a crash. Match the user item by client id only.
 export function sharedInput(j){
  const text=value=>({type:'text',text:value,text_elements:[]});
  const input=[text(j.brief)];
- if(j.phase==='ask')input.push(text('\n\n[Studio Board Director routing for project '+j.pid+'] Answer the user’s question from this conversation. Planning, design, reviews, checklists and ordinary replies never require the Studio Board plugin. Ignore earlier instructions to stop or reload for missing tools. Do not modify files or run commands. Only for explicit Studio Board agent management requests, use studio_board_list_projects and studio_board_list_agents, then studio_board_create_agents only for explicitly requested missing assignments after checking the project cap. Do not use Computer Use, UI automation, shell commands or database edits for agent management. If these tools are unavailable, explain only the action that could not be performed, never claim it succeeded, and still answer the rest.'));
+ if(j.phase==='ask')input.push(text('\n\n[Studio Board Director routing for project '+j.pid+'] Answer the user’s question from this conversation. Planning, design, reviews, checklists and ordinary replies never require the Studio Board plugin. Ignore earlier instructions to stop or reload for missing tools. Do not modify files or run commands. Only for explicit Studio Board agent management requests, use studio_board_list_projects and studio_board_list_agents, then studio_board_create_agents only for explicitly requested missing assignments after checking the project cap. Do not use Computer Use, UI automation, shell commands or database edits for agent management. If these tools are unavailable, explain only the action that could not be performed, never claim it succeeded, and still answer the rest. '+direction(JSON.parse(j.policy||'{}').autonomy)));
  return input;
 }
 export const relayed=j=>['sending','queued','responding'].includes(j?.bridge);
 export function mayRelay(j){
  const p=JSON.parse(j?.policy||'{}');
- if(['chat','edit','full'].includes(p.access)||j?.phase==='ask'&&p.askAccess==='chat')return false;
+ if(['chat','edit','guarded','full'].includes(p.access)||j?.phase==='ask'&&p.askAccess==='chat')return false;
  return !!(j?.saved&&j.thread&&j.follow&&!j.lead&&!j.source&&!j.changes&&!j.prior&&['ask','custom'].includes(j.phase));
 }
 // Return visible chat text only. Never export tools, internal prompts or attachments.

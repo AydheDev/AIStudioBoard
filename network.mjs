@@ -1,3 +1,4 @@
+import {member} from './team.mjs';
 // A finite set of detail levels keeps the type readable even on dense boards.
 // width, height, horizontal gap, vertical gap, section spacing
 export const levels=[
@@ -56,10 +57,10 @@ export function layout(jobs,deps,w,h,offset=0){
    const rank=(depth.get(parent.get(id))??-1)+1;
    depth.set(id,rank);(team[rank]??=[]).push(id);
   }
-  for(const ids of team)rows.push({ids,section:ids===team[0]?'Delegation':''});
+  for(const ids of team)rows.push({ids,section:ids===team[0]?'Project team':''});
  }
  if(singles.length)rows.push({ids:singles,section:'Assignments'});
- if(chats.length)rows.push({ids:chats,section:'Director chats'});
+ if(chats.length)rows.push({ids:chats,section:'Director'});
  function place(i){
   const [min,height,gap,dy]=levels[i],cols=Math.max(1,Math.floor((w-12+gap)/(min+gap)));
   const width=Math.max(1,Math.min(Math.floor(min*1.25),Math.floor((w-12+gap)/Math.min(cols,Math.max(...rows.map(r=>r.ids.length))))-gap));
@@ -105,6 +106,7 @@ export function explainWaits(jobs,deps,checks=[]){
  for(const d of deps)add(d.child,d.parent);
  const user=detail=>({who:'you',detail});
  function reason(j){
+  if(j.status==='review')return user(/diff .*--check|Git check failed/i.test(j.problem||'')?'Git stopped before testing. Inspect the saved changes and retry the Git check.':j.bridge==='locked'?'Retry this message when the other app releases the chat.':'This assignment stopped. Check the issue below before continuing.');
   if(j.status==='approval')return user(j.phase==='director'?'Approve or reject the proposed assignments.':j.phase==='wrap'?'Review the completed goal.':'Review the proposed merge.');
   if(j.status==='paused')return user(j.activity||'Resume or cancel this task.');
   if(!['waiting','queued'].includes(j.status))return;
@@ -127,28 +129,31 @@ export function explainWaits(jobs,deps,checks=[]){
  return jobs.map(j=>({...j,wait:reason(j)}));
 }
 
-// A saved Director chat has a job per attempt. Collapse only its Ask turns,
-// preserving the latest actionable job and all edges to earlier turns.
+// Network represents people, History represents assignments. Resolve aliases
+// after choosing the current assignment so older goals keep their reporting line.
 export function networkJobs(jobs,links){
- const chats=new Map(),aliases=new Map(),out=[];
+ const groups=new Map(),aliases=new Map(),out=[],heads=new Set();
+ const priority=j=>({running:5,approval:4,waiting:3,queued:2,paused:1})[j.status]||0;
+ const key=(j,id)=>JSON.stringify([j.pid,j.origin||j.pid,id]);
  for(const j of jobs){
-  if(j.phase!=='ask'||!j.thread||!j.saved){out.push(j);continue}
-  const key=JSON.stringify([j.pid,j.origin||j.pid,j.thread]);
-  const old=chats.get(key);
-  if(!old)chats.set(key,{head:j,first:j,ids:[j.id]});
-  else{
-   old.ids.push(j.id);
-   if(j.created>old.head.created)old.head=j;
-   if(j.created<old.first.created)old.first=j;
-  }
+  const id=member(j);
+  if(!id){out.push(j);heads.add(j.id);continue}
+  const k=key(j,id),g=groups.get(k);
+  if(!g){groups.set(k,{head:j,created:j.created,ids:[j.id]});continue}
+  g.ids.push(j.id);
+  if(priority(j)>priority(g.head)||priority(j)===priority(g.head)&&(j.created||0)>(g.head.created||0))g.head=j;
+  if(j.created<g.created)g.created=j.created;
  }
- for(const {head,first,ids} of chats.values()){
+ for(const {head,ids,created} of groups.values()){
+  heads.add(head.id);
   for(const id of ids)aliases.set(id,head.id);
-  out.push({...head,title:first.title});
+  const parent=member(head)==='manager'?'director':head.phase==='worker'||head.apiMember?'manager':null;
+  const lead=parent?groups.get(key(head,parent))?.head.id||head.lead:head.lead;
+  out.push({...head,created,lead,assignments:ids.length});
  }
  const ref=id=>aliases.get(id)??id;
  return {jobs:out.map(j=>({...j,lead:ref(j.lead),source:ref(j.source)})),
-  links:links.map(d=>({...d,parent:ref(d.parent),child:ref(d.child)})).filter(d=>d.parent!==d.child)};
+  links:links.filter(d=>heads.has(d.child)).map(d=>({...d,parent:ref(d.parent)})).filter(d=>d.parent!==d.child)};
 }
 export function networkView(host,{esc,icon,avatar,label,drawTask}){
  let offset=0,pan=null,signature='',lastW=0,lastH=0,current='',sections=[],deps=[],frame=0;
@@ -164,7 +169,7 @@ export function networkView(host,{esc,icon,avatar,label,drawTask}){
   (focused()?'M7 2v5H2m11-5v5h5M2 13h5v5m11-5h-5v5':'M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5')+'"/></svg>'+(focused()?'Restore':'Expand')+'</button></div></div>';
  function card(j,n){
   const wait=j.wait;
-  const info=[j.role,j.status,wait?.detail,j.title,[j.model,j.effort].filter(Boolean).join(' · '),j.activity].filter(Boolean).join('\n');
+  const info=[j.role,j.assignments>1?j.assignments+' assignments':'',j.status,wait?.detail,j.title,[j.model,j.effort].filter(Boolean).join(' · '),j.activity].filter(Boolean).join('\n');
   return '<button class="node" data-task="'+esc(j.id)+'" data-state="'+esc(j.status)+'" aria-label="'+esc(info)+'" style="left:'+n.x+'px;top:'+n.y+'px;width:'+n.w+'px;height:'+n.h+'px">'+
    '<span class="mapRole">'+avatar(j.role)+'<b>'+esc(j.role)+'</b>'+label(j.status)+'</span>'+
    '<span class="mapTitle">'+esc(wait&&n.h<96?'Waiting for '+wait.who:j.title)+'</span><small class="mapModel">'+(wait?'<span class="label '+j.status+'">'+esc('Waiting for '+wait.who)+'</span>':label(j.status))+'<span>'+esc(wait?'':[j.model,j.effort].filter(Boolean).join(' · '))+'</span></small>'+

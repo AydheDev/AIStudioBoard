@@ -318,3 +318,160 @@ test('Full access is bound to a project folder, survives settings changes and ca
  assert.throws(()=>requireGrant(s,p,policy));
  assert.throws(()=>createAgents(s,pid,[{key:'retry',role:'Worker',title:'Test',brief:'Run tests'}],[],id));
 });
+
+import {initializeTeam,currentThread,roster,bindMember,openedChat,occupied,contextFull,retire,handover} from './team.mjs';
+test('existing Director wins migration, Ask and Delegate share it, manual reset survives older wrap',t=>{
+ const {s}=fixture(t);
+ const create=phase=>s.create('lab','Studio Director','T','B',null,phase,null,{cap:2});
+ const first=create('ask'),old=create('wrap');
+ s.q("UPDATE jobs SET saved=1,thread=id,status='completed'");
+ initializeTeam(s);
+ const id=create('route'),goal=bindMember(s,s.job(id));
+ assert.equal(goal.thread,first);
+ assert.equal(goal.follow,first);
+ s.q("UPDATE jobs SET phase='wrap',status='waiting' WHERE id=?",id);
+ const question=s.job(create('ask'));
+ assert.equal(occupied(s,question),false);
+ assert.equal(bindMember(s,question).thread,first);
+ s.q("UPDATE jobs SET status='running' WHERE id=?",question.id);
+ assert.equal(occupied(s,goal),true);
+ const fresh=create('ask');
+ s.q('UPDATE jobs SET freshChat=1 WHERE id=?',fresh);
+ assert.equal(bindMember(s,s.job(fresh)).thread,null);
+ openedChat(s,s.job(fresh),'replacement');
+ openedChat(s,s.job(old),old);
+ initializeTeam(s);
+ assert.equal(currentThread(s,'lab'),'replacement');
+ assert.equal(bindMember(s,s.job(create('route'))).thread,'replacement');
+ assert.equal(s.job(first).thread,first);
+});
+test('successive plans reuse real manager and worker threads without reusing permissions, model or task IDs',t=>{
+ const {s}=fixture(t);initializeTeam(s);
+ const start=()=>s.create('lab','Project manager','Plan','Review',null,'director',null,{cap:3});
+ const first=start();
+ openedChat(s,s.job(first),'manager-chat');
+ const planFor=(id,tasks)=>{s.q("UPDATE jobs SET status='running' WHERE id=?",id);return s.communicate(id,'assign_work',{tasks})};
+ planFor(first,[task('Art & QA')]);
+ const [art]=s.expand(first,'go',()=>({model:'large',policy:'{"access":"full"}'}));
+ openedChat(s,s.job(art),'art-chat');
+ s.q("UPDATE jobs SET status='completed'");
+ const next=start();
+ assert.equal(bindMember(s,s.job(next)).thread,'manager-chat');
+ assert.throws(()=>planFor(next,[task('Audio')]),/newRoleReason/);
+ planFor(next,[task('art and QA'),{...task('Audio',[1]),newRoleReason:'Need sound engineering'}]);
+ const [again,sound]=s.expand(next,'go',()=>({model:'small',policy:'{"access":"read"}'}));
+ const j=bindMember(s,s.job(again));
+ assert.equal(j.thread,'art-chat');assert.equal(j.follow,art);assert.equal(j.lead,next);
+ assert.equal(j.model,'small');assert.equal(JSON.parse(j.policy).access,'read');
+ assert.deepEqual(s.parents(sound).map(x=>x.id),[again]);
+ assert.deepEqual(roster(s,'lab').sort(),['Art & QA','Audio']);
+ assert.equal(bindMember(s,s.job(sound)).thread,null);
+ const other=s.create(s.addProject('Other'),'Art & QA','T','B',null,'worker');
+ assert.equal(bindMember(s,s.job(other)).thread,null);
+ s.q("UPDATE jobs SET status='running' WHERE id=?",sound);
+ assert.ok(occupied(s,s.job(s.create('lab','Audio','T','B',null,'worker'))));
+});
+test('only terminal context exhaustion rotates with bounded history, never replaying tools',t=>{
+ const {s}=fixture(t);initializeTeam(s);
+ const ask=()=>s.job(s.create('lab','Studio Director','Q','B',null,'ask'));
+ const a=ask();openedChat(s,a,'original');
+ s.q("UPDATE jobs SET status='completed',result=?,usage=9999999 WHERE id=?",'remember this'+'x'.repeat(5000),a.id);
+ const b=bindMember(s,ask());
+ assert.equal(b.thread,'original');
+ assert.ok(contextFull('contextWindowExceeded'));
+ assert.ok(contextFull('Your input exceeds the context window of this model.'));
+ for(const problem of ['thread is locked','timeout','token quota exceeded','model unavailable'])assert.equal(contextFull(problem),false);
+ assert.ok(retire(s,b,false));
+ const replacement=bindMember(s,s.job(b.id));
+ assert.equal(replacement.thread,null);
+ assert.match(handover(s,replacement),/remember this/);assert.ok(handover(s,replacement).length<1400);
+ openedChat(s,replacement,'second');
+ const c=bindMember(s,ask());
+ assert.equal(c.thread,'second');assert.equal(retire(s,c,true),false);
+ assert.equal(s.job(c.id).thread,'second');
+ assert.equal(bindMember(s,ask()).handover,'second');
+ assert.equal(s.job(a.id).thread,'original');
+});
+
+import {direction,autonomyLevel,autonomyLevels} from './autonomy.mjs';
+test('autonomy is a project preference shared by Ask and Delegate, independent of authorization',t=>{
+ const {s,prefs,dir}=fixture(t);
+ const other=s.addProject('Other');
+ assert.equal(autonomyLevels.length,5);
+ for(const [i,[key]] of autonomyLevels.entries()){
+  prefs.put('lab',{autonomy:key,limit:4});
+  const p=settings(s,dir).read('lab');
+  assert.equal(autonomyLevel(p.autonomy),i+1);
+  for(const kind of ['ask','goal']){
+   const policy=requestPolicy(p,kind,{budget:5,autonomy:'semi'});
+   assert.equal(policy.autonomy,key);
+   assert.equal(policy.writes,false);
+   assert.equal(requestAccess({kind,delivery:'read'},policy),'read');
+  }
+  assert.equal(prefs.read(other).autonomy,'semi');
+ }
+ assert.match(direction('auto'),/no safe path/);
+ assert.throws(()=>prefs.put('lab',{autonomy:'unsafe'}));
+});
+
+test('two assignments for one role queue behind the same writer before a thread ID exists',t=>{
+ const {s}=fixture(t);initializeTeam(s);
+ const id=s.create('lab','Manager','Plan','B',null,'director',null,{cap:2});
+ s.q("UPDATE jobs SET status='running' WHERE id=?",id);
+ s.communicate(id,'assign_work',{tasks:[task('Audio'),task('audio')]});
+ const [a,b]=s.expand(id,'ok');
+ s.q("UPDATE jobs SET status='running' WHERE id=?",a);
+ assert.ok(occupied(s,s.job(b)));
+ openedChat(s,s.job(a),'audio-session');
+ s.q("UPDATE jobs SET status='completed' WHERE id=?",a);
+ assert.equal(occupied(s,s.job(b)),false);
+ assert.equal(bindMember(s,s.job(b)).thread,'audio-session');
+ const api=s.create('lab','AUDIO','Follow-up','C');
+ s.q('UPDATE jobs SET apiMember=1 WHERE id=?',api);
+ assert.equal(bindMember(s,s.job(api)).thread,'audio-session');
+});
+
+import {selectDirector,rememberAccess,chatPermission} from './team.mjs';
+test('Director chat permissions follow the selection across reopen and context rollover',t=>{
+ const {s}=fixture(t);initializeTeam(s);
+ const ask=()=>s.job(s.create('lab','Director','Q','B',null,'ask'));
+ rememberAccess(s,'lab','guarded');
+ const first=ask();openedChat(s,first,'main');
+ assert.equal(chatPermission(s,'lab'),'guarded');
+ const other=ask();openedChat(s,other,'old');
+ selectDirector(s,other.id,'lab');
+ rememberAccess(s,'lab','chat');
+ assert.throws(()=>selectDirector(s,first.id,'wrong'));
+ selectDirector(s,first.id,'lab');initializeTeam(s);
+ assert.equal(chatPermission(s,'lab'),'guarded');
+ const b=bindMember(s,ask());retire(s,b,false);
+ openedChat(s,bindMember(s,s.job(b.id)),'next');
+ assert.equal(chatPermission(s,'lab'),'guarded');
+ assert.equal(chatPermission(s,'lab','old'),'chat');
+ assert.throws(()=>selectDirector(s,first.id,'lab'));
+ assert.equal(requestAccess({kind:'ask',type:'new',delivery:'guarded'},{}),'guarded');
+ assert.throws(()=>requestAccess({kind:'goal',type:'new',delivery:'guarded',share:true},{}));
+ assert.equal(mayRelay({...b,policy:'{"access":"guarded"}'}),false);
+});
+
+test('Git surfaces the offending line, keeps the staged work and accepts the corrected candidate',t=>{
+ const {path,s,pid,prefs}=fixture(t,true);
+ git(path,['config','user.name','Test']);git(path,['config','user.email','test@example.invalid']);
+ git(path,['config','commit.gpgsign','false']);git(path,['config','core.whitespace','trailing-space']);
+ const cfg={target:git(path,['branch','--show-current']),writes:true,availability:'available',sparse:'@root',test:'["node","--version"]',fullTest:false};
+ prefs.put(pid,cfg);
+ const policy={...cfg,access:'guarded',delivery:'goal'},base=revision(path);
+ const id=s.create(pid,'Director','Edit','Add file',null,'ask',null,{policy:JSON.stringify(policy),revision:base});
+ const tree=workspace(path,s.job(id),cfg);
+ s.q("UPDATE jobs SET status='running',changes=? WHERE id=?",JSON.stringify(tree),id);
+ const file=join(tree.path,'motion.gd');
+ writeFileSync(file,'var speed = 4   \n');
+ assert.throws(()=>commitChanges(path,s.job(id),cfg),/Git check failed.*motion\.gd:1:/);
+ assert.equal(revision(path),base);
+ writeFileSync(file,'var speed = 4\n');
+ const c={...commitChanges(path,s.job(id),cfg),rechecked:true,checkId:'check',stage:'approval'};
+ const j={...s.job(id),changes:JSON.stringify(c),status:'approval'};
+ const passed={task:id,pid,id:'check',revision:c.commit,status:'passed'};
+ assert.equal(gate(j,passed,cfg),'approval');
+ assert.equal(integrate(path,j,cfg,passed,true).approval,'owner');
+});

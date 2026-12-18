@@ -6,6 +6,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  page.setDefaultTimeout(4500);
  page.on('pageerror',e=>console.log('pageerror',e.stack));
  const read=p=>fs.readFileSync(p,'utf8');
+ assert.match(read('Program.cs'),/if\(type is [^\n]*"projectAutonomy"/,'Windows must forward the project slider to the engine');
  const html=read('app.html').replace('/*live.css*/',()=>read('live.css')+'\n'+read('studio.css')).replace('/*live.js*/',()=>['answers.cjs','live.js','studio.js'].map(read).join('\n'));
  await page.evaluate(()=>{window.__studioTestQueue=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:m=>window.__studioTestQueue.push(m),addEventListener:(k,f)=>window.receive=m=>f({data:m})}});
  await page.setContent(html);
@@ -14,7 +15,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  const jobs=[{...job,id:'g',phase:'wrap',thread:'g',status:'approval',created:4},{...job,id:'b',created:2,follow:'a'},{...job,id:'a'}];
  await page.evaluate(({settings,jobs})=>{
   receive({type:'monitor',tasks:[],devices:[],models:[{id:'test',default:true,efforts:['low','medium','high']},{id:'small',efforts:['low','medium']}]});
-  receive(window.snapshot={type:'board',jobs,projects:[{id:'project1',name:'Example',path:'C:/project',settings:{...settings,writes:false}}],roles:[],preferences:settings,events:[],deps:[],cli:true,memory:[],hidden:[],checks:[]});
+  receive(window.snapshot={type:'board',jobs,projects:[{id:'project1',directorThread:'thread1',name:'Example',path:'C:/project',settings:{...settings,writes:false}}],roles:[],preferences:settings,events:[],deps:[],cli:true,memory:[],hidden:[],checks:[]});
   receive({type:'chatHistory',thread:'thread1',turns:[{id:'t',brief:'From desktop',result:'External reply',created:3,status:'completed'}]});
  },{jobs,settings});
  const messages=()=>page.evaluate(()=>window.__studioTestQueue);
@@ -35,7 +36,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
   const req=(await messages()).at(-1);
   assert.equal(req.type,'projectAccess');assert.equal(req.enabled,enabled);assert.equal(req.pid,'project1');
   await page.evaluate(m=>{
-   window.snapshot.projects[0].fullAccess=m.enabled;receive(window.snapshot);receive(m);
+   window.snapshot.projects[0].fullAccess=m.enabled;window.snapshot.projects[0].directorAccess=m.level;receive(window.snapshot);receive(m);
   },req);
  };
  await changeAccess('full',true);
@@ -78,12 +79,23 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  const resized=await width();assert.ok(resized>initial+150);
  await page.click('#chatExpand');assert.equal(await width(),1520);await page.keyboard.press('Escape');assert.equal(await width(),resized);
  await page.click('[data-tab="network"]');
- await page.waitForSelector('.node');assert.equal(await page.locator('.node').count(),2);
+ await page.waitForSelector('.node');assert.equal(await page.locator('.node').count(),1);
  await page.click('.node[data-task="g"]');console.log('inspector',await page.locator('#toast').textContent());
  await page.click('[data-revise="g"]');await page.fill('#feedback','Revise the plan');await page.click('#submit');
  assert.ok((await messages()).some(m=>m.type==='revise'&&m.body==='Revise the plan'&&m.attempt===0));
  await page.evaluate(()=>receive({type:'accepted',action:'revise'}));
  await page.click('#inspect [data-act="close"]');await page.click('[data-tab="live"]');
+ await page.click('[data-tab="tests"] + [data-tab="settings"]');
+ assert.equal(await page.inputValue('#autonomy-project1'),'3');
+ await page.focus('#autonomy-project1');await page.keyboard.press('End');
+ assert.equal(await page.getAttribute('#autonomy-project1','aria-valuetext'),'Blockers only');
+ assert.ok((await messages()).some(m=>m.type==='projectAutonomy'&&m.pid==='project1'&&m.autonomy==='auto'));
+ await page.evaluate(()=>{
+   window.snapshot.projects[0].settings.autonomy='auto';receive(window.snapshot);
+ });
+ assert.equal(await page.locator('#suggested button').count(),0);
+ assert.equal(await page.inputValue('#autonomy-project1'),'5');
+ await page.click('[data-tab="live"]');
  await page.click('#modelButton');
  await page.selectOption('#chatModel','small');
  assert.equal(await page.getAttribute('#effortSlider','max'),'1');
@@ -97,7 +109,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.fill('#request','Draft request');
  await page.selectOption('#intent','goal');
  assert.equal(await page.locator('#chatModel').count(),0);
- assert.equal(await page.inputValue('#chatDelivery'),'read');
+ assert.equal(await page.inputValue('#chatDelivery'),'chat');
  await permission('chat');
  await page.click('#send');
  assert.equal(await page.inputValue('#delivery'),'chat');
@@ -107,6 +119,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.click('#send');
  assert.equal(await page.inputValue('#delivery'),'milestone');
  assert.equal(await page.inputValue('#budget'),'5');
+ assert.equal(await page.locator('#formAutonomy').count(),0);
  assert.equal(await page.locator('#model').count(),0);
  await page.selectOption('#kind','ask');
  assert.equal(await page.inputValue('#formModel'),'small');
@@ -118,7 +131,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.selectOption('#intent','ask');
  assert.equal(await page.inputValue('#chatModel'),'small');
  assert.equal(await page.inputValue('#chatEffort'),'low');
- assert.equal(await page.inputValue('#chatAccess'),'chat');
+ assert.equal(await page.inputValue('#chatAccess'),'edit');
  await permission('read');
  await page.fill('#request','Another question');await page.click('#send');
  assert.ok((await messages()).some(m=>m.type==='new'&&m.thread==='thread1'&&m.share===true&&m.overrides.askModel==='small'&&m.overrides.askEffort==='low'&&m.overrides.askAccess==='read'&&!m.overrides.budget));
@@ -127,6 +140,26 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  assert.ok(await page.locator('#shareRow').isHidden());
  await page.fill('#request','Prepare a change');await page.click('#send');
  assert.ok((await messages()).some(m=>m.type==='new'&&m.kind==='ask'&&m.thread==='thread1'&&m.share===false&&m.delivery==='goal'));
+ await page.evaluate(()=>{
+  receive({type:'accepted',action:'new',projectId:'project1',focus:'b'});
+  receive({...window.snapshot,projects:window.snapshot.projects.map(p=>({...p,directorThread:'g'}))});
+ });
+ await permission('read');
+ await page.fill('#request','Question after delegation');await page.click('#send');
+ assert.ok((await messages()).some(m=>m.type==='new'&&m.kind==='ask'&&m.follow==='g'&&m.thread==='g'));
+ await page.evaluate(()=>{
+   receive({type:'accepted',action:'new',projectId:'project1',focus:'g'});
+   window.snapshot.projects[0].directorThread='g';receive(window.snapshot);
+ });
+ await permission('guarded');
+ assert.ok((await messages()).some(m=>m.type==='directorAccess'&&m.level==='guarded'&&m.thread==='g'));
+ await page.selectOption('#intent','goal');assert.equal(await page.inputValue('#chatDelivery'),'guarded');
+ await page.evaluate(()=>{
+   window.snapshot.jobs[0].status='running';window.snapshot.jobs[0].turnId='live-turn';receive(window.snapshot);
+ });
+ assert.equal(await page.textContent('#send'),'Steer');
+ await page.fill('#request','Continue');await page.click('#send');
+ assert.ok((await messages()).some(m=>m.type==='steer'&&m.id==='g'&&m.turnId==='live-turn'));
  console.log('UI smoke passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

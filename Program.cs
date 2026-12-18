@@ -270,7 +270,7 @@ public sealed class StudioWindow : Form
                 if(dialog.ShowDialog(this)==DialogResult.OK)Post(new {type="folder",path=dialog.SelectedPath,name=Path.GetFileName(dialog.SelectedPath)});
                 return;
             }
-            if(type is "add" or "pilot" or "new" or "sync" or "cancel" or "move" or "settings" or "projectAccess" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "chatHistory" or "revise"){
+            if(type is "add" or "pilot" or "new" or "sync" or "cancel" or "move" or "settings" or "directorAccess" or "recheckGit" or "selectDirector" or "projectAutonomy" or "projectAccess" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "chatHistory" or "revise"){
                 if(!running||worker.HasExited)throw new IOException();
                 worker.StandardInput.WriteLine(msg.GetRawText());
             }

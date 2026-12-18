@@ -146,7 +146,7 @@ export function monitor(exe,onChange,onModels=()=>{}){
     createInterface({input:c.stdout,crlfDelay:Infinity}).on('line',line=>{
       try{const m=JSON.parse(line);if(c===proc)requests.get(m.id)?.(m.result,!!m.error)}catch{}
     });
-    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.9'},capabilities:{experimentalApi:true}});
+    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.10'},capabilities:{experimentalApi:true}});
     send({method:'initialized',params:{}});
     base=await realpath(join(process.env.CODEX_HOME||join(homedir(),'.codex'),'sessions')).catch(()=>null);
     const models=await req('model/list',{limit:100}).catch(()=>null);

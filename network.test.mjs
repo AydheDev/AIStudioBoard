@@ -57,17 +57,17 @@ test('missing leads, cycles and shared dependencies preserve each card and valid
  ]);
 });
 
-test('five Ask attempts, one delegated Director and one manager produce three nodes',()=>{
+test('legacy Ask attempts and delegation share one Director above the manager',()=>{
  const turns=jobs(5).map((j,i)=>({...j,created:i,title:'Question '+i,phase:'ask',saved:1,pid:'p',thread:'setup',status:i===2||i===3?'review':'completed'}));
  const goal={id:'goal',phase:'wrap',thread:'delegation',pid:'p'},manager={id:'manager',phase:'director',lead:'goal',pid:'p'};
  const input=[...turns,goal,manager];
  const graph=networkJobs(input,[{parent:'j1',child:'goal'},{parent:'j2',child:'j3'}]);
- assert.equal(graph.jobs.length,3);
- assert.equal(graph.jobs.find(j=>j.id==='j4').title,'Question 0');
- assert.equal(graph.jobs.find(j=>j.id==='manager').lead,'goal');
- assert.deepEqual(graph.links,[{parent:'j4',child:'goal'}]);
+ assert.equal(graph.jobs.length,2);
+ assert.equal(graph.jobs.find(j=>j.id==='j4').assignments,6);
+ assert.equal(graph.jobs.find(j=>j.id==='manager').lead,'j4');
+ assert.deepEqual(graph.links,[]);
  assert.equal(input.length,7);
- assert.equal(networkJobs([...input.reverse(),{...turns[0],id:'other',thread:'fresh'}],[]).jobs.length,4);
+ assert.equal(networkJobs([...input.reverse(),{...turns[0],id:'other',thread:'fresh'}],[]).jobs.length,2);
 });
 
 test('distinguish prerequisites, user approval, tests and remote replies',()=>{
@@ -94,4 +94,20 @@ test('delegation hierarchy stays stable across updates and wrap widths',()=>{
   assert.ok(y('root')<y('manager')&&y('manager')<y('j0')&&y('j3')<y('chat'));
   assert.deepEqual(g.nodes,layout(items.slice().reverse(),[],w,650).nodes);
  }
+});
+
+test('repeated goals grow one project hierarchy and retain active work and distinct specialists',()=>{
+ const turns=[
+  ['a','ask'],['d1','wrap'],['m1','collect','d1'],['w1','worker','m1','QA'],['w2','worker','m1','Art'],
+  ['d2','wrap'],['m2','director','d2'],['w3','worker','m2','qa'],['w4','worker','m2','Audio'],['b','ask']
+ ].map(([id,phase,lead,role],created)=>({pid:'p',id,phase,lead,role,created,status:id==='d2'?'waiting':id==='m2'?'running':'completed'}));
+ const others=[{...turns[0],pid:'x',id:'other'},{...turns[3],phase:'custom',id:'independent'}];
+ const g=networkJobs([...turns,...others],[{parent:'w2',child:'w1'},{parent:'w3',child:'w4'}]);
+ const nodes=new Map(g.jobs.map(j=>[j.id,j]));
+ assert.equal(nodes.size,7);
+ assert.equal(nodes.get('m2').lead,'d2');
+ for(const id of ['w2','w3','w4'])assert.equal(nodes.get(id).lead,'m2');
+ assert.deepEqual(g.links,[{parent:'w3',child:'w4'}]);
+ assert.equal(nodes.get('w3').created,3);
+ assert.equal(turns[4].lead,'m1');
 });
