@@ -82,7 +82,13 @@ export function filePicker({notify,esc}){
    if(b.hasAttribute('data-remove-index'))set(k,get(k).filter((_,i)=>i!==Number(b.dataset.removeIndex)));
    else {picker.dataset.dest=k;picker.click()}
   };
-  picker.onchange=()=>{add(picker.dataset.dest,[...picker.files]);picker.value=''};
+  picker.onchange=()=>{
+   const dest=picker.dataset.dest??el.dataset.fileKey;
+   delete picker.dataset.dest;
+   if(!el.readOnly&&dest===el.dataset.fileKey)add(dest,[...picker.files]);
+   else notify('Chat changed. Select the files in the intended chat.');
+   picker.value='';
+  };
   el.addEventListener('paste',e=>{
    if(el.readOnly||!e.clipboardData)return;
    const k=el.dataset.fileKey,files=[...e.clipboardData.files],body=e.clipboardData.getData('text/plain');
