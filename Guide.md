@@ -1,4 +1,12 @@
-# Studio Board 0.6.7 for Windows x64
+# Studio Board 0.6.8 for Windows x64
+
+## 0.6.8 • Composer and guided setup
+
+Use the permissions button at the lower left of the Director composer to choose Chat only, Read files or Edit with approval. If editing is unavailable, select Edit with approval to open setup. Choose a local Git repository with a commit and a checked-out branch. Review the detected branch and specify editable folders. Use @root for top-level files and add folders such as scripts and scenes as needed. Save to select editing for this request. The draft remains in the composer.
+
+The basic Git check looks for whitespace errors and conflict markers on a candidate commit. It does not run a build, a game or any project tests. Keep a configured project test command when available. The board still requires approval before merging.
+
+Open the model button next to Send to choose an Ask model and move its reasoning slider. Delegate uses the same button for the five-step team budget.
 
 ## 0.6.7 • Request controls
 

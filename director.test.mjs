@@ -9,6 +9,7 @@ import {choose,requestPolicy,defaults,revision,git,inWindow,validate,settings} f
 import {workspace,commitChanges,gate,integrate} from './integration.mjs';
 import {editInTree} from './files.mjs';
 import {requestAccess} from './policy.mjs';
+import {accessSetup} from './access.mjs';
 import {sessionArgs} from './session.mjs';
 import {mayRelay} from './shared.mjs';
 import {launcher} from './checks.mjs';
@@ -251,4 +252,37 @@ test('Ask edits an approved new directory in a README-only checkout and requires
  assert.equal(revision(path),base);
  assert.equal(integrate(path,j,cfg,passed,true).approval,'owner');
  assert.equal(git(path,['show','HEAD:game/main.txt']),'hello');
+});
+
+test('guided setup detects branch and saves only after validation without losing overrides',t=>{
+ const {s,prefs,path,pid}=fixture(t,true);
+ prefs.put(pid,{budget:5,askEffort:'low'});
+ const inspect=accessSetup(s,prefs,{pid});
+ assert.equal(inspect.branch,git(path,['branch','--show-current']));
+ assert.equal(inspect.sparse,'@root');
+ const enable={...inspect,pid,folder:path,save:true,check:'git',sparse:'@root, scripts, scenes'};
+ assert.throws(()=>accessSetup(s,prefs,{...enable,sparse:'../bad'}));
+ assert.throws(()=>accessSetup(s,prefs,{...enable,branch:'stale'}));
+ assert.equal(prefs.read(pid).writes,false);
+ assert.ok(accessSetup(s,prefs,enable).saved);
+ const cfg=prefs.read(pid);
+ assert.equal(cfg.target,inspect.branch);assert.equal(cfg.writes,true);
+ assert.equal(cfg.budget,5);assert.equal(cfg.askEffort,'low');
+ assert.equal(cfg.availability,'available');
+ const [gitName,...args]=JSON.parse(cfg.test);
+ assert.equal(gitName,'git');assert.equal(git(path,args),'');
+});
+test('unlinked project setup preserves an existing check and requires review of changed settings',t=>{
+ const {s,prefs,path}=fixture(t,true);
+ const pid=s.addProject('New project');
+ const inspect=accessSetup(s,prefs,{pid,folder:path});
+ assert.ok(!s.project(pid).path);
+ const enable={...inspect,pid,folder:path,save:true,check:'existing'};
+ prefs.put(pid,{test:'["node","--version"]'});
+ assert.throws(()=>accessSetup(s,prefs,enable));
+ assert.ok(!s.project(pid).path);
+ accessSetup(s,prefs,{...enable,existing:prefs.read(pid).test});
+ assert.equal(s.project(pid).path,path);
+ assert.equal(prefs.read(pid).availability,'request');
+ assert.equal(prefs.read(pid).test,'["node","--version"]');
 });

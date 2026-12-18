@@ -5,7 +5,7 @@ import {revision,git,inWindow} from './policy.mjs';
 import {isAbsolute,join} from 'node:path';
 import {realpathSync,existsSync} from 'node:fs';
 
-function command(text){
+export function command(text){
  const [app,...args]=JSON.parse(text);
  const file=app==='node'||app==='node.exe'?process.execPath:isAbsolute(app)?app:
    (process.env.PATH||'').split(';').filter(isAbsolute).map(x=>join(x,app.replace(/\.exe$/i,'')+'.exe')).find(existsSync);

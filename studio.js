@@ -105,7 +105,7 @@ function updateIntent(){
  $('send').disabled=!!review||!!pending||!available||(!running&&!fleet.models?.length)||!!lastSent||!!pendingSteer||!!pendingReply;
  $('request').readOnly=!!lastSent||!!pendingSteer;
  $('intent').disabled=$('target').disabled=!!lastSent||!!pendingSteer;
- $('using').textContent=running?'Current turn':mode==='goal'?'Manager selects models':val('chatModel')||'Default model';
+ composeLabels(mode==='goal',running);
  drawHints();
 }
 $('shareChat').onchange=()=>{
@@ -128,6 +128,149 @@ function effortOptions(model,selected){
  const m=model?catalog.find(x=>x.id===model):catalog.find(x=>x.default)||catalog[0];
  return opts([['','Default'],...(m?.efforts||[]).map(x=>[x,x])],selected);
 }
+const accessNames={chat:'Chat only',read:'Read files',edit:'Edit with approval',goal:'Edit with approval',milestone:'Milestone approval'};
+function modelCatalogEntry(){
+ const models=fleet.models||[];
+ return val('chatModel')?models.find(m=>m.id===val('chatModel')):models.find(m=>m.default)||models[0];
+}
+function modelSlider(selected){
+ const m=modelCatalogEntry(),levels=m?.efforts||[];
+ const value=levels.includes(selected)?selected:'';
+ $('chatEffort').value=value;
+ const current=value||m?.effort||levels[0];
+ const at=Math.max(0,levels.indexOf(current));
+ $('effortScale').innerHTML=levels.length?'<label class="budget"><span class="between">Reasoning <output id="effortLabel"></output></span>'+
+ '<input id="effortSlider" aria-label="Reasoning effort" type="range" min="0" step="1" max="'+(levels.length-1)+'" value="'+at+'" '+(levels.length===1?'disabled':'')+'>'+
+ '<span class="between"><span>'+esc(levels[0])+'</span><span>'+esc(levels.at(-1))+'</span></span></label>':'<p class="finePrint">Uses the model default.</p>';
+ if(!levels.length)return;
+ const slider=$('effortSlider');
+ function labelLevel(){
+  const text=val('chatEffort')||'Default · '+current;
+  $('effortLabel').textContent=text;slider.setAttribute('aria-valuetext',text);
+ }
+ slider.oninput=()=>{
+  $('chatEffort').value=levels[Number(slider.value)];labelLevel();
+  askDrafts.set(dockPid,askValues('chat'));updateIntent();
+ };
+ labelLevel();
+}
+function composeChoices(p,goal){
+ const popup=$('requestBudget'),v=askDrafts.get(p.id)||p.settings;
+ popup.innerHTML=goal?'<strong class="popTitle">Delegate</strong>'+budgetLine('chatBudget',drafts.get(p.id)??p.settings.budget)+'<p class="finePrint">The manager chooses a model for each specialist.</p>':
+ '<label class="popTitle" for="chatModel">Model</label><select id="chatModel">'+modelMenu({model:v.askModel||''})+'</select><input type="hidden" id="chatEffort"><div id="effortScale"></div>';
+ const id=goal?'chatDelivery':'chatAccess',choice=goal?deliveryDrafts.get(p.id):v.askAccess;
+ const blocked=editBlocker(p);
+ const value=(!blocked||['read','chat'].includes(choice))&&choice||'read';
+ const items=[['chat','Use the conversation or brief only.'],['read','Inspect files without changing them.'],[goal?'goal':'edit',blocked?'Set up edits for this project…':'Review the diff before each merge.']];
+ if(goal&&!blocked)items.push(['milestone','Review milestone changes before merge.']);
+ $('accessPop').innerHTML='<strong class="popTitle">Permissions</strong><input type="hidden" id="'+id+'" value="'+esc(value)+'">'+
+ items.map(([key,description])=>'<button type="button" data-permission="'+key+'"><span>'+accessNames[key]+'<small>'+esc(description)+'</small></span><b class="checkMark" aria-hidden="true"></b></button>').join('')+
+ (blocked?'<p class="finePrint">'+esc(blocked)+'</p>':btn('configure',p.id,icon('settings',14)+' Project access settings'));
+ if(!goal)modelSlider(v.askEffort);
+}
+function composeLabels(goal,running){
+ const key=val(goal?'chatDelivery':'chatAccess')||'read';
+ const title=goal?budgetNames[Number(val('chatBudget')||3)]:[val('chatModel')||'Auto',val('chatEffort')].filter(Boolean).join(' · ');
+ for(const [id,name,symbol] of [['accessButton',accessNames[key],'shield'],['modelButton',title,'settings']]){
+  const el=$(id);el.hidden=!!running;el.disabled=!!lastSent||!!pendingSteer;
+  if(el.title!==name){
+   el.title=name;el.setAttribute('aria-label',(id==='accessButton'?'Permissions, ':'Model and reasoning, ')+name);
+   el.innerHTML=icon(symbol,14)+'<span>'+esc(name)+'</span>'+icon('down',12);
+  }
+ }
+ for(const b of $('accessPop').querySelectorAll('[data-permission]')){
+  const checked=b.dataset.permission===key;
+  b.setAttribute('aria-pressed',String(checked));b.querySelector('b').textContent=checked?'✓':'';
+ }
+}
+function positionPop(pop,button){
+ const rect=button.getBoundingClientRect();
+ pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,rect.left))+'px';
+ pop.style.top=Math.max(8,rect.top-pop.offsetHeight-8)+'px';
+}
+for(const [id,anchor] of [['requestBudget','modelButton'],['accessPop','accessButton']]){
+ const el=$(id);
+ el.addEventListener('toggle',()=>{if(el.matches(':popover-open'))positionPop(el,$(anchor))});
+ new ResizeObserver(()=>{if(el.matches(':popover-open'))positionPop(el,$(anchor))}).observe(el);
+ window.addEventListener('resize',()=>{if(el.matches(':popover-open'))positionPop(el,$(anchor))});
+}
+function selectPermission(value){
+ const goal=val('intent')==='goal';
+ $(goal?'chatDelivery':'chatAccess').value=value;
+ if(goal)deliveryDrafts.set(dockPid,value);else askDrafts.set(dockPid,askValues('chat'));
+ updateIntent();
+}
+$('accessPop').onclick=e=>{
+ const b=e.target.closest('[data-permission]');if(!b)return;
+ const choice=b.dataset.permission;
+ $('accessPop').hidePopover();
+ if(!['read','chat'].includes(choice)&&editBlocker(pby(dockPid)))return startSetup(dockPid,'dock');
+ selectPermission(choice);$('request').focus();
+};
+
+let editSetup=null,setupSequence=0;
+function startSetup(id,source){
+ const p=pby(id);if(!p)return;
+ if($('accessPop').matches(':popover-open'))$('accessPop').hidePopover();
+ editSetup={id,source,goal:val('intent')==='goal',task:opened};
+ $('setupTitle').textContent='Set up edits · '+p.name;
+ $('setupFields').hidden=true;$('setupSave').disabled=true;
+ $('setupPath').textContent=p.path||'Choose a local Git repository with at least one commit.';
+ $('setupPick').hidden=!!p.path||id==='lab';
+ $('setupError').textContent=id==='lab'?'QA Playground is for practice. Select your project in the composer first.':'';
+ $('accessSetup').showModal();
+ if(p.path)inspectAccess(p.path);
+}
+function inspectAccess(path){
+ $('setupPath').textContent=path;$('setupFields').hidden=true;$('setupSave').disabled=true;
+ $('setupError').textContent='Checking the repository…';
+ editSetup.request=++setupSequence;
+ rpc('accessSetup',{pid:editSetup.id,request:editSetup.request,folder:path});
+}
+function checkDetails(){
+ const git=val('setupCheck')==='git';
+ $('setupCheckInfo').textContent=git?'Git checks the commit for whitespace errors and conflict markers. It does not run the project or verify gameplay.':
+ 'Runs your configured command as your Windows user. Only enable it for a trusted project. '+editSetup.existing;
+}
+$('setupCheck').onchange=checkDetails;
+$('setupPick').onclick=()=>rpc('pick');
+$('setupCancel').onclick=()=>$('accessSetup').close();
+$('accessSetup').onclose=()=>{editSetup=null};
+$('setupForm').onsubmit=e=>{
+ e.preventDefault();
+ if(!editSetup||$('setupSave').disabled)return;
+ $('setupSave').disabled=true;$('setupError').textContent='Checking your settings…';
+ const {id,path,branch,existing}=editSetup;
+ editSetup.request=++setupSequence;
+ rpc('accessSetup',{pid:id,request:editSetup.request,folder:path,branch,existing,save:true,sparse:val('setupScope'),check:val('setupCheck')});
+};
+function onAccessSetup(m){
+ if(!editSetup||!$('accessSetup').open||m.pid!==editSetup.id||m.request!==editSetup.request)return;
+ $('setupError').textContent=m.error||'';
+ if(m.error){$('setupSave').disabled=$('setupFields').hidden;return}
+ if(m.saved){
+  const {source,goal,task}=editSetup;
+  $('accessSetup').close();
+  if(source==='dock'&&dockPid===m.pid&&goal===(val('intent')==='goal')){
+   selectPermission(goal?'goal':'edit');$('request').focus();
+  }else if(source==='task'&&task===opened&&$('taskAccess')){
+   $('taskAccess').innerHTML=accessOptions(pby(m.pid),'edit');
+   $('taskAccess').dispatchEvent(new Event('change',{bubbles:true}));
+  }else if(source==='form'&&val('pid')===m.pid&&$('modal').open){
+   if($('formAccess'))$('formAccess').innerHTML=accessOptions(pby(m.pid),'edit');
+   else if($('delivery'))$('workmode').innerHTML=accessMenu('delivery',pby(m.pid),'goal',val('kind')==='custom');
+   $('fields').querySelectorAll('.accessHint').forEach(el=>el.remove());
+   $('choices').dispatchEvent(new Event('change'));
+  }
+  return;
+ }
+ Object.assign(editSetup,{path:m.path,branch:m.branch,existing:m.existing});
+ $('setupPath').textContent=m.path;$('setupBranch').textContent=m.branch;
+ $('setupScope').value=m.sparse;
+ $('setupCheck').innerHTML=opts([...(m.existing?[['existing','Keep project test command']]:[]),['git','Basic Git check']],m.existing?'existing':'git');
+ checkDetails();$('setupFields').hidden=false;$('setupSave').disabled=false;
+}
+
 function editBlocker(p){
  const v=p.settings;
  if(!p.path)return 'Connect a Git repository to edit files.';
@@ -138,12 +281,12 @@ function editBlocker(p){
 }
 function accessHint(p){
  const reason=editBlocker(p);
- return reason?'<small class="accessHint">'+esc(reason)+' '+btn('configure',p.id,'Project settings','link')+'</small>':'';
+ return reason?'<small class="accessHint">'+esc(reason)+' '+btn('configure',p.id,'Set up edits…','link')+'</small>':'';
 }
 function accessOptions(p,selected,team=false){
  const disabled=editBlocker(p);
  return opts([['chat','Chat only'],['read','Read files']],selected)+
- (disabled?'<option disabled value="edit">Edit with approval · setup needed</option>':
+ (disabled?'<option value="setup">Set up edits…</option>':
  opts(team?[['goal','Edit with approval'],['milestone','Edit with approval · milestone']]:[['edit','Edit with approval']],selected));
 }
 function askControls(prefix,v,p=null,modelOnly=false){
@@ -162,12 +305,19 @@ function accessMenu(id,p,selected='read',single=false){
 }
 document.addEventListener('change',e=>{
  const el=e.target,prefix=el.closest('[data-ask]')?.dataset.ask;
- if(el.id==='chatDelivery')deliveryDrafts.set(dockPid,el.value);
+ if(el.value==='setup'&&['formAccess','taskAccess','delivery'].includes(el.id)){
+  if(el.id==='taskAccess'){
+   el.value=(askDrafts.get('task:'+opened)?.askAccess||pby(jby(opened).origin).settings.askAccess)==='chat'?'chat':'read';
+   return startSetup(jby(opened).origin,'task');
+  }
+  el.value=el.id==='formAccess'&&(askDrafts.get(val('pid'))?.askAccess||pby(val('pid')).settings.askAccess)==='chat'?'chat':'read';
+  return startSetup(val('pid'),'form');
+ }
+ if(el.id==='chatModel'){modelSlider('');askDrafts.set(dockPid,askValues('chat'));updateIntent();return}
+
  if(!prefix)return;
  if(el.id===prefix+'Model')$(prefix+'Effort').innerHTML=effortOptions(el.value,'');
- if(prefix==='chat'){
-  askDrafts.set(dockPid,askValues(prefix));updateIntent();
- }else if(prefix==='task'){
+ if(prefix==='task'){
   askDrafts.set('task:'+opened,askValues(prefix));
   $('taskShare').parentElement.parentElement.hidden=val('taskAccess')!=='read';
  }
@@ -181,11 +331,11 @@ function budgetLine(id,value=3){
 }
 document.addEventListener('input',e=>{
  const input=e.target,line=input.closest('.budget');
- if(!line)return;
+ if(!line||input.id==='effortSlider')return;
  const n=Number(input.value);
  input.setAttribute('aria-valuetext',budgetNames[n]);
  line.querySelector('output').textContent=budgetNames[n]+' · '+n+'/5';
- if(input.id==='chatBudget')drafts.set(dockPid,n);
+ if(input.id==='chatBudget'){drafts.set(dockPid,n);updateIntent()}
  if(input.id==='taskBudget')drafts.set('task:'+opened,n);
 });
 function usage(j){
@@ -213,12 +363,10 @@ function drawDock(){
   $('request').value=draft?.text||'';$('intent').value=draft?.mode||'ask';steerTarget=draft?.steerTarget||null;
  }
  const budget=$('requestBudget'),goal=val('intent')==='goal';
- budget.hidden=!goal&&val('intent')==='ask'&&!!runningAsk(p.id);
  const key=JSON.stringify([p.id,goal,p.settings,p.path,fleet.models]);
  if(budget.dataset.key!==key){
   budget.dataset.key=key;
-  budget.innerHTML=goal?budgetLine('chatBudget',drafts.get(p.id)??p.settings.budget)+accessMenu('chatDelivery',p,deliveryDrafts.get(p.id)):
-   askControls('chat',askDrafts.get(p.id)||p.settings,p);
+  composeChoices(p,goal);
  }
  updateIntent();
  refreshChat();
@@ -242,7 +390,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.7';
+ $('notice').textContent='Studio Board  0.6.8';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -449,7 +597,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.7 · '+esc(updateStatus)+'</p><div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.8 · '+esc(updateStatus)+'</p><div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -605,7 +753,12 @@ document.addEventListener('click',e=>{
   $('terms').textContent='Review and redact the test output before sending it to Codex. One read-only turn.';
   return;
  }
- if(a.configure){if($('modal').open)$('modal').close();return settings(a.configure)}
+ if(a.configure){
+   if(b.closest('#accessPop'))return startSetup(a.configure,'dock');
+   if(b.closest('#replyBox'))return startSetup(a.configure,'task');
+   if(b.closest('#fields')&&mode==='new')return startSetup(a.configure,'form');
+   return settings(a.configure);
+  }
  if(a.check)return rpc('check',{pid:a.check});
  if(a.stoptest||a.runtest)return rpc('testAction',{id:a.stoptest||a.runtest,action:a.stoptest?'cancel':'run'});
  if(a.relay){
@@ -646,7 +799,7 @@ document.addEventListener('dragover',e=>{if(drag&&e.target.closest('.lane'))e.pr
 document.addEventListener('drop',e=>{const lane=e.target.closest('.lane');if(drag&&lane){e.preventDefault();rpc('lane',{id:drag,lane:lane.dataset.lane});drag=''}});
 document.addEventListener('dragend',()=>drag='');
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&!$('modal').open){
+ if(e.key==='Escape'&&!document.querySelector('dialog[open],:popover-open')){
   if(opened){opened='';$('inspect').hidden=true}
   else if(tab==='network'){document.body.classList.remove('mapChat');teamMap.restore()}
  }
@@ -658,6 +811,9 @@ $('prefs').innerHTML=icon('settings')+'Settings';$('directorTitle').innerHTML=av
 for(const b of document.querySelectorAll('[data-tab]'))b.innerHTML=icon(b.dataset.tab)+b.textContent;
 window.chrome.webview.addEventListener('message',({data:m})=>{
  try{
+  if(m.type==='accessSetup')return onAccessSetup(m);
+  if(m.type==='folder'&&$('accessSetup').open)return inspectAccess(m.path);
+  if(m.type==='problem'&&$('accessSetup').open){$('setupError').textContent=m.message;$('setupSave').disabled=$('setupFields').hidden;return}
   if(m.type==='startup'){startup=m.enabled;updateStatus=m.updates||updateStatus}
   if(m.type==='board'){
    data=m;available=m.cli;
