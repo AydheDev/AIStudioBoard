@@ -1,11 +1,26 @@
 import {spawn} from 'node:child_process';
-import {join} from 'node:path';
-import {existsSync} from 'node:fs';
+import {join,isAbsolute} from 'node:path';
+import {existsSync,readdirSync,statSync} from 'node:fs';
 import {createInterface} from 'node:readline';
-export function cliPath(){
- const pkg=join(process.env.APPDATA,'npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe');
- if(existsSync(pkg))return pkg;
- return (process.env.PATH||'').split(';').map(dir=>join(dir,'codex.exe')).find(existsSync);
+// Start-menu launches may not inherit a PATH updated by WinGet.
+export function cliPath(env=process.env){
+ const local=env.LOCALAPPDATA;
+ const paths=(env.PATH||'').split(';').map(s=>s.trim().replace(/^"(.*)"$/,'$1')).filter(isAbsolute).map(dir=>join(dir,'codex.exe'));
+ if(env.APPDATA)paths.unshift(join(env.APPDATA,'npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe'));
+ if(local)paths.push(join(local,'Programs/OpenAI/Codex/bin/codex.exe'),
+  join(local,'Microsoft/WinGet/Links/codex.exe'),
+  join(local,'Microsoft/WinGet/Packages/OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe/codex.exe'));
+ if(env.STUDIO_BOARD_CLI&&isAbsolute(env.STUDIO_BOARD_CLI))paths.push(env.STUDIO_BOARD_CLI);
+ const found=paths.find(file=>{try{return existsSync(file)&&statSync(file).isFile()}catch{return false}});
+ if(found||!local)return found;
+ const bin=join(local,'OpenAI/Codex/bin');
+ try{
+  return readdirSync(bin,{withFileTypes:true}).filter(e=>e.isDirectory()&&/^[a-f0-9]{16,64}$/i.test(e.name))
+   .map(e=>join(bin,e.name,'codex.exe')).flatMap(file=>{
+    try{const s=statSync(file);if(s.isFile())return [{file,mtime:s.mtimeMs}]}catch{}
+    return [];
+   }).sort((a,b)=>b.mtime-a.mtime)[0]?.file;
+ }catch{return undefined}
 }
 export function modelOptions(models){
  return models.data.filter(m=>!m.hidden).map(m=>({id:m.model,label:m.displayName,default:m.isDefault,effort:m.defaultReasoningEffort,efforts:m.supportedReasoningEfforts.map(e=>e.reasoningEffort)}));

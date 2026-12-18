@@ -12,7 +12,7 @@ Network groups Director questions by saved chat. Teams flow down from Director t
 
 On each Windows x64 PC, exit Studio Board from the system tray and run **StudioBoard-Setup.exe** once. Setup installs the app under `%LOCALAPPDATA%\Programs\Studio Board`, adds Start menu and desktop shortcuts, and includes .NET 10 and Node.js. It keeps your existing projects, sessions and preferences. Use the new shortcut going forward. The installer has no Windows Authenticode certificate, so Windows may show an unknown publisher warning.
 
-Make sure Microsoft Edge WebView2 is available and sign in to the Codex CLI on each PC. Use Git for Windows for connected projects. No separate MCP registration is required. To uninstall, exit Studio Board and use Windows **Settings → Apps → Installed apps**. Local project data remains on this PC.
+Setup installs a private copy of Codex CLI under `runtime\codex` on each installation. Existing CLI installations remain available. If a new PC needs sign-in, run `& "$env:LOCALAPPDATA\Programs\Studio Board\runtime\codex\bin\codex.exe" login` in PowerShell. Microsoft Edge WebView2 is required. Use Git for Windows for connected projects. No separate MCP registration is required. To uninstall, exit Studio Board and use Windows **Settings → Apps → Installed apps**. Local project data remains on this PC.
 
 ## Create agents from ChatGPT or the Director
 

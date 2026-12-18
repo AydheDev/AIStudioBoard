@@ -7,6 +7,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {open,validatePlan} from './store.mjs';
 import {choose,defaults,revision,git,inWindow,validate,settings} from './policy.mjs';
 import {launcher} from './checks.mjs';
+import {cliPath} from './models.mjs';
 import {localPath,folderProject} from './monitor.mjs';
 
 function fixture(t,repo=false){
@@ -162,4 +163,22 @@ test('per-request budget endpoints and manager choices respect supported models'
  assert.equal(pick(2).effort,'medium');assert.equal(pick(4).effort,'xhigh');
  assert.throws(()=>validate({budget:0}));assert.throws(()=>validate({budget:6}));
  assert.throws(()=>validate({budget:2.5}));
+});
+
+test('discover Codex when Start menu has no CLI on PATH',t=>{
+ const {dir}=fixture(t);
+ const env={LOCALAPPDATA:dir,PATH:''};
+ assert.equal(cliPath(env),undefined);
+ const add=folder=>{
+  const sub=join(dir,folder);mkdirSync(sub,{recursive:true});
+  const file=join(sub,'codex.exe');writeFileSync(file,'');return file;
+ };
+ const bundled=add('runtime/codex/bin');
+ assert.equal(cliPath({...env,STUDIO_BOARD_CLI:bundled}),bundled);
+ const desktop=add('OpenAI/Codex/bin/f71a721e0e6193a9');
+ assert.equal(cliPath(env),desktop);
+ const winget=add('Microsoft/WinGet/Packages/OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe');
+ assert.equal(cliPath(env),winget);
+ const explicit=add('explicit');env.PATH='"'+dirname(explicit)+'"';
+ assert.equal(cliPath(env),explicit);
 });
