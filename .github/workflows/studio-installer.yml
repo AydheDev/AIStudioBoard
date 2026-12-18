@@ -1,34 +1,79 @@
-name: Test same-thread handoff
+name: Build Windows installer
 on:
-  push:
-    branches: [feature/durable-director]
-    paths: ['.github/workflows/studio-installer.yml']
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:
-  switch:
+  installer:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check release state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release list --limit 8 --json tagName,isDraft,isPrerelease,isLatest
+          gh release view --json tagName,assets --jq '{tagName,files:[.assets[].name]}'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm ci
+      - run: npm run bundle
       - shell: pwsh
         run: |
-          npm install --prefix .cli --ignore-scripts --no-save --no-audit --no-fund "@openai/codex@0.179.0"
-          $env:STUDIO_BOARD_CLI = (Get-ChildItem .cli -Filter codex.exe -Recurse | Where-Object {$_.FullName -like '*\vendor\x86_64-pc-windows-msvc\bin\codex.exe'} | Select-Object -First 1).FullName
-          node switch-smoke.cjs
-      - if: always()
-        run: |
-          npm ci
-          npm run bundle
-          node --test delivery.test.mjs conversations.test.mjs
-      - if: always()
+          $env:TEMP = $env:TMP = "C:\StudioTests"
+          New-Item -ItemType Directory -Force $env:TEMP
+          npm test
+      - name: Exercise bundled UI in Edge
         shell: pwsh
         run: |
           npm install --prefix .smoke --no-save playwright-core@1.56.1
           $env:NODE_PATH = "$PWD\.smoke\node_modules"
           node ui-smoke.cjs
+      - name: Compile the online installer and verification program
+        shell: pwsh
+        run: |
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $flags=@('/nologo','/platform:x64','/optimize+','/r:System.Windows.Forms.dll','/r:System.Drawing.dll')
+          & $csc @flags /target:exe /main:Tests /out:CheckOnlineSetup.exe OnlineSetup\Setup.cs OnlineSetup\Tests.cs
+          if ($LASTEXITCODE) {throw 'Failed to compile setup checks'}
+          & $csc @flags /target:winexe /win32icon:Studio.ico /out:StudioBoard-Online-Setup.exe OnlineSetup\Setup.cs
+          if ($LASTEXITCODE) {throw 'Failed to compile online installer'}
+      - run: npm run build
+      - shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          ./Build-Installer.ps1 -MakeNSIS "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+      - name: Verify fresh install and repair with no global Codex
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path 'publish/StudioBoard-Setup.exe').Path
+          $cli = "$env:LOCALAPPDATA\Programs\Studio Board\runtime\codex\bin\codex.exe"
+          foreach ($attempt in 1,2) {
+            $process = Start-Process -FilePath $setup -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+            if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $cli)) { throw 'Setup did not install Codex CLI' }
+            $env:STUDIO_BOARD_CLI = $cli
+            node --input-type=module -e "import {cliPath} from './models.mjs';import {execFileSync} from 'node:child_process';const exe=cliPath({STUDIO_BOARD_CLI:process.env.STUDIO_BOARD_CLI,PATH:''});console.log('Private CLI:',execFileSync(exe,['--version'],{encoding:'utf8'}));"
+            if ($LASTEXITCODE) { throw 'Cannot run the private CLI' }
+            if ($attempt -eq 1) { Rename-Item -LiteralPath $cli -NewName 'codex.exe.missing' }
+          }
+      - name: Verify packaged project permissions in a fresh Windows profile
+        shell: pwsh
+        run: |
+          $env:STUDIO_BOARD_CLI = "$env:LOCALAPPDATA\Programs\Studio Board\runtime\codex\bin\codex.exe"
+          node permissions-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StudioBoard-Windows
+          path: |
+            publish/StudioBoard-Setup.exe
+            publish/Studio Board.exe
+          if-no-files-found: error
