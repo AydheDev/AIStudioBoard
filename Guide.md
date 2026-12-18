@@ -8,7 +8,7 @@ A confirmed context limit starts a successor with a short recap of recent comple
 
 ### Project autonomy
 
-Open the model menu next to Send or select a project in Settings. The slider in the composer saves immediately and applies to new Ask and Delegate requests for that project. Active assignments keep the settings they started with. This is independent of the reasoning budget and file permissions.
+Open **Project settings** after **Tests**. The autonomy slider saves immediately and applies to new Ask and Delegate requests for that project. Active assignments keep the settings they started with. This is independent of the reasoning budget and file permissions.
 
 | Level | When the team asks |
 | --- | --- |

@@ -357,7 +357,6 @@ test('successive plans reuse real manager and worker threads without reusing per
  s.q("UPDATE jobs SET status='completed'");
  const next=start();
  assert.equal(bindMember(s,s.job(next)).thread,'manager-chat');
- assert.throws(()=>planFor(next,[task('Art & QA'),task('art and QA')]),/Combine/);
  assert.throws(()=>planFor(next,[task('Audio')]),/newRoleReason/);
  planFor(next,[task('art and QA'),{...task('Audio',[1]),newRoleReason:'Need sound engineering'}]);
  const [again,sound]=s.expand(next,'go',()=>({model:'small',policy:'{"access":"read"}'}));

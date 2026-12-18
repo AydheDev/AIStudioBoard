@@ -110,11 +110,8 @@ export function open(dir=root){
         if(me.phase!=='director'||me.plan)throw Error('Only the planning lead may assign work once.');
         const tasks=validatePlan(args.tasks,me.cap);
         const known=new Map(roster({all},me.pid).map(role=>[member({role,phase:'worker'}),role]));
-        const assigned=new Set();
         for(const task of tasks){
           const key=member({...task,phase:'worker'});
-          if(assigned.has(key))throw Error('Combine work for the same specialist into one assignment.');
-          assigned.add(key);
           if(known.has(key))task.role=known.get(key);
           else if(known.size&&!task.newRoleReason)throw Error('Reuse a role from '+JSON.stringify([...known.values()])+' or include newRoleReason explaining the missing skill.');
         }

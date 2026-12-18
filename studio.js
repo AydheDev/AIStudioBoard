@@ -158,8 +158,8 @@ function modelSlider(selected){
 }
 function composeChoices(p,goal){
  const popup=$('requestBudget'),v=askDrafts.get(p.id)||p.settings;
- popup.innerHTML=(goal?'<strong class="popTitle">Delegate</strong>'+budgetLine('chatBudget',drafts.get(p.id)??p.settings.budget)+'<p class="finePrint">The manager chooses a model for each specialist.</p>':
- '<label class="popTitle" for="chatModel">Model</label><select id="chatModel">'+modelMenu({model:v.askModel||''})+'</select><input type="hidden" id="chatEffort"><div id="effortScale"></div>')+autonomyLine('chatAutonomy',p.settings.autonomy,p.id);
+ popup.innerHTML=goal?'<strong class="popTitle">Delegate</strong>'+budgetLine('chatBudget',drafts.get(p.id)??p.settings.budget)+'<p class="finePrint">The manager chooses a model for each specialist.</p>':
+ '<label class="popTitle" for="chatModel">Model</label><select id="chatModel">'+modelMenu({model:v.askModel||''})+'</select><input type="hidden" id="chatEffort"><div id="effortScale"></div>';
  const id=goal?'chatDelivery':'chatAccess',choice=goal?deliveryDrafts.get(p.id):v.askAccess;
  const blocked=editBlocker(p);
  const value=p.fullAccess?'full':choice!=='full'&&(!blocked||['read','chat'].includes(choice))&&choice||'read';
@@ -178,7 +178,7 @@ function composeLabels(goal,running){
   const el=$(id);el.hidden=!!running&&!(id==='accessButton'&&key==='full');el.disabled=!!lastSent||!!pendingSteer||!!changingAccess;
   if(id==='accessButton')el.classList.toggle('fullEnabled',key==='full');
   if(el.title!==name){
-   el.title=name;el.setAttribute('aria-label',(id==='accessButton'?'Permissions, ':'Model, reasoning and project autonomy, ')+name);
+   el.title=name;el.setAttribute('aria-label',(id==='accessButton'?'Permissions, ':'Model and reasoning, ')+name);
    el.innerHTML=icon(symbol,14)+'<span>'+esc(name)+'</span>'+icon('down',12);
   }
  }
@@ -366,17 +366,17 @@ document.addEventListener('change',e=>{
 });
 function autonomyLine(id,key,project=''){
  const n=StudioUI.autonomyLevel(key),[,name,description]=StudioUI.autonomyLevels[n-1];
- return '<div class="autonomyControl"><label class="budget"><span class="between">'+(project?'Project autonomy':'Autonomy')+' <output>'+name+' · '+n+'/5</output></span>'+
+ return '<div class="autonomyControl"><label class="budget"><span class="between">'+(project?'Autonomy':'Default autonomy')+' <output>'+name+' · '+n+'/5</output></span>'+
   '<input type="range" id="'+id+'" min="1" max="5" step="1" value="'+n+'" data-autonomy="'+esc(project)+'" aria-label="Project autonomy" aria-valuetext="'+name+'" aria-describedby="'+id+'Help">'+
   '<span class="between"><span>More guidance</span><span>Fewer questions</span></span></label>'+
   '<div class="finePrint" id="'+id+'Help">'+description+'</div>'+
-  (project?'<small>Saved for this project · Ask and Delegate</small>':'')+'</div>';
+  (project?'<small>Applies to new Ask and Delegate requests. Required approvals and file permissions stay the same.</small>':'')+'</div>';
 }
 document.addEventListener('change',e=>{
  const input=e.target,project=input.dataset.autonomy;
  if(!project)return;
  const autonomy=StudioUI.autonomyLevels[Number(input.value)-1][0];
- if(pby(project)?.settings.autonomy!==autonomy)rpc('projectAutonomy',{pid:project,autonomy});
+ rpc('projectAutonomy',{pid:project,autonomy});
 });
 const budgetNames=['','Save tokens','Economical','Balanced','Thorough','Max reasoning'];
 const budgetValues=id=>({budget:Number(val(id)||3),effort:'',max:'persistent'});
@@ -466,10 +466,25 @@ function render(){
  }
  teamMap.leave();
  const box=$('body'),old=box.querySelector('.scrollable'),sx=old?.scrollLeft||0,sy=old?.scrollTop||0;
- if(tab==='live')renderLive();
+ if(tab==='settings')renderProjectSettings(box);
+ else if(tab==='live')renderLive();
  else if(tab==='history')box.innerHTML=historyPage(jobs);
  else box.innerHTML=({board:kanban,inbox:inbox,history:historyList,messages:messages,knowledge:knowledge,tests:tests})[tab](jobs);
  const scroll=box.querySelector('.scrollable');if(scroll){scroll.scrollLeft=sx;scroll.scrollTop=sy}
+}
+function renderProjectSettings(box){
+ const projects=chosen();
+ const key=JSON.stringify(projects.map(p=>[p.id,p.name,p.fullAccess,p.path,p.settings]));
+ if(box.querySelector('.projectSettings')?.dataset.key===key)return;
+ const focused=document.activeElement?.dataset.autonomy;
+ box.innerHTML='<section class="projectSettings">'+projects.map(p=>
+  '<article class="panel"><div class="between wrap"><h2>'+esc(p.name)+'</h2>'+btn('configure',p.id,'More settings '+icon('settings',15),'link')+'</div>'+
+  autonomyLine('autonomy-'+p.id,p.settings.autonomy,p.id)+
+  '<div class="projectDefaults"><span>Team defaults</span><strong>'+esc(budgetNames[p.settings.budget||3])+' · Up to '+p.settings.cap+' specialists</strong></div>'+
+  '<div class="projectDefaults"><span>Workspace</span><strong>'+esc(p.fullAccess?'Full access':p.path?'Git connected':'Briefs only')+'</strong></div></article>'
+ ).join('')+'</section>';
+ box.querySelector('.projectSettings').dataset.key=key;
+ if(focused)$('autonomy-'+focused)?.focus({preventScroll:true});
 }
 function historyPage(jobs){
  const archived=data.jobs.filter(j=>j.archived&&(pid==='all'||j.pid===pid));
@@ -675,11 +690,11 @@ function newTask(kind='goal',text='',j=null,from='',reply=''){
  '<div id="workmode"></div><label id="who">Specialist role<input id="role" maxlength="52" value="'+esc(!from&&j?j.role:'')+'" placeholder="Define any role"></label>'+
  '<label>Title <small>· optional</small><input id="title" maxlength="110" value="'+esc(j&&!reply&&!from?j.title:'')+'"></label>'+
  '<label>Brief<textarea required rows="3" maxlength="5000" id="brief" placeholder="What should be delivered?">'+esc(text)+'</textarea></label>'+
- '<div class="row"><label>Priority<select id="priority">'+opts([[0,'Low'],[1,'Normal'],[2,'High']],1)+'</select></label><div id="capBox"></div></div><details open><summary>Reasoning, model and autonomy</summary><div id="choices"></div></details>','','Start','new');
+ '<div class="row"><label>Priority<select id="priority">'+opts([[0,'Low'],[1,'Normal'],[2,'High']],1)+'</select></label><div id="capBox"></div></div><details open><summary>Reasoning and model</summary><div id="choices"></div></details>','','Start','new');
  function change(){
   const id=val('pid'),v=pby(id).settings;
-  $('choices').innerHTML=(val('kind')==='ask'?askControls('form',askDrafts.get(id)||v,pby(id)):choices({...v,budget:drafts.get(id)??v.budget},val('kind')==='custom'))+autonomyLine('formAutonomy',v.autonomy,id);
-  $('choices').previousElementSibling.textContent=val('kind')==='ask'?'Model, access and autonomy':'Reasoning and autonomy';
+  $('choices').innerHTML=val('kind')==='ask'?askControls('form',askDrafts.get(id)||v,pby(id)):choices({...v,budget:drafts.get(id)??v.budget},val('kind')==='custom');
+  $('choices').previousElementSibling.textContent=val('kind')==='ask'?'Model, reasoning and access':'Reasoning';
   $('capBox').innerHTML=num('cap','Max specialists',v.cap,1,5);terms();
  }
  function terms(){

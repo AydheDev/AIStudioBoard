@@ -6,6 +6,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  page.setDefaultTimeout(4500);
  page.on('pageerror',e=>console.log('pageerror',e.stack));
  const read=p=>fs.readFileSync(p,'utf8');
+ assert.match(read('Program.cs'),/if\(type is [^\n]*"projectAutonomy"/,'Windows must forward the project slider to the engine');
  const html=read('app.html').replace('/*live.css*/',()=>read('live.css')+'\n'+read('studio.css')).replace('/*live.js*/',()=>['answers.cjs','live.js','studio.js'].map(read).join('\n'));
  await page.evaluate(()=>{window.__studioTestQueue=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:m=>window.__studioTestQueue.push(m),addEventListener:(k,f)=>window.receive=m=>f({data:m})}});
  await page.setContent(html);
@@ -84,15 +85,18 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  assert.ok((await messages()).some(m=>m.type==='revise'&&m.body==='Revise the plan'&&m.attempt===0));
  await page.evaluate(()=>receive({type:'accepted',action:'revise'}));
  await page.click('#inspect [data-act="close"]');await page.click('[data-tab="live"]');
- await page.click('#modelButton');
- assert.equal(await page.inputValue('#chatAutonomy'),'3');
- await page.focus('#chatAutonomy');await page.keyboard.press('End');
- assert.equal(await page.getAttribute('#chatAutonomy','aria-valuetext'),'Blockers only');
+ await page.click('[data-tab="tests"] + [data-tab="settings"]');
+ assert.equal(await page.inputValue('#autonomy-project1'),'3');
+ await page.focus('#autonomy-project1');await page.keyboard.press('End');
+ assert.equal(await page.getAttribute('#autonomy-project1','aria-valuetext'),'Blockers only');
  assert.ok((await messages()).some(m=>m.type==='projectAutonomy'&&m.pid==='project1'&&m.autonomy==='auto'));
  await page.evaluate(()=>{
    window.snapshot.projects[0].settings.autonomy='auto';receive(window.snapshot);
  });
  assert.equal(await page.locator('#suggested button').count(),0);
+ assert.equal(await page.inputValue('#autonomy-project1'),'5');
+ await page.click('[data-tab="live"]');
+ await page.click('#modelButton');
  await page.selectOption('#chatModel','small');
  assert.equal(await page.getAttribute('#effortSlider','max'),'1');
  await page.focus('#effortSlider');await page.keyboard.press('End');
@@ -115,7 +119,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.click('#send');
  assert.equal(await page.inputValue('#delivery'),'milestone');
  assert.equal(await page.inputValue('#budget'),'5');
- assert.equal(await page.inputValue('#formAutonomy'),'5');
+ assert.equal(await page.locator('#formAutonomy').count(),0);
  assert.equal(await page.locator('#model').count(),0);
  await page.selectOption('#kind','ask');
  assert.equal(await page.inputValue('#formModel'),'small');
