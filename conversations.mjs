@@ -1,3 +1,4 @@
+import {saveFiles} from './attachments.mjs';
 import {active} from './store.mjs';
 // A revision reuses the assignment and its saved session, not a new goal.
 // Record the last proposal before clearing anything needed by the next turn.
@@ -11,6 +12,7 @@ export function requestChanges(s,j,m,changes=null,plan=null){
   if(plan)s.q('UPDATE jobs SET policy=?,model=?,effort=?,normalEffort=?,pin=NULL,reason=? WHERE id=?',plan.policy,plan.model,plan.effort,plan.effort,plan.reason,j.id);
   s.event(j.id,'proposal',j.plan||j.result||j.latest||j.title);
   s.event(j.id,'revision',text);
+  saveFiles(s,j.id,m.files||[]);
   s.q("UPDATE jobs SET status='queued',activity='Revision requested',attempt=attempt+1,plan=NULL,received=0,started=NULL,ended=NULL,latest=NULL,result=NULL,problem=NULL,changes=? WHERE id=?",
    changes?JSON.stringify(changes):null,j.id);
  });
@@ -34,12 +36,12 @@ export function archiveOutside(s,key,hide,rows){
 export function activeDirector(s,pid){
  return s.one("SELECT * FROM jobs WHERE pid=? AND phase='ask' AND archived=0 AND status IN ('queued','running') ORDER BY rowid DESC LIMIT 1",pid);
 }
-export function checkSteer(s,id,pid,body,turnId,session){
+export function checkSteer(s,id,pid,body,turnId,session,files=[]){
  const j=s.job(id);
  if(!j||j.pid!==pid||j.archived||j.status!=='running'||!session||turnId&&turnId!==session.turnId)
   throw Error('That turn has ended or changed. Review the draft and send again.');
  if(typeof body!=='string'||!body.trim()||body.length>5000)throw Error('Write a message up to 5,000 characters.');
- return session.steer(body.trim());
+ return session.steer(body.trim(),files);
 }
 export function queueGuidance(s,id,pid,body){
  const j=s.job(id);

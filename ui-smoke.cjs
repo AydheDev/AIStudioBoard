@@ -160,6 +160,38 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  assert.equal(await page.textContent('#send'),'Steer');
  await page.fill('#request','Continue');await page.click('#send');
  assert.ok((await messages()).some(m=>m.type==='steer'&&m.id==='g'&&m.turnId==='live-turn'));
+ const paste=(where,value)=>page.locator(where).evaluate((el,body)=>{
+  const data=new DataTransfer();data.setData('text/plain',body);
+  return !el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
+ },value);
+ await page.evaluate(()=>{receive({type:'accepted',action:'steer',id:'g'});
+  window.snapshot.jobs[0].status='completed';receive(window.snapshot)});
+ const long='Pasted text\n'+'Z'.repeat(6500)+'\nEND';
+ await page.selectOption('#intent','ask');
+ await page.fill('#request','Draft');
+ assert.equal(await paste('#request','X'.repeat(4995)),false);
+ assert.equal(await paste('#request',long),true);
+ assert.equal(await page.inputValue('#request'),'Draft');
+ assert.match(await page.innerText('#requestFiles'),/Pasted text 1\.md/);
+ await page.click('#requestFiles [data-remove-index]');
+ assert.equal(await page.locator('#requestFiles .fileChip').count(),0);
+ await page.setInputFiles('#requestFiles input[type=file]',{name:'example.gd',mimeType:'text/plain',buffer:Buffer.from('extends Node')});
+ await page.waitForSelector('#requestFiles .fileChip');
+ await paste('#request',long);
+ await page.selectOption('#intent','goal');await page.click('#send');
+ assert.equal(await page.locator('#briefFiles .fileChip').count(),2);
+ await page.click('#modal [data-act=dismiss]');
+ assert.equal(await page.locator('#requestFiles .fileChip').count(),2);
+ await page.selectOption('#intent','ask');await page.click('#send');
+ const attached=(await messages()).filter(m=>m.type==='new').at(-1);
+ assert.equal(attached.files[0].body,'extends Node');
+ assert.equal(attached.files[1].body,long);
+ assert.equal(attached.brief,'Draft');
+ await page.evaluate(()=>receive({type:'accepted',action:'new',projectId:'project1',focus:'g'}));
+ assert.equal(await page.locator('#requestFiles .fileChip').count(),0);
+ await paste('#request',long);await page.click('#send');
+ const only=(await messages()).filter(m=>m.type==='new').at(-1);
+ assert.equal(only.files[0].body,long);assert.ok(only.brief);
  console.log('UI smoke passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

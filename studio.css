@@ -372,3 +372,15 @@ body.mapFocus #inspect:not(.floating){right:0}
 .projectDefaults{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 0;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
 .projectDefaults strong{font-weight:500;color:var(--ink)}
 .projectDefaults:last-child{padding-bottom:0}
+
+.fileStrip,.fileList,.fileChip{display:flex;align-items:center;gap:6px;min-width:0}
+.fileStrip{margin:5px 0}
+.fileList{overflow-x:auto;scrollbar-width:thin}
+.fileStrip input[hidden]{display:none!important}
+.fileChip{background:var(--high);border:1px solid #494458;border-radius:9px;gap:0;flex:none}
+.fileStrip button,#compose .fileStrip button,#inspect .fileStrip button,.savedFile{color:var(--accent);padding:4px 7px;font-size:11px;white-space:nowrap}
+.fileStrip .attachFiles,#compose .fileStrip .attachFiles,#inspect .fileStrip .attachFiles{border:1px solid #494458;border-radius:50%;height:28px;width:28px;flex:none;padding:4px}
+.fileStrip button[data-remove-index],#compose .fileStrip button[data-remove-index],#inspect .fileStrip button[data-remove-index]{font-size:17px;line-height:1;color:var(--muted)}
+.fileChip b{color:var(--ink);max-width:150px;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.savedFile{display:flex;max-width:100%;white-space:normal;overflow-wrap:anywhere;margin-top:5px;background:#242333;text-align:left}
+.fileDrop{outline:2px dashed var(--accent);outline-offset:-3px}

@@ -64,7 +64,7 @@ test('packaged MCP exposes assignment API to Director and hides it from speciali
   try{
    await client.connect(new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('./engine.cjs',import.meta.url)),'--mcp',id],env:{STUDIO_BOARD_DATA:home}}));
    const available=(await client.listTools()).tools;
-   if(id===chat)assert.deepEqual(available.map(t=>t.name).sort(),['inbox','suggest_replies']);
+   if(id===chat)assert.deepEqual(available.map(t=>t.name).sort(),['inbox','read_attachment','suggest_replies']);
    const tools=available.filter(t=>t.name.startsWith('studio_board_'));
    assert.equal(tools.length,id===source?3:0);
    if(id===source){
