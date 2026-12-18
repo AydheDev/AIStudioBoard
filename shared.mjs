@@ -4,7 +4,9 @@ import {direction} from './autonomy.mjs';
 export function sharedInput(j){
  const text=value=>({type:'text',text:value,text_elements:[]});
  const input=[text(j.brief)];
- if(j.phase==='ask')input.push(text('\n\n[Studio Board Director routing for project '+j.pid+'] Answer the user’s question from this conversation. Planning, design, reviews, checklists and ordinary replies never require the Studio Board plugin. Ignore earlier instructions to stop or reload for missing tools. Do not modify files or run commands. Only for explicit Studio Board agent management requests, use studio_board_list_projects and studio_board_list_agents, then studio_board_create_agents only for explicitly requested missing assignments after checking the project cap. Do not use Computer Use, UI automation, shell commands or database edits for agent management. If these tools are unavailable, explain only the action that could not be performed, never claim it succeeded, and still answer the rest. '+direction(JSON.parse(j.policy||'{}').autonomy)));
+ if(j.desktop)input.push(text('\n\n[Studio Board Director routing for project '+j.pid+'] This is a direct message in the existing Desktop conversation. Respect the current Desktop permissions. Do not restart, duplicate or interrupt existing team assignments.'));
+ else if(j.phase==='ask')input.push(text('\n\n[Studio Board Director routing for project '+j.pid+'] Answer the user’s question from this conversation. Planning, design, reviews, checklists and ordinary replies never require the Studio Board plugin. Ignore earlier instructions to stop or reload for missing tools. Do not modify files or run commands. Only for explicit Studio Board agent management requests, use studio_board_list_projects and studio_board_list_agents, then studio_board_create_agents only for explicitly requested missing assignments after checking the project cap. Do not use Computer Use, UI automation, shell commands or database edits for agent management. If these tools are unavailable, explain only the action that could not be performed, never claim it succeeded, and still answer the rest. '+direction(JSON.parse(j.policy||'{}').autonomy)));
+ if(j.context)input.push(text(j.context));
  return [...input,...(j.attachmentInput||[])];
 }
 export const relayed=j=>['sending','queued','responding'].includes(j?.bridge);
@@ -84,7 +86,11 @@ export function sharedChat(s,request,settle,refresh,closing){
   if(busy.has(id))return;
   busy.add(id);
   try{
-   const item=await queued(j);
+   let item,readQueue=true;
+   try{item=await queued(j)}catch{
+    // History may be available even when queue/list isn't.
+    readQueue=false;
+   }
    if(closing())return;
    if(item){if(j.bridge!=='queued')update(id,'queued','Queued in the same chat. Open it in ChatGPT if it stays queued.');return}
    const t=await findPage('thread/turns/list',{threadId:j.thread,itemsView:'full',limit:12,sortDirection:'desc'},
@@ -92,7 +98,8 @@ export function sharedChat(s,request,settle,refresh,closing){
    if(closing())return;
    const expired=Date.now()-j.started>120000;
    if(!t){
-    if(expired)finish(j,'review','Unable to confirm delivery. Check the original chat before sending again.');
+    if(!readQueue&&!j.activity?.startsWith('Reconnecting'))update(id,j.bridge,'Reconnecting to Desktop. Checking delivery without resending.');
+    if(expired&&readQueue)finish(j,'review','Unable to confirm delivery. Check the original chat before sending again.');
     return;
    }
    const answer=t.items.filter(i=>i.type==='agentMessage'&&i.text).at(-1)?.text;

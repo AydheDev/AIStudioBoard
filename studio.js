@@ -98,9 +98,9 @@ function fillReply(text){
  el.dispatchEvent(new Event('input'));
 }
 function updateIntent(){
- const project=val('target'),mode=val('intent'),running=mode!=='fresh'?runningAsk(project):null;
+ const project=val('target'),mode=val('intent'),running=!['fresh','desktop'].includes(mode)?runningAsk(project):null;
  const prior=latestAsk(project);
- const pending=mode==='ask'&&data.jobs.find(j=>j.origin===project&&j.phase==='ask'&&desktopPending(j));
+ const pending=['desktop','ask'].includes(mode)&&data.jobs.find(j=>j.origin===project&&j.phase==='ask'&&desktopPending(j));
  const share=$('shareChat');
  const full=val('chatAccess')==='full'||val('chatDelivery')==='full',guarded=[val('chatAccess'),val('chatDelivery')].includes('guarded'),edit=val('chatAccess')==='edit',local=full||guarded||edit||val('chatAccess')==='chat';
  const review=mode==='ask'&&!running&&data.jobs.find(j=>j.origin===project&&j.phase==='ask'&&j.changes&&['approval','waiting'].includes(j.status));
@@ -118,6 +118,15 @@ function updateIntent(){
  $('request').readOnly=!!lastSent||!!pendingSteer;
  $('intent').disabled=$('target').disabled=!!lastSent||!!pendingSteer;
  composeLabels(mode==='goal',running);
+ const disabled=!prior||val('chatAccess')==='chat'||pby(project)?.directorAccess==='chat';
+ $('intent').querySelector('[value="desktop"]').disabled=disabled;
+ if(mode==='desktop'){
+  $('accessButton').hidden=$('modelButton').hidden=true;
+  bar.textContent=disabled?'Select a saved Director chat with Desktop sharing available.':pending?'Waiting for Desktop to pick up the previous message.':'Same chat · Uses Desktop’s model, tools and permissions. Use Delegate for Studio Board project work.';
+  $('send').disabled=disabled||!!pending||!!lastSent||!!pendingReply||!!pendingSteer||!!changingAccess||!available;
+  $('request').placeholder='Message this Director in Desktop…';
+  $('send').textContent=pending?'Waiting':'Queue in Desktop';
+ }
  drawHints();
 }
 $('shareChat').onchange=()=>{
@@ -128,7 +137,7 @@ $('shareChat').onchange=()=>{
 $('request').oninput=()=>{
  const running=runningAsk(dockPid);
  if(!$('request').value.trim()){steerTarget=null;if(retryTargets.delete(dockPid))drawDock()}
- else if(!steerTarget&&running&&val('intent')!=='fresh')steerTarget={id:running.id,turnId:running.turnId};
+ else if(!steerTarget&&running&&!['fresh','desktop'].includes(val('intent')))steerTarget={id:running.id,turnId:running.turnId};
  drawHints();
 };
 $('request').onkeydown=e=>{
@@ -804,8 +813,14 @@ $('editor').onsubmit=submitEditor;
 $('compose').onsubmit=e=>{
  e.preventDefault();if(pendingSteer||pendingReply||lastSent)return;
  const message=uploads.fields('request');if(!message?.body)return;
- const k=val('target'),intent=val('intent'),liveJob=intent!=='fresh'?runningAsk(k):null;
+ const k=val('target'),intent=val('intent'),liveJob=!['fresh','desktop'].includes(intent)?runningAsk(k):null;
  if($('send').disabled)return;
+ if(intent==='desktop'){
+   const prior=latestAsk(k);if(!prior)return notify('Choose a saved Director chat.');
+   lastSent=message.body;
+   rpc('new',{kind:'ask',pid:k,brief:message.body,files:message.files,follow:prior.id,thread:prior.thread,share:true,desktop:true,delivery:'read',overrides:{askAccess:'read'}});
+   drawDock();return;
+ }
  if(intent==='ask'&&data.jobs.some(j=>j.origin===k&&j.phase==='ask'&&desktopPending(j)))return;
  if(steerTarget&&intent!=='fresh'&&(!liveJob||steerTarget.id!==liveJob.id||steerTarget.turnId&&steerTarget.turnId!==liveJob.turnId)){
    steerTarget=null;notify('That turn has ended. Review the draft and send again to continue.');return;

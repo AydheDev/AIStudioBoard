@@ -111,7 +111,7 @@ function main(){
       try{parts=attachmentInput(jobFiles(store,j),true)}catch(e){
         waitForWriter(store,j);return;
       }
-      shared.send({...j,attachmentInput:parts,brief:j.brief+(extra?'\n\n'+extra:'')}).catch(()=>{if(!closing&&job(j.id)?.status==='running'){waitForWriter(store,j);refresh()}});
+      shared.send({...j,context:teamContext(store,j),attachmentInput:parts,brief:j.brief+(extra?'\n\n'+extra:'')}).catch(()=>{if(!closing&&job(j.id)?.status==='running'){waitForWriter(store,j);refresh()}});
     }else{
       waitForWriter(store,j);
     }
@@ -274,6 +274,18 @@ function main(){
     for(const item of outstanding().sort((a,b)=>b.priority-a.priority)){
       let j=job(item.id);
       if(!['waiting','queued'].includes(j.status)||run.has(j.id)||relayed(j)||pendingWriter(j))continue;
+      if(j.bridge==='desktop'){
+        if(one("SELECT id FROM jobs WHERE thread=? AND id<>? AND bridge IN ('sending','queued','responding')",j.thread,j.id))continue;
+        if(!mayRelay(j)||!j.thread||j.thread!==currentThread(store,j.pid)||chatPermission(store,j.pid)==='chat'){
+          settle(j.id,'review','The selected Desktop chat or access changed. Nothing was sent.');continue;
+        }
+        q("UPDATE jobs SET status='running',started=? WHERE id=?",Date.now(),j.id);
+        const remote=job(j.id);
+        shared.send({...remote,bridge:'allowed',desktop:true,attachmentInput:attachmentInput(jobFiles(store,remote),true),context:teamContext(store,remote)}).catch(()=>{
+          if(!closing&&job(j.id)?.status==='running')settle(j.id,'review','Desktop did not accept this request. Check the original chat.');
+        });
+        continue;
+      }
       if(j.lead){
         let x=job(j.lead),blocked=false;
         while(x){if(x.status==='paused'||x.status==='approval'||x.status==='cancelled')blocked=true;x=x.lead?job(x.lead):null}
@@ -531,7 +543,10 @@ function main(){
       }else{
         const phase=m.kind==='goal'?'route':m.kind==='ask'?'ask':'custom';
         if(m.share===true&&!m.follow)throw Error('Choose the original chat before replying.');
-        if(phase==='ask'&&!m.fresh&&activeDirector(store,projectId))throw Error('A Director turn is already in progress. Steer it from the Director panel.');
+        if(m.desktop&&(!m.share||!m.follow||m.thread!==currentThread(store,projectId)||pref.access!=='read'||phase!=='ask'||m.fresh||m.source||m.next||chatPermission(store,projectId)==='chat'))
+          throw Error('Choose a saved Director chat with Desktop sharing available.');
+        if(m.desktop)attachmentInput(m.files,true);
+        if(phase==='ask'&&!m.fresh&&!m.desktop&&activeDirector(store,projectId))throw Error('A Director turn is already in progress. Steer it from the Director panel.');
         const role=phase==='custom'?m.role:'Studio Director';
         const title=m.title?.trim()||String(m.brief||'').trim().slice(0,75);
         const sharedDirector=phase==='ask'&&m.follow&&job(m.follow)?.thread===currentThread(store,projectId)&&member(job(m.follow)||{})==='director';
@@ -542,7 +557,7 @@ function main(){
           focus=create(projectId,role,title,m.brief,m.source||null,phase,null,{...opts,follow:m.follow});
           if(key)q('UPDATE jobs SET requestKey=? WHERE id=?',key,focus);
           saveFiles(store,focus,m.files);
-          if(phase!=='custom'&&!m.fresh&&(!m.follow||sharedDirector)){
+          if(!m.desktop&&phase!=='custom'&&!m.fresh&&(!m.follow||sharedDirector)){
             const level=m.delivery==='milestone'?'milestone':pref.access;
             if(!(phase==='ask'&&level==='edit'&&chatPermission(store,projectId)==='milestone'))rememberAccess(store,projectId,level);
           }
@@ -552,7 +567,7 @@ function main(){
             if(!prev.thread||m.thread&&m.thread!==prev.thread)throw Error('The saved chat changed. Review your draft.');
             if(m.share===true&&(!['ask','custom'].includes(phase)||m.source||m.next||m.thread!==prev.thread))throw Error('Choose a saved conversation for your reply.');
             if(!sharedDirector&&one("SELECT id FROM jobs WHERE thread=? AND status IN ('waiting','queued','running','approval','paused')",prev.thread))throw Error('This chat has an unfinished task.');
-            q('UPDATE jobs SET thread=?,saved=1,bridge=? WHERE id=?',prev.thread,m.share===true?'allowed':null,focus);
+            q('UPDATE jobs SET thread=?,saved=1,bridge=? WHERE id=?',prev.thread,m.desktop?'desktop':m.share===true?'allowed':null,focus);
           }
           const pinned=m.overrides?.budget||m.overrides?.askEffort!==undefined?null:m.pin??(m.follow?job(m.follow).pin:null);
           if(pinned!=null)pinEffort(store,watcher.models(),job(focus),pinned);
