@@ -24,17 +24,23 @@ try{
     if(!$verifier.VerifyData($bytes,[Convert]::FromBase64String($r.Signature),[Security.Cryptography.HashAlgorithmName]::SHA256)){throw 'Invalid release signature'}
 }finally{$verifier.Dispose()}
 $setupHash=(Get-FileHash -LiteralPath $setup.FullName).Hash
+& "$PSScriptRoot/Build-OnlineSetup.ps1" -Build $Build
+$online=Get-Item -LiteralPath (Join-Path $Build 'StudioBoard-Online-Setup.exe')
+$proof=Get-Item -LiteralPath (Join-Path $Build 'setup.sig')
+$onlineHash=(Get-FileHash -LiteralPath $online.FullName).Hash
 $notes=@"
 ## Windows x64
 
-[Download Studio Board Setup](https://github.com/$repo/releases/download/$tag/StudioBoard-Setup.exe)
+[Online installer](https://github.com/$repo/releases/download/$tag/StudioBoard-Online-Setup.exe) · [Offline installer](https://github.com/$repo/releases/download/$tag/StudioBoard-Setup.exe)
 
-Exit Studio Board from the system tray, then run **StudioBoard-Setup.exe** once per PC. It includes .NET and Node.js and keeps local projects and conversations. Windows may show an unknown publisher warning because setup has no Authenticode certificate. Use Microsoft Edge WebView2 and sign in to Codex on each PC.
+Exit Studio Board from the system tray, then run **StudioBoard-Online-Setup.exe** on each PC. It pulls the latest stable installer from GitHub, verifies it and opens setup. To install this specific version without an internet connection, use **StudioBoard-Setup.exe**. Both include .NET and Node.js in the installation and keep local projects and conversations. Windows may show an unknown publisher warning because setup has no Authenticode certificate. Use Microsoft Edge WebView2 and sign in to Codex on each PC.
 
-Starting with 0.6.5, Studio Board checks GitHub for a newer signed release at launch. The other two assets are for the updater. See the [guide](https://github.com/$repo/blob/$tag/Guide.md) for details.
+Starting with 0.6.5, Studio Board checks GitHub for a newer signed release at launch. See the [guide](https://github.com/$repo/blob/main/Guide.md) for details.
 
-Setup SHA-256 **$setupHash**
+Online setup SHA-256 **$onlineHash**
+
+Offline setup SHA-256 **$setupHash**
 "@
-$files=@($setup.FullName,$binary.FullName,$manifest.FullName)
+$files=@($setup.FullName,$binary.FullName,$manifest.FullName,$online.FullName,$proof.FullName)
 gh release create $tag @files --repo $repo --target $head --title "Studio Board $version" --notes $notes --latest
 if($LASTEXITCODE){throw 'Release creation failed. Check GitHub for a partial draft before retrying.'}

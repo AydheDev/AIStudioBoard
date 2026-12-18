@@ -2,6 +2,7 @@ name: Build Windows installer
 on:
   push:
     branches: [build/studio-board-0.6.6]
+    paths: ['.github/workflows/studio-installer.yml']
 
 permissions:
   contents: read
@@ -13,6 +14,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check release state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release list --limit 8 --json tagName,isDraft,isPrerelease,isLatest
+          gh release view --json tagName,assets --jq '{tagName,files:[.assets[].name]}'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -32,6 +40,15 @@ jobs:
           npm install --prefix .smoke --no-save playwright-core@1.56.1
           $env:NODE_PATH = "$PWD\.smoke\node_modules"
           node ui-smoke.cjs
+      - name: Compile the online installer and verification program
+        shell: pwsh
+        run: |
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $flags=@('/nologo','/platform:x64','/optimize+','/r:System.Windows.Forms.dll','/r:System.Drawing.dll')
+          & $csc @flags /target:exe /main:Tests /out:CheckOnlineSetup.exe OnlineSetup\Setup.cs OnlineSetup\Tests.cs
+          if ($LASTEXITCODE) {throw 'Failed to compile setup checks'}
+          & $csc @flags /target:winexe /win32icon:Studio.ico /out:StudioBoard-Online-Setup.exe OnlineSetup\Setup.cs
+          if ($LASTEXITCODE) {throw 'Failed to compile online installer'}
       - run: npm run build
       - shell: pwsh
         run: |
@@ -57,26 +74,29 @@ jobs:
             publish/StudioBoard-Setup.exe
             publish/Studio Board.exe
           if-no-files-found: error
-  publish:
+  stage:
     needs: installer
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: StudioBoard-Windows
-      - name: Publish and verify manual installer
+      - name: Stage current Windows binaries for signing
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag=v0.6.6-preview.2
-          sha256sum StudioBoard-Setup.exe > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target 68c7c605201401839b43b40608188dff4a0d0d75 --prerelease --title 'Studio Board 0.6.6 • Windows preview 2' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Automatically installs and restores an app-local Codex CLI. Includes resizable Director chat, same-thread ChatGPT history, team hierarchy, wait reasons, revision requests and per-request reasoning preferences.'
-          gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size}]}'
-          gh release download "$tag" --pattern 'StudioBoard-Setup.exe' --dir verify
+          src=0f889b4dd1aa129ec1db2db0314edfa42272f3e8
+          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = "$src"
+          existing=$(gh release list --limit 100 --json tagName,isDraft --jq '.[]|select(.tagName=="v0.6.6" or .tagName=="v0.6.6-staging")')
+          if [ -n "$existing" ]; then echo "$existing"; exit 0; fi
+          mv "Studio Board.exe" StudioBoard-win-x64.exe
+          sha256sum *.exe | tee SHA256SUMS.txt
+          gh release create v0.6.6-staging StudioBoard-Setup.exe StudioBoard-win-x64.exe SHA256SUMS.txt --target "$src" --draft --title "Studio Board 0.6.6 — pending signatures" --notes "Signing build for commit $src. Do not publish this draft directly. Sign the application and offline installer on the Windows signing PC, then use Publish-GitHub.ps1 to create v0.6.6 with both installers and the verified update manifest."
+          gh release view v0.6.6-staging --json databaseId,url,isDraft,assets --jq '{databaseId,url,isDraft,files:[.assets[]|{name,size,digest}]}'
+          gh release download v0.6.6-staging --pattern '*.exe' --dir verify
           (cd verify && sha256sum -c ../SHA256SUMS.txt)

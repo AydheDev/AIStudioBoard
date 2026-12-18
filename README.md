@@ -2,12 +2,12 @@
 
 Studio Board is a Windows desktop dashboard for Codex projects, agent assignments, chats and tests.
 
-[Download the Windows x64 installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Setup.exe) · [Releases](https://github.com/AydheDev/AIStudioBoard/releases) · [Guide](Guide.md)
+[Download the Windows x64 online installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Online-Setup.exe) · [Offline installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Setup.exe) · [Guide](Guide.md)
 
 ## Install
 
 1. If Studio Board is running, finish active work and choose **Exit** from its system tray menu.
-2. Run **StudioBoard-Setup.exe** once on each PC. It installs for the current Windows user and includes .NET, Node.js and its own fallback Codex CLI. Windows may show an unknown publisher warning. You can compare the setup SHA-256 with the release notes.
+2. Run **StudioBoard-Online-Setup.exe** on each PC. You can reuse the same small file. It downloads the latest stable installer from GitHub and verifies it before opening setup. For offline installation, use **StudioBoard-Setup.exe**. Setup includes .NET and Node.js. Starting with 0.6.6, setup also includes a fallback Codex CLI. Windows may show an unknown publisher warning. You can compare the setup SHA-256 with the [release notes](https://github.com/AydheDev/AIStudioBoard/releases).
 3. Open Studio Board from the Start menu or desktop. Make sure WebView2 is installed and sign in to the Codex CLI on each machine. Install Git for Windows to connect repositories.
 
 ## Updates
