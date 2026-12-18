@@ -112,7 +112,7 @@ export function open(dir=root){
         return {sent:true,next:'Stop here. The Director will return the owner’s answer on this assignment.'};
       }
       if(me.question&&kind==='assign_work')throw Error('Wait for the answer before assigning work.');
-      if(kind==='read_attachment')return readAttachment({one,job},me,args);
+      if(kind==='read_attachment')return readAttachment({one,all,job},me,args);
       if(kind==='suggest_replies'&&['ask','custom','wrap','worker'].includes(me.phase)){
         const replies=z.array(z.string().trim().min(2).max(130)).min(1).max(3).parse(args.replies);
         q('UPDATE jobs SET suggestions=? WHERE id=?',JSON.stringify([...new Set(replies)]),id);
@@ -190,7 +190,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.6.13'});
+  const server=new McpServer({name:'studio-link',version:'0.6.14'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}

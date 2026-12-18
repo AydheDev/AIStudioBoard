@@ -1,7 +1,7 @@
 import {goalCommand} from './goals.mjs';
 import {holdUnsentGoals,savedGoal,replaceSavedGoal,dispatch,deliverReport,directorContext,teamContext} from './execution.mjs';
 import {holdQuestion,answerQuestion,checkDuplicate,requestKey,waitForWriter,retryNow,pendingWriter} from './delivery.mjs';
-import {validateFiles,saveFiles,fileIndex,jobFiles,attachmentInput} from './attachments.mjs';
+import {validateFiles,saveFiles,fileIndex,jobFiles,attachmentInput,savedAttachment} from './attachments.mjs';
 import {direction,autonomyLevel} from './autonomy.mjs';
 import {chatPermission,rememberAccess,selectDirector,initializeTeam,member,currentThread,roster,occupied,bindMember,openedChat,handover,retire,contextFull} from './team.mjs';
 import {grantFor,requireGrant,changeAccess,directWriter} from './full-access.mjs';
@@ -432,7 +432,7 @@ function main(){
       if(m.restore&&j&&!j.archived&&j.phase==='ask'){
         send({type:'attachment',id:j.id,restore:true,files:jobFiles(store,j)});return;
       }
-      const f=j&&one('SELECT name,body,kind FROM attachments WHERE job=? AND id=?',j.id,m.file);
+      const f=j&&savedAttachment(store,m.file,j.id);
       if(!f)throw Error('File no longer available.');
       send({type:'attachment',file:f});return;
     }

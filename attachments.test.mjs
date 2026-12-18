@@ -4,7 +4,10 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {open} from './store.mjs';
-import {saveFiles,validateFiles,fileIndex,jobFiles,attachmentInput} from './attachments.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {appendPaste} from './pastes.mjs';
+import {requestKey} from './delivery.mjs';
+import {initAttachments,savedAttachment,saveFiles,validateFiles,fileIndex,jobFiles,attachmentInput} from './attachments.mjs';
 import {overflowPaste} from './file-picker.mjs';
 import {sharedInput} from './shared.mjs';
 const draft={name:'Pasted text 1.md',kind:'paste',body:'α'.repeat(23999)+'🟣'+'more\n'.repeat(13000)+'END'};
@@ -22,11 +25,13 @@ test('persist full paste, share only within this delegation and keep content out
  const lead=s.create('lab','Manager','Plan','Read',null,'director',null,{lead:id,cap:3});
  const worker=s.create('lab','Artist','Draw','Read',null,'worker',null,{lead});
  const unrelated=s.create('lab','Other','Other','Other');
- const files=validateFiles([draft]);
+ const files=validateFiles([{...draft,context:'Follow this specification'}]);
  s.tx(()=>saveFiles(s,id,files));
  s.db.close();s=open(dir);
  assert.equal(jobFiles(s,s.job(worker))[0].body,draft.body);
  assert.equal(fileIndex(s).get(id)[0].body,undefined);
+ assert.equal(fileIndex(s).get(id)[0].context,'Follow this specification');
+ for(const remote of [false,true])assert.match(attachmentInput(jobFiles(s,s.job(worker)),remote)[0].text,/Follow this specification/);
  assert.equal(jobFiles(s,s.job(unrelated)).length,0);
  const {id:file}=files[0];
  const read=(task,offset=0)=>s.communicate(task,'read_attachment',{id:file,offset});
@@ -41,11 +46,73 @@ test('persist full paste, share only within this delegation and keep content out
 });
 test('file validation, image transport and same-chat fallback',()=>{
  const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMcoAAAAASUVORK5CYII=';
- const parts=attachmentInput(validateFiles([{name:'example.png',body:png,kind:'image'},{name:'code.gd',body:'extends Node',kind:'text'}]));
+ const parts=attachmentInput(validateFiles([{name:'example.png',body:png,kind:'image',context:'Palette only'},{name:'code.gd',body:'extends Node',kind:'text',context:'Review physics'}]));
+ assert.match(parts[0].text,/Palette only/);
+ assert.doesNotMatch(parts[0].text,/Review physics/);
+ assert.match(parts[2].text,/Review physics/);
+ assert.doesNotMatch(parts[2].text,/Palette only/);
  assert.deepEqual(parts[1],{type:'image',url:png});
  assert.match(parts[2].text,/extends Node/);
  assert.deepEqual(sharedInput({phase:'ask',brief:'read',attachmentInput:parts}).slice(-3),parts);
  for(const f of [{...draft,name:'../x.md'},{...draft,body:'\0'},{...draft,kind:'image'}])assert.throws(()=>validateFiles([f]));
  assert.throws(()=>validateFiles(Array(21).fill(draft)));
  assert.throws(()=>attachmentInput([{...draft,body:'a'.repeat(128001)}],true));
+});
+
+test('append pasted blocks in order without mutating an uploaded Markdown file or another draft',()=>{
+ const upload={name:'Pasted text 1.md',kind:'text',body:'keep',size:4};
+ const original=appendPaste([upload],'one 🟣');
+ original[1].context='Use both sections';
+ const next=appendPaste(original,'two\n');
+ assert.equal(next.length,2);
+ assert.equal(next[0],upload);
+ assert.equal(next[1].name,'Pasted text 2.md');
+ assert.equal(next[1].body,'one 🟣\n\ntwo\n');
+ assert.equal(next[1].size,Buffer.byteLength(next[1].body));
+ assert.equal(next[1].context,'Use both sections');
+ assert.equal(original[1].body,'one 🟣');
+});
+test('upgrade old attachments without modifying their content',()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec("CREATE TABLE attachments(id TEXT PRIMARY KEY,job TEXT,name TEXT,kind TEXT,size INTEGER,body TEXT);INSERT INTO attachments VALUES('one','j','a.md','text',4,'keep')");
+  initAttachments(db);initAttachments(db);
+  const row=db.prepare('SELECT * FROM attachments').get();
+  assert.equal(row.context,'');assert.equal(row.body,'keep');
+ }finally{db.close()}
+});
+test('same assignment has one readable paste across follow-ups with stable paging and separate file notes',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'board-guidance-'));
+ const s=open(dir);
+ t.after(()=>{s.db.close();rmSync(dir,{recursive:true,force:true})});
+ const id=s.create('lab','Director','Main','Read'),other=s.create('lab','Artist','Other','Read');
+ s.q("UPDATE jobs SET status='running'");
+ const add=(body,context='')=>saveFiles(s,id,validateFiles([{...draft,body,context}]));
+ add('A'.repeat(23998));
+ saveFiles(s,id,validateFiles([{name:'keep.md',kind:'text',body:'raw',context:'Reference'}]));
+ add('🟣B');
+ const files=jobFiles(s,s.job(id)),key=files[0].id;
+ assert.equal(files.length,2);
+ assert.equal(fileIndex(s).get(id)[0].id,key);
+ assert.equal(files[0].size,Buffer.byteLength(files[0].body));
+ assert.equal(files[0].body,'A'.repeat(23998)+'\n\n🟣B');
+ assert.equal(savedAttachment(s,key,id).body,files[0].body);
+ assert.equal(savedAttachment(s,key,other),undefined);
+ assert.throws(()=>s.communicate(other,'read_attachment',{id:key}));
+ const page=s.communicate(id,'read_attachment',{id:key});
+ add('Later');
+ assert.equal(s.communicate(id,'read_attachment',{id:key,offset:page.next}).content,'🟣B');
+ add('Separate','Only check the ending');
+ const current=jobFiles(s,s.job(id));
+ assert.equal(current.length,3);
+ assert.equal(current[0].body,files[0].body+'\n\nLater');
+ assert.equal(current[1].context,'Reference');
+ assert.equal(current[2].context,'Only check the ending');
+ assert.equal(s.all("SELECT id FROM attachments WHERE job=?",id).length,5);
+});
+test('context is validated and changes request identity without breaking old retry keys',()=>{
+ const key=context=>requestKey({brief:'Read',files:[{...draft,context}]},'ask','read');
+ assert.equal(key(''),key(undefined));
+ assert.notEqual(key('Check values'),key('Check style'));
+ for(const context of [true,{},'a'.repeat(2001),'\0'])assert.throws(()=>validateFiles([{...draft,context}]));
 });

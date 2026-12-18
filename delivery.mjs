@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 export function requestKey(m,phase,access){
  const hash=createHash('sha256');
  hash.update(JSON.stringify([phase,access,m.delivery,m.brief.trim(),m.source||null]));
- for(const f of m.files||[])hash.update(JSON.stringify([f.name,f.kind,f.body]));
+ for(const f of m.files||[])hash.update(JSON.stringify(f.context?[f.name,f.kind,f.body,f.context]:[f.name,f.kind,f.body]));
  return hash.digest('hex');
 }
 export function checkDuplicate(s,pid,thread,key){
