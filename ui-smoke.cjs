@@ -65,6 +65,8 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  assert.equal(await page.getAttribute('#effortSlider','max'),'1');
  await page.focus('#effortSlider');await page.keyboard.press('End');
  assert.equal(await page.inputValue('#chatEffort'),'medium');
+ assert.equal(await page.textContent('#effortLabel'),'medium');
+ assert.equal(await page.getAttribute('#effortSlider','aria-valuetext'),'medium');
  await page.keyboard.press('Home');await page.keyboard.press('Escape');
  await permission('chat');
  assert.ok(await page.locator('#shareRow').isHidden());

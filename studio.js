@@ -286,7 +286,7 @@ function accessHint(p){
 function accessOptions(p,selected,team=false){
  const disabled=editBlocker(p);
  return opts([['chat','Chat only'],['read','Read files']],selected)+
- (disabled?'<option disabled value="edit">Edit with approval · setup needed</option>':
+ (disabled?'<option value="setup">Set up edits…</option>':
  opts(team?[['goal','Edit with approval'],['milestone','Edit with approval · milestone']]:[['edit','Edit with approval']],selected));
 }
 function askControls(prefix,v,p=null,modelOnly=false){
@@ -305,13 +305,19 @@ function accessMenu(id,p,selected='read',single=false){
 }
 document.addEventListener('change',e=>{
  const el=e.target,prefix=el.closest('[data-ask]')?.dataset.ask;
+ if(el.value==='setup'&&['formAccess','taskAccess','delivery'].includes(el.id)){
+  if(el.id==='taskAccess'){
+   el.value=(askDrafts.get('task:'+opened)?.askAccess||pby(jby(opened).origin).settings.askAccess)==='chat'?'chat':'read';
+   return startSetup(jby(opened).origin,'task');
+  }
+  el.value=el.id==='formAccess'&&(askDrafts.get(val('pid'))?.askAccess||pby(val('pid')).settings.askAccess)==='chat'?'chat':'read';
+  return startSetup(val('pid'),'form');
+ }
  if(el.id==='chatModel'){modelSlider('');askDrafts.set(dockPid,askValues('chat'));updateIntent();return}
- if(el.id==='chatDelivery')deliveryDrafts.set(dockPid,el.value);
+
  if(!prefix)return;
  if(el.id===prefix+'Model')$(prefix+'Effort').innerHTML=effortOptions(el.value,'');
- if(prefix==='chat'){
-  askDrafts.set(dockPid,askValues(prefix));updateIntent();
- }else if(prefix==='task'){
+ if(prefix==='task'){
   askDrafts.set('task:'+opened,askValues(prefix));
   $('taskShare').parentElement.parentElement.hidden=val('taskAccess')!=='read';
  }
@@ -325,7 +331,7 @@ function budgetLine(id,value=3){
 }
 document.addEventListener('input',e=>{
  const input=e.target,line=input.closest('.budget');
- if(!line)return;
+ if(!line||input.id==='effortSlider')return;
  const n=Number(input.value);
  input.setAttribute('aria-valuetext',budgetNames[n]);
  line.querySelector('output').textContent=budgetNames[n]+' · '+n+'/5';
