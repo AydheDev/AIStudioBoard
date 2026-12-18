@@ -1,3 +1,4 @@
+import {appendPaste} from './pastes.mjs';
 // An explicit command at the start of a message opens goal review.
 // It never confers access or starts work by itself.
 export function goalCommand(text){
@@ -10,5 +11,5 @@ export function goalDraft(j,notes,files){
  const combined=[brief,notes&&'Additional guidance\n'+notes].filter(Boolean).join('\n\n');
  if(combined.length<=5000)return {brief:combined,files};
  const body=combined;
- return {brief:'Use the attached goal and guidance as the project brief.',files:[...files,{kind:'paste',name:'Goal and guidance.md',body,size:new TextEncoder().encode(body).length}]};
+ return {brief:'Use the attached goal and guidance as the project brief.',files:appendPaste(files,body,'Goal and guidance.md')};
 }

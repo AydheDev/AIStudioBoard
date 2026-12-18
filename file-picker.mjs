@@ -1,4 +1,4 @@
-const limit=20*1024*1024;
+import {appendPaste,maxContext,maxBytes as limit} from './pastes.mjs';
 const sizeLabel=n=>n<1024?n+' B':n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toFixed(1)+' MB';
 const paperclip='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M21 11.5 12 20a6.4 6.4 0 0 1-9-9l9-9a4.3 4.3 0 0 1 6 6l-9 9a2.1 2.1 0 0 1-3-3l8-8"/></svg>';
 export function overflowPaste(el,text){
@@ -44,6 +44,7 @@ export function filePicker({notify,esc}){
    area.querySelector('button').disabled=el.readOnly||busy.has(key);
    area.querySelector('.fileList').innerHTML=list.map((f,i)=>
     '<span class="fileChip"><button type="button" data-save-index="'+i+'" title="Save '+esc(f.name)+'"><b>'+esc(f.name)+'</b> '+sizeLabel(f.size)+'</button>'+
+    '<button type="button" data-context-index="'+i+'" aria-label="'+(f.context?'Edit':'Add')+' context for '+esc(f.name)+'" title="'+esc(f.context||'Tell the agent how to use this file')+'">'+(f.context?'Edit context':'Add context')+'</button>'+
     '<button type="button" data-remove-index="'+i+'" aria-label="Remove '+esc(f.name)+'">×</button></span>').join('')+
     (busy.has(key)?'<small>Reading…</small>':'');
   }
@@ -63,6 +64,28 @@ export function filePicker({notify,esc}){
    set(key,[...get(key),...added]);
   }catch(e){notify(e.message)}finally{busy.delete(key);paint(key)}
  }
+ function editContext(key,file){
+  const dialog=document.createElement('dialog');
+  dialog.className='fileContext';
+  dialog.setAttribute('aria-labelledby','contextTitle');
+  dialog.innerHTML='<h2 id="contextTitle">Attachment context</h2><p class="sub"></p>'+
+   '<label>How should the agent use this file?<textarea rows="5" maxlength="'+maxContext+'" placeholder="For example, use this screenshot as a colour reference only." autofocus></textarea></label>'+
+   '<small></small><div class="actions"><button type="button">Cancel</button><button type="button" class="primary">Save context</button></div>';
+  dialog.querySelector('p').textContent=file.name;
+  const field=dialog.querySelector('textarea'),[cancel,save]=dialog.querySelectorAll('button');
+  field.value=file.context||'';
+  field.oninput=()=>dialog.querySelector('small').textContent=field.value.length+' / '+maxContext;
+  field.oninput();
+  cancel.onclick=()=>dialog.close();
+  save.onclick=()=>{
+   const list=get(key);
+   dialog.close();
+   if(!list.includes(file))return notify('Attachment changed. Reopen the file to add context.');
+   set(key,list.map(f=>f===file?{...f,context:field.value.trim()}:f));
+  };
+  dialog.onclose=()=>dialog.remove();
+  document.body.appendChild(dialog);dialog.showModal();
+ }
  function mount(el,key){
   if(!el)return;
   const old=el.dataset.fileKey;
@@ -79,6 +102,7 @@ export function filePicker({notify,esc}){
    const k=el.dataset.fileKey;
    if(b.hasAttribute('data-save-index'))return saveAttachment(get(k)[+b.dataset.saveIndex]);
    if(el.readOnly)return;
+   if(b.hasAttribute('data-context-index'))return editContext(k,get(k)[+b.dataset.contextIndex]);
    if(b.hasAttribute('data-remove-index'))set(k,get(k).filter((_,i)=>i!==Number(b.dataset.removeIndex)));
    else {picker.dataset.dest=k;picker.click()}
   };
@@ -95,10 +119,7 @@ export function filePicker({notify,esc}){
    if(files.length&&!overflowPaste(el,body)){e.preventDefault();add(k,files);return}
    if(!overflowPaste(el,body))return;
    e.preventDefault();
-   const existing=get(k);
-   let i=1;
-   while(existing.some(f=>f.name==='Pasted text '+i+'.md'))i++;
-   try{set(k,[...existing,{name:'Pasted text '+i+'.md',kind:'paste',body,size:new Blob([body]).size}])}
+   try{set(k,appendPaste(get(k),body))}
    catch(err){notify(err.message)}
   });
   const host=el.closest('#compose,.replyInput')||label||area;
@@ -121,7 +142,8 @@ export function filePicker({notify,esc}){
   return {body,files};
  }
  function history(j){
-  return (j.attachments||[]).map(f=>'<button type="button" class="savedFile" data-file="'+esc(f.id)+'" data-owner="'+esc(j.id)+'" title="Save attachment">'+paperclip+esc(f.name)+' · '+sizeLabel(f.size)+'</button>').join('');
+  return (j.attachments||[]).map(f=>'<button type="button" class="savedFile" data-file="'+esc(f.id)+'" data-owner="'+esc(j.id)+'" title="Save attachment">'+paperclip+esc(f.name)+' · '+sizeLabel(f.size)+'</button>'+
+   (f.context?'<span class="savedContext">'+esc(f.context)+'</span>':'')).join('');
  }
  return {mount,get,set,fields,history,clear:key=>set(key,[])};
 }

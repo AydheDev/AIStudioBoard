@@ -1,4 +1,10 @@
-# Studio Board 0.6.13 for Windows x64
+# Studio Board 0.6.14 for Windows x64
+
+## 0.6.14 • Pasted messages and attachment context
+
+Oversized pastes in a draft append to one Markdown document in order, separated by a blank line. Short pastes still go in the message box. Studio also combines compatible pasted sections from the same assignment for history, downloads and subsequent agent reads. Original records and ongoing reads stay intact. Different notes, different assignments and the 20 MB file limit keep documents separate. Markdown files you select yourself always remain independent.
+
+Choose **Add context** beside any attachment to explain how the team should use it. Choose **Edit context** to change the note or clear it and save. Each note can contain up to 2,000 characters. Notes travel with their files through review, retries and delegation and appear in the conversation. Downloading a file leaves its contents unchanged.
 
 ## 0.6.13 • Goal routing and guidance
 
