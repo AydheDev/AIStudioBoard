@@ -1,8 +1,6 @@
 name: Build Windows installer
 on:
-  push:
-    branches: [feature/project-full-access]
-    paths: ['.github/workflows/studio-installer.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -79,26 +77,3 @@ jobs:
             publish/StudioBoard-Setup.exe
             publish/Studio Board.exe
           if-no-files-found: error
-  publish:
-    needs: installer
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: StudioBoard-Windows
-      - name: Publish and verify manual installer
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag=v0.6.9-preview.1
-          sha256sum StudioBoard-Setup.exe > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target 5851ba48aa10e0865578b97e48df3c181878eff1 --prerelease --title 'Studio Board 0.6.9 • Windows preview 1' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Automatically installs and restores an app-local Codex CLI. Full access is an optional, persistent per-project permission. Ask and delegated specialists can edit the working folder and run local commands directly. No merge confirmation. Select another permission to revoke. Network access is disabled in the requested sandbox policy.'
-          gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size}]}'
-          gh release download "$tag" --pattern 'StudioBoard-Setup.exe' --dir verify
-          (cd verify && sha256sum -c ../SHA256SUMS.txt)
