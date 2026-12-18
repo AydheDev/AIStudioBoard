@@ -31,8 +31,8 @@ test.after(async()=>{
   for(const f of ['studio.db','studio.db-wal','studio.db-shm'])if(existsSync(join(temp,f)))unlinkSync(join(temp,f));
   rmdirSync(join(temp,'playground'));rmdirSync(temp);
 });
-test('MCP discovery exposes exactly six scoped tools',async()=>{
-  assert.deepEqual((await sender.list()).tools.map(t=>t.name).sort(),['inbox','list_tasks','publish_handoff','read_attachment','read_handoff','send_note']);
+test('MCP discovery exposes exactly seven scoped tools',async()=>{
+  assert.deepEqual((await sender.list()).tools.map(t=>t.name).sort(),['ask_owner','inbox','list_tasks','publish_handoff','read_attachment','read_handoff','send_note']);
 });
 test('task discovery is isolated to a project',async()=>{
   const rows=await sender.call('list_tasks');

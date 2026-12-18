@@ -37,7 +37,7 @@ export function open(dir=root){
   const q=(s,...p)=>db.prepare(s).run(...p),one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p);
   db.exec('CREATE TABLE IF NOT EXISTS hidden_sessions(key TEXT PRIMARY KEY,pid TEXT,title TEXT,at INTEGER,hidden INTEGER)');
   const columns=new Set(all('PRAGMA table_info(jobs)').map(c=>c.name));
-  for(const [k,v] of Object.entries({apiMember:'INTEGER DEFAULT 0',freshChat:'INTEGER DEFAULT 0',handover:'TEXT',bridge:'TEXT',archived:'INTEGER NOT NULL DEFAULT 0',suggestions:'TEXT',lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
+  for(const [k,v] of Object.entries({question:'TEXT',questionSeq:'INTEGER DEFAULT 0',contactFor:'TEXT',retryAt:'INTEGER',lockCount:'INTEGER DEFAULT 0',requestKey:'TEXT',apiMember:'INTEGER DEFAULT 0',freshChat:'INTEGER DEFAULT 0',handover:'TEXT',bridge:'TEXT',archived:'INTEGER NOT NULL DEFAULT 0',suggestions:'TEXT',lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
     if(!columns.has(k))db.exec('ALTER TABLE jobs ADD COLUMN '+k+' '+v);
   }
   db.exec("CREATE TABLE IF NOT EXISTS memory(id TEXT PRIMARY KEY,pid TEXT REFERENCES projects,body TEXT,source TEXT,created INTEGER); CREATE TABLE IF NOT EXISTS receipts(seq INTEGER PRIMARY KEY,at INTEGER); CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY,task TEXT REFERENCES jobs,created INTEGER,status TEXT,details TEXT,ended INTEGER);");
@@ -103,6 +103,15 @@ export function open(dir=root){
     return tx(()=>{
       const me=job(id);
       if(!me||me.status!=='running')throw Error('This task is no longer active.');
+      if(kind==='ask_owner'){
+        const question=typeof args.question==='string'?args.question.trim():'';
+        if(!['worker','custom','director','collect'].includes(me.phase)||me.plan&&me.phase==='director'||me.question||!question||question.length>1200)
+          throw Error('Ask one blocking question before submitting your plan.');
+        q('UPDATE jobs SET question=?,questionSeq=questionSeq+1 WHERE id=?',question,id);
+        event(id,'question',question,me.lead||null);
+        return {sent:true,next:'Stop here. The Director will return the owner’s answer on this assignment.'};
+      }
+      if(me.question&&kind==='assign_work')throw Error('Wait for the answer before assigning work.');
       if(kind==='read_attachment')return readAttachment({one,job},me,args);
       if(kind==='suggest_replies'&&['ask','custom','wrap','worker'].includes(me.phase)){
         const replies=z.array(z.string().trim().min(2).max(130)).min(1).max(3).parse(args.replies);
@@ -181,7 +190,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.6.11'});
+  const server=new McpServer({name:'studio-link',version:'0.6.12'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
@@ -206,6 +215,7 @@ export async function serve(id){
       });
     }
   }
+  if(['worker','custom','director','collect'].includes(me?.phase))tool('ask_owner','Only when blocked on a necessary owner decision, ask one precise question through the Director. Explain the blocker. End this turn immediately after asking.',{question:z.string().trim().min(1).max(1200)});
   if(['ask','wrap','worker'].includes(me?.phase))tool('suggest_replies','Offer up to three short, specific follow-up questions the owner could ask. Never approve work on the owner’s behalf.',{replies:z.array(z.string().trim().min(2).max(130)).min(1).max(3)});
   if(me?.phase==='director')tool('assign_work','Reuse existing project roles exactly. If the team already has specialists, include newRoleReason for each additional role explaining the missing capability. Submit one plan. When implementing specify delivery for each task. Choose model and effort per specialist from the provided catalog. Give each specialist a functional role, title, brief and dependsOn. Dependencies are 1-based earlier indices. Independent tasks use []. Maximum '+me.cap+'.',{tasks:planSchema});
   if(['collect','wrap'].includes(me?.phase))tool('collect_work','Read every result and failure from this lead assignment.',{},true);

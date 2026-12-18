@@ -1,6 +1,6 @@
 {
   "name": "studio-board-desktop",
-  "version": "0.6.11",
+  "version": "0.6.12",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,7 +16,7 @@
   },
   "scripts": {
     "bundle": "esbuild engine.mjs --bundle --platform=node --format=cjs --target=node24 --legal-comments=inline --minify --outfile=engine.cjs && esbuild view.mjs --bundle --platform=browser --format=iife --global-name=StudioUI --minify --outfile=answers.cjs",
-    "test": "node --test attachments.test.mjs tests.mjs tracking.test.mjs director.test.mjs integration.test.mjs conversations.test.mjs answers.test.mjs agent-api.test.mjs network.test.mjs",
+    "test": "node --test delivery.test.mjs attachments.test.mjs tests.mjs tracking.test.mjs director.test.mjs integration.test.mjs conversations.test.mjs answers.test.mjs agent-api.test.mjs network.test.mjs",
     "build": "npm run bundle && dotnet publish -c Release -o publish"
   }
 }

@@ -322,3 +322,15 @@ test('a resumed Director stays live when a more recent question is complete',t=>
   assert.equal(last.tasks[0].job,other);
  }finally{f.close()}
 });
+
+test('Desktop uses the same saved chat and can recover an answer without the queue reader',async t=>{
+ const {job,connect,requests,rpc,turns}=sharedFixture(t);
+ const parts=sharedInput({...job(),desktop:true,context:'team status'});
+ assert.match(parts[1].text,/Desktop permissions/);
+ assert.equal(parts[2].text,'team status');
+ await connect().send(job());
+ turns.push({status:'completed',items:[{type:'userMessage',clientId:job().id},{type:'agentMessage',text:'Done'}]});
+ await connect(async(m,p)=>{if(m==='thread/queue/list')throw Error('offline');return rpc(m,p)}).observe(job());
+ assert.equal(job().result,'Done');
+ assert.equal(requests.filter(x=>x==='thread/queue/add').length,1);
+});

@@ -114,7 +114,7 @@ export function session(child,j,cwd,brief,emit){
   try{handle(m)}catch(e){finish(e.message)}
  });
  async function open(){
-  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.11'},capabilities:{experimentalApi:true}});
+  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.12'},capabilities:{experimentalApi:true}});
   write({method:'initialized',params:{}});
   const {config}=await request('config/read',{cwd,includeLayers:false});
   const {command,args,env}=config.mcp_servers.studio;
@@ -139,7 +139,9 @@ export function session(child,j,cwd,brief,emit){
   emit({type:'thread.started',thread_id:threadId});
   const inventory=await request('mcpServerStatus/list',{threadId,serverName:'studio',limit:10});
   if(!inventory.data?.some(t=>t.name==='studio'&&t.tools?.inbox))throw Error('Studio MCP server failed to register tools.');
-  const result=await request('turn/start',{threadId,input:[...input(brief),...(j.attachmentInput||[])],model:j.model,effort:j.effort,cwd,approvalPolicy:'never',sandboxPolicy});
+  const reference=j.reference?await j.reference():'';
+  if(closed)return;
+  const result=await request('turn/start',{threadId,input:[...input(brief+reference),...(j.attachmentInput||[])],model:j.model,effort:j.effort,cwd,approvalPolicy:'never',sandboxPolicy});
   start(result.turn.id);
  }
  open().catch(e=>finish(e.message));

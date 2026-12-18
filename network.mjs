@@ -106,10 +106,13 @@ export function explainWaits(jobs,deps,checks=[]){
  for(const d of deps)add(d.child,d.parent);
  const user=detail=>({who:'you',detail});
  function reason(j){
+  if(j.status==='paused'&&j.question)return user(j.question);
+  if(j.status==='review'&&/target branch or commit changed/i.test(j.problem||''))return user('Git changed since this assignment started. Check the current branch and saved worktree. Replying keeps the previous changes separate.');
   if(j.status==='review')return user(/diff .*--check|Git check failed/i.test(j.problem||'')?'Git stopped before testing. Inspect the saved changes and retry the Git check.':j.bridge==='locked'?'Retry this message when the other app releases the chat.':'This assignment stopped. Check the issue below before continuing.');
   if(j.status==='approval')return user(j.phase==='director'?'Approve or reject the proposed assignments.':j.phase==='wrap'?'Review the completed goal.':'Review the proposed merge.');
   if(j.status==='paused')return user(j.activity||'Resume or cancel this task.');
   if(!['waiting','queued'].includes(j.status))return;
+  if(j.retryAt)return {who:'chat access',detail:'Another app has this chat. Your request is saved and will retry automatically.'};
   if(['sending','queued','responding'].includes(j.bridge))return {who:'ChatGPT',detail:j.activity||'Waiting for the same conversation in ChatGPT.'};
   const test=checks.find(c=>c.task===j.id&&['approval','queued','running'].includes(c.status));
   if(test?.status==='approval'||j.activity?.includes('Run once'))return user('Select Run once in Tests to continue.');

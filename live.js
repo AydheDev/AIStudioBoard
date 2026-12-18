@@ -53,7 +53,7 @@ function popup(title,body,terms='',submit='',act='info'){
  $('modalTitle').textContent=title;$('fields').innerHTML=body;$('terms').textContent=terms;
  $('modalError').hidden=true;$('submit').disabled=false;$('submit').hidden=!submit;$('submit').textContent=submit;
  document.querySelector('[data-act="dismiss"]').textContent=submit?'Cancel':'Close';
- if(['steer','revise','new'].includes(act)){
+ if(['steer','revise','new','contact'].includes(act)){
   uploads.clear('dialog');
   uploads.mount($('fields').querySelector('textarea[maxlength="5000"]'),'dialog');
  }
