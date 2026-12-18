@@ -147,6 +147,22 @@ dialog .sub{margin-top:10px;overflow-wrap:anywhere}
  .checks b{font-size:16px}.activity .footline{margin-top:12px;padding-top:9px}
 }
 /*live.css*/
+@media(min-width:981px){#director{position:relative}}
+#dockHead{gap:3px}
+#directorTitle{margin-right:auto}
+#dockHead button{padding:6px}
+#chatGrip{position:absolute;inset:0 auto 0 -5px;width:11px;cursor:ew-resize;touch-action:none;z-index:1}
+#chatGrip:before{content:"";position:absolute;left:4px;top:45%;height:10%;width:3px;border-radius:3px;background:var(--muted)}
+#chatGrip:is(:hover,:focus-visible,.dragging):before{background:var(--accent);height:100%;top:0}
+body:has(#chatGrip.dragging){user-select:none;cursor:ew-resize}
+.folded :is(#chatGrip,#chatExpand){display:none}
+body.chatFull:not(.folded) #director{position:fixed;inset:0;width:auto;height:auto;max-height:none;z-index:6;border-radius:0}
+.chatFull #chatGrip{left:0}
+body.chatFull:not(.folded) :is(main,aside,#inspect){visibility:hidden}
+@media(max-width:980px){
+ body:not(.folded) #director{width:var(--chatOverlay,min(270px,100vw - 20px))}
+}
+
 </style>
 </head>
 <body>
@@ -166,7 +182,9 @@ dialog .sub{margin-top:10px;overflow-wrap:anywhere}
 <nav id="switcher"><button data-tab="live">Live tasks</button><button data-tab="network">Network</button><button data-tab="board">Kanban</button><button data-tab="inbox">Inbox</button><button data-tab="messages">MCP</button><button data-tab="history">History</button><button data-tab="knowledge">Memory</button><button data-tab="tests">Tests</button></nav>
 <div id="body"></div>
 </div></main>
-<section id="director"><div class="between" id="dockHead"><strong class="row" id="directorTitle"></strong><button data-act="fold" id="fold" title="Toggle chat"></button></div><div id="conversation"></div>
+<section id="director">
+<div id="chatGrip" role="separator" aria-label="Chat width" aria-orientation="vertical" aria-controls="director" tabindex="0" title="Drag to resize chat · Enter toggles full window"></div>
+<div class="between" id="dockHead"><strong class="row" id="directorTitle"></strong><button type="button" id="chatExpand"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path/></svg></button><button data-act="fold" id="fold" title="Toggle chat"></button></div><div id="conversation"></div>
 <form id="compose"><div class="row"><select id="target" aria-label="Director project"></select><select id="intent" aria-label="Action"><option value="ask">Ask</option><option value="fresh">New chat</option><option value="goal">Delegate</option></select></div><div id="routing" class="routing" aria-live="polite"></div><label class="shareChat" id="shareRow" hidden><input type="checkbox" id="shareChat">Use ChatGPT if locked</label><label class="between pinrow">Reasoning <select aria-label="Director chat reasoning" id="chatPin"></select></label><div id="suggested" class="suggested" aria-label="Suggested replies"></div><textarea required maxlength="5000" rows="3" id="request" placeholder="Ask about the project…"></textarea><div class="between"><span id="using"></span><button class="primary" id="send" type="submit">Send</button></div></form></section>
 <section id="inspect" hidden></section>
 <dialog id="modal"><form id="editor"><h2 id="modalTitle"></h2><div id="fields"></div><p class="sub" id="terms"></p><p id="modalError" role="alert" hidden></p><div class="actions"><button type="button" data-act="dismiss">Cancel</button><button class="primary" type="submit" id="submit">Create</button></div></form></dialog>
@@ -208,4 +226,77 @@ function avatar(role){
 }
 
 /*live.js*/
+;(()=>{
+ const body=document.body, panel=$('director'), grip=$('chatGrip'), expand=$('chatExpand');
+ const compact=matchMedia('(max-width:980px)');
+ let ratio=null, full=false, drag=null;
+ function bounds(){
+  const space=compact.matches?innerWidth-20:innerWidth-document.querySelector('aside').offsetWidth;
+  const max=compact.matches?space:space-480;
+  return {space,min:Math.min(245,max),max};
+ }
+ function layout(){
+  const {space,min,max}=bounds();
+  if(ratio!==null){
+   const width=Math.max(min,Math.min(max,Math.round(space*ratio)));
+   body.style.setProperty(compact.matches?'--chatOverlay':'--right',width+'px');
+  }
+  if(compact.matches)body.style.removeProperty('--right');
+  body.classList.toggle('chatFull',full);
+  const label=full?'Restore split view':'Expand chat to full window';
+  expand.title=label;
+  expand.setAttribute('aria-label',label);
+  expand.querySelector('path').setAttribute('d',full?'M8 2v6H2m14-6v6h6M8 22v-6H2m14 6v-6h6':'M2 9V2h7m6 0h7v7M2 15v7h7m6 0h7v-7');
+  grip.setAttribute('aria-valuenow',full?100:Math.round(100*panel.offsetWidth/space));
+ }
+ function resize(width){
+  const {space,min,max}=bounds();
+  full=width>=Math.min(space-12,max+56);
+  if(!full)ratio=Math.max(min,Math.min(max,width))/space;
+  layout();
+ }
+ function toggle(){full=!full;layout()}
+ expand.onclick=toggle;
+ $('fold').addEventListener('click',()=>{if(full)toggle()});
+ document.addEventListener('keydown',e=>{
+  if(full&&e.key==='Escape'&&!$('modal').open){
+   e.stopImmediatePropagation();toggle();expand.focus();
+  }
+ },true);
+ grip.onpointerdown=e=>{
+  if(e.button!==0||drag)return;
+  grip.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.clientX,width:panel.offsetWidth,ratio,full};
+  grip.classList.add('dragging');
+ };
+ grip.onpointermove=e=>{
+  if(drag?.id!==e.pointerId||Math.abs(e.clientX-drag.x)<2&&!drag.moved)return;
+  drag.moved=true;
+  const delta=drag.x-e.clientX;
+  if(drag.full&&delta>-12){full=true;ratio=drag.ratio;layout();return}
+  resize((drag.full?bounds().max+12:drag.width)+delta);
+  if(full)ratio=drag.ratio;
+ };
+ grip.onpointercancel=()=>{if(drag){({ratio,full}=drag);layout()}};
+ grip.onlostpointercapture=()=>{drag=null;grip.classList.remove('dragging')};
+ grip.onkeydown=e=>{
+  const {min,max}=bounds();
+  switch(e.key){
+   case 'Enter':toggle();break;
+   case 'Home':resize(min);break;
+   case 'End':if(!full)toggle();break;
+   case 'ArrowLeft':if(!full)resize(Math.min(max,panel.offsetWidth+32));break;
+   case 'ArrowRight':if(full)toggle();else resize(panel.offsetWidth-32);break;
+   default:return;
+  }
+  e.preventDefault();
+ };
+ new ResizeObserver(()=>{
+  if(panel.offsetWidth&&!body.classList.contains('folded'))
+   grip.setAttribute('aria-valuenow',full?100:Math.round(100*panel.offsetWidth/bounds().space));
+ }).observe(panel);
+ window.addEventListener('resize',layout);
+ layout();
+})();
+
 </script></body></html>
