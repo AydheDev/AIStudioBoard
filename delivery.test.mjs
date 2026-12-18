@@ -132,3 +132,76 @@ test('owner replies cannot approve, resume or change a stale Git candidate',t=>{
   assert.equal(job().status,status);assert.equal(job().changes,'{}');
  }
 });
+
+import {holdUnsentGoals,savedGoal,replaceSavedGoal} from './execution.mjs';
+import {goalCommand,goalDraft} from './goals.mjs';
+import {queueGuidance} from './conversations.mjs';
+import {canHandoff} from './shared.mjs';
+
+function lockedContact(t){
+ const f=fixture(t,'custom'),{s,id}=f;
+ initializeTeam(s);
+ const previous=s.create('lab','Studio Director','Previous','Old',null,'route',null,{cap:3});
+ openedChat(s,s.job(previous),'original');
+ s.q("UPDATE jobs SET status='review' WHERE id=?",previous);
+ s.q("UPDATE jobs SET brief='/goal Delegate to the existing team',status='waiting',lockCount=7,retryAt=1,follow=?,contactFor=?,policy=? WHERE id=?",previous,previous,JSON.stringify({access:'read'}),id);
+ queueGuidance(s,id,'lab','Check implementation access');
+ return f;
+}
+test('recover a seven-retry Director contact after upgrade without executing the read-only reply',t=>{
+ const f=lockedContact(t),{id}=f;
+ saveFiles(f.s,id,validateFiles([{name:'notes.md',kind:'text',body:'notes'}]));
+ f.restart();const s=f.s;
+ holdUnsentGoals(s);holdUnsentGoals(s);
+ assert.equal(f.job().status,'review');assert.equal(f.job().retryAt,null);
+ assert.equal(s.children(id).length,0);assert.equal(f.job().bridge,'goalReview');
+ const draft=savedGoal(s,id,'lab','original');
+ assert.equal(draft.brief,'Delegate to the existing team\n\nAdditional guidance\nCheck implementation access');
+ assert.equal(draft.files[0].body,'notes');
+ const m={kind:'goal',pid:'lab',recovery:{id,thread:'original'}};
+ assert.throws(()=>savedGoal(s,id,'outside','original'));
+ assert.throws(()=>s.tx(()=>{replaceSavedGoal(s,m);throw Error('validation failed')}));
+ assert.equal(f.job().archived,0);
+ const next=s.tx(()=>{
+  replaceSavedGoal(s,m);
+  return s.create('lab','Studio Director','Milestone',draft.brief,null,'route',null,{cap:3,policy:JSON.stringify({access:'edit',delivery:'milestone'})});
+ });
+ assert.throws(()=>s.tx(()=>replaceSavedGoal(s,m)));
+ const manager=dispatch(s,bindMember(s,s.job(next)),draft.brief);
+ assert.equal(s.job(next).thread,'original');
+ assert.equal(s.job(manager).brief,draft.brief);
+ assert.equal(JSON.parse(s.job(manager).policy).delivery,'milestone');
+ assert.equal(s.children(next).length,1);assert.equal(f.job().archived,1);
+});
+test('never reroute a shared, started, cancelled or uncertain goal',t=>{
+ const {s,id,job}=lockedContact(t);
+ for(const bridge of ['queued','sending','responding']){
+  s.q('UPDATE jobs SET bridge=? WHERE id=?',bridge,id);
+  holdUnsentGoals(s);assert.equal(job().bridge,bridge);
+ }
+ s.q("UPDATE jobs SET bridge=NULL,status='cancelled' WHERE id=?",id);
+ holdUnsentGoals(s);assert.equal(job().status,'cancelled');
+ s.q("UPDATE jobs SET status='waiting' WHERE id=?",id);
+ s.event(id,'turn','Already started');
+ holdUnsentGoals(s);assert.equal(job().bridge,null);
+});
+test('pending guidance follows a saved goal to the manager exactly once',t=>{
+ const {s,id,job}=fixture(t,'route');
+ s.q("UPDATE jobs SET status='waiting' WHERE id=?",id);
+ queueGuidance(s,id,'lab','First step');assert.throws(()=>queueGuidance(s,id,'lab','First step'));
+ const manager=dispatch(s,job(),'Brief');
+ assert.equal(guidance(s,id),'');assert.equal(guidance(s,manager),'First step');
+ assert.throws(()=>dispatch(s,job(),'Brief'));
+});
+test('slash command is explicit, case insensitive and preserves long guidance',()=>{
+ assert.equal(goalCommand('  /GOAL\nOne'),'One');
+ for(const value of ['Discuss /goal','/goals','/goalkeeper','hello'])assert.equal(goalCommand(value),null);
+ const draft=goalDraft({brief:'/goal '+ 'X'.repeat(4950)},'Y'.repeat(750),[]);
+ assert.equal(draft.files[0].kind,'paste');assert.ok(draft.files[0].body.endsWith('Y'.repeat(750)));
+});
+test('manual Desktop handoff is limited to an unsent locked read-only request',t=>{
+ const {job}=lockedContact(t);
+ assert.ok(canHandoff(job()));
+ for(const patch of [{bridge:'queued'},{changes:'{}'},{status:'running'},{retryAt:null},{policy:'{"access":"full"}'},{policy:'{"access":"chat"}'}])
+  assert.equal(canHandoff({...job(),...patch}),false);
+});

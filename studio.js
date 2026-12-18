@@ -10,15 +10,16 @@ const chatLink=id=>id?btn('chat',id,'Open in ChatGPT ↗','link'):'';
 const meta=t=>'<small class="model">'+esc([t.model,t.effort].filter(Boolean).join(' · ')||'Model unavailable')+'</small>';
 const closed=j=>!live(j);
 const jobTag=(j,txt)=>btn('task',j.id,esc(txt||j.title),'tasklink');
-const direct=j=>['route','wrap','ask'].includes(j.phase);
+const direct=j=>j.bridge==='goalReview'||['route','wrap','ask'].includes(j.phase);
 const waiting=j=>!j.superseded&&(['approval','review','failed','paused','interrupted'].includes(j.status)||j.wait?.who==='you'&&!j.wait.ids);
 const empty=(title,msg)=>'<div class="panel help"><h2>'+title+'</h2><p>'+msg+'</p></div>';
 const chosen=()=>data.projects.filter(p=>pid==='all'||p.id===pid);
 let archivedView=false,steering=null,pendingSteer=null,dockPid='',hints=[],steerTarget=null;
 const uploads=StudioUI.filePicker({esc,notify});
 const dockFiles=pid=>'dock:'+pid,taskFiles=id=>'task:'+id;
-let dialogDock='';
-$('modal').addEventListener('close',()=>{uploads.clear('dialog');dialogDock=''});
+let dialogDock='',goalRecovery=null,goalSource=null;
+const reviewSaved=j=>btn('review-goal',j.id,'Review saved goal','primary');
+$('modal').addEventListener('close',()=>{uploads.clear('dialog');dialogDock='';goalRecovery=null;goalSource=null});
 const draftTexts=new Map();
 const retryTargets=new Map(),sharedChoices=new Map();
 const historyByThread=new Map();
@@ -39,6 +40,8 @@ function desktopRow(t){
 function waitInfo(j){
  const w=j.wait;
  return w?'<div class="message"><strong>Waiting for '+esc(w.who)+'</strong><p>'+esc(w.detail)+'</p>'+
+  (j.bridge==='goalReview'?reviewSaved(j):'')+
+  (j.status==='waiting'&&j.retryAt&&j.canHandoff?btn('handoff',j.id,'Send via Desktop…','link'):'')+
   (j.status==='waiting'&&j.retryAt?btn('retry-writer',j.id,'Retry now','link')+btn('cancel-writer',j.id,'Cancel request','link'):'')+
   (w.ids||[]).map(id=>jobTag(jby(id),jby(id).role)).join(' ')+'</div>':'';
 }
@@ -73,7 +76,13 @@ function archiveButton(j){
  return live(j)?'':btn(j.archived?'restorejob':'archive',j.id,j.archived?'Restore':'Archive','link smallAction');
 }
 function steerHistory(j){
- return (eventsByJob.get(j.id)||[]).filter(e=>['steer','guidance'].includes(e.kind)).reverse().map(e=>'<div class="question correction"><small>'+(e.kind==='steer'?'Steered':'Queued guidance')+' · '+time(e.at)+'</small>'+esc(e.body)+'</div>').join('');
+ const events=eventsByJob.get(j.id)||[];
+ const receipt=events.find(e=>['guidanceReceived','guidanceForwarded'].includes(e.kind));
+ return events.filter(e=>['steer','guidance'].includes(e.kind)).reverse().map(e=>{
+  const label=e.kind==='steer'?'Steered':receipt&&receipt.seq>e.seq?(receipt.kind==='guidanceForwarded'?'Forwarded to manager':'Delivered to agent'):
+   j.bridge==='replaced'?'Moved to goal review':j.retryAt||j.bridge==='goalReview'?'Saved locally · not sent':desktopPending(j)?'Waiting for Desktop receipt':'Saved for next turn';
+  return '<div class="question correction"><small>'+label+' · '+time(e.at)+'</small>'+esc(e.body)+'</div>';
+ }).join('');
 }
 function proposals(j){
  if(!j||j.archived||StudioUI.autonomyLevel(pby(j.origin)?.settings?.autonomy)>=4)return [];
@@ -463,7 +472,7 @@ function drawContacts(project){
   const tail=!question&&!approval&&!responded&&j.result?j.result.slice(-340):'';
   return '<article><strong>'+esc(j.role)+'</strong><small>'+esc(j.title)+'</small>'+
     '<p class="questionLabel">'+esc((note||'').slice(0,1200))+'</p>'+(tail?'<p>'+esc(tail)+'</p>':'')+
-    '<div class="row wrap">'+(canContact(j)?btn('contact',j.id,question?'Answer & resume':'Reply','primary'):'')+
+    '<div class="row wrap">'+(j.bridge==='goalReview'?reviewSaved(j):canContact(j)?btn('contact',j.id,question?'Answer & resume':'Reply','primary'):'')+
     btn('contactopen',j.id,approval?'Review decision':j.status==='paused'&&!question?'Check pause':'Details','link')+
     (responded?btn('archive',j.id,'Archive','link'):'')+'</div></article>';
  }).join('');
@@ -481,6 +490,7 @@ function contactAgent(j){
  $('contactReply').focus();
 }
 function sendContact(target,message){
+ if(StudioUI.goalCommand(message.body)!==null)return reviewCommand(target.pid,message,'contact');
  const j=jby(target.id);
  if(!canContact(j)||j.status!==target.status||j.origin!==target.pid||j.thread!==target.thread||j.questionSeq!==target.questionSeq)return notify('This request changed. Review your draft before sending.');
  if(target.question)return rpc('answerOwner',{id:j.id,pid:j.origin,thread:j.thread,questionSeq:j.questionSeq,...message});
@@ -510,7 +520,7 @@ function drawDock(){
  const rows=data.jobs.filter(j=>!j.archived&&!j.superseded&&direct(j)&&j.origin===p.id&&(!activeThread||!j.thread||j.thread===activeThread||live(j))).slice(0,24).reverse();
  if(remote)rows.push(...remote.turns.map(t=>({...t,desktop:true})));
  rows.sort((a,b)=>a.created-b.created);
- const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+uploads.history(j)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+(j.phase==='ask'&&j.status==='approval'&&j.changes?decision(j,JSON.parse(j.changes)):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&j.bridge!=='checked'?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
+ const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+uploads.history(j)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+(j.phase==='ask'&&j.status==='approval'&&j.changes?decision(j,JSON.parse(j.changes)):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&!['checked','goalReview'].includes(j.bridge)?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
  '<div class="intro">'+avatar('Studio Director')+'<h2>What’s next?</h2><p>Ask about '+esc(p.name)+' or delegate a goal. I’ll brief the manager and bring back the team’s findings.</p><button data-act="new" class="link">Set up a goal '+icon('arrow',13)+'</button></div>';
  const content=html+(remote?.offline?'<p class="hint">Reconnecting to ChatGPT. Recent messages may be missing.</p>':'');
  if(lastChat!==content){const c=$('conversation'),bottom=c.scrollHeight-c.scrollTop-c.clientHeight<40;c.innerHTML=content;if(bottom||!lastChat)c.scrollTop=c.scrollHeight;lastChat=content}
@@ -526,7 +536,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.12';
+ $('notice').textContent='Studio Board  0.6.13';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -591,6 +601,7 @@ function kanban(jobs){
 }
 const teamMap=StudioUI.networkView($('body'),{esc,icon,avatar,label,drawTask});
 function externalReply(j,shown){
+ if(j.retryAt||j.bridge==='goalReview')return '';
  const r=fleet.tasks.find(t=>t.job===j.id&&t.external);
  const reply=r?.reply||r?.note;
  if(j.phase==='ask'&&historyByThread.get(j.thread)?.turns.length)return '';
@@ -622,7 +633,7 @@ let pendingReply='';
 function exchange(j,t){
  const delegated=j.lead||['director','worker','collect'].includes(j.phase);
  const prompt=j.brief.length>300?'<details class="longPrompt"><summary>'+esc(j.title)+'</summary>'+esc(j.brief)+'</details>':esc(j.brief);
- const output=j.result||j.latest||t?.reply||t?.note;
+ const output=j.result||j.latest||(!j.retryAt&&j.bridge!=='goalReview'&&(t?.reply||t?.note));
  return '<div class="question">'+(delegated?'<small>Team brief</small>':'')+prompt+uploads.history(j)+'</div>'+steerHistory(j)+
  '<div class="byline">'+avatar(j.role)+'<strong>'+esc(j.role)+'</strong></div>'+
  recoveryNote(j)+(output?answer(output):'')+
@@ -648,12 +659,12 @@ function replyChoices(j){
 function replyBox(j){
  const running=j.status==='running',queue=['queued','waiting'].includes(j.status)&&!j.changes;
  const contact=needsAnswer(j)||j.problem&&canContact(j);
- if(desktopPending(j)||j.archived||!contact&&!running&&!queue&&!(j.saved&&closed(j)))return '';
+ if(j.bridge==='goalReview'||desktopPending(j)||j.archived||!contact&&!running&&!queue&&!(j.saved&&closed(j)))return '';
  const hints=proposals(j).slice(0,3).map((x,i)=>btn('suggest',i,esc(x),'quick')).join('');
  const label=contact?(needsAnswer(j)?'Answer & resume':'Reply'):running?'Steer':queue?'Queue':'Send';
  return '<form id="replyBox" data-job="'+j.id+'" data-mode="'+label+'" data-question="'+(j.questionSeq||0)+'" data-turn="'+esc(j.turnId||'')+'">'+
  '<div id="taskHints" class="suggested">'+hints+'</div>'+(contact?'<p class="hint">'+(needsAnswer(j)?'Answer the question to continue this assignment.':'Reply in this agent’s chat · Read files only. Saved changes remain separate.')+'</p>':!queue&&!running?replyChoices(j):'')+'<div class="replyInput"><textarea required id="replyText" aria-label="Message agent" rows="2" maxlength="5000" placeholder="'+(running?'Guide this turn…':queue?'Add instructions for the next turn…':'Ask a follow-up…')+'"></textarea>'+
- '<div class="between"><small>'+(running?'Same turn':queue?'Next turn':'Same chat')+'</small><button class="primary" type="submit">'+label+'</button></div></div></form>';
+ '<div class="between"><small>'+(running?'Same turn':queue&&j.retryAt?'Local only until unlocked':queue?'Next turn':'Same chat')+'</small><button class="primary" type="submit">'+(queue&&j.retryAt?'Save note':label)+'</button></div></div></form>';
 }
 function drawInspect(){
  const j=jby(opened);if(!j)return;
@@ -744,6 +755,7 @@ $('inspect').onsubmit=e=>{
  if(draft.mode!==mode||draft.turn&&turn!==draft.turn){
   taskDrafts.set(job,{mode,turn,text:body});return notify('The turn changed. Review your draft and send again.');
  }
+ if(StudioUI.goalCommand(body)!==null)return reviewCommand(j.origin,message,'task',job);
  pendingReply=job;taskHints();updateIntent();
  if(mode==='Reply'||mode==='Answer & resume'){
    if((j.questionSeq||0)!==Number(e.target.dataset.question))return notify('The agent’s question changed.');
@@ -768,7 +780,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.12 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.13 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -777,8 +789,20 @@ function settings(scope='all'){
  'Supervised mode asks before specialists start. All delegated goals need final acceptance. Only implementation tasks may edit files.','Save settings','settings');
  $('scope').onchange=()=>settings(val('scope'));
 }
+function reviewCommand(pid,message,from,id,restore=null){
+ if(!pby(pid))return notify('Choose a project first.');
+ const text=restore?message.body:StudioUI.goalCommand(message.body);
+ const files=message.files.slice();
+ newTask('goal',text||'',{origin:pid,title:'',role:''});
+ goalSource={from,id,pid,original:message.body};
+ goalRecovery=restore;
+ $('kind').disabled=$('pid').disabled=true;
+ $('modalTitle').textContent=restore?'Review saved goal':'Review team goal';
+ $('submit').textContent='Delegate to team';
+ uploads.set('dialog',files);
+}
 function newTask(kind='goal',text='',j=null,from='',reply=''){
- dialogDock='';
+ dialogDock='';goalRecovery=null;goalSource=null;
  const k=j?.origin||current(),p=pby(k);formFrom=from;replyTo=reply;
  const title=reply?'Continue saved chat':from?'Hand off work':'New assignment';
  popup(title,'<div class="row"><label>Project<select id="pid" '+(reply||from?'disabled':'')+'>'+projectOptions(k)+'</select></label><label>Route<select id="kind" '+(reply||from?'disabled':'')+'>'+opts([['goal','Delegate a goal'],['ask','Ask Director'],['custom','Single specialist']],kind)+'</select></label></div>'+
@@ -818,6 +842,7 @@ function search(){
 }
 function submitEditor(e){
  e.preventDefault();$('submit').disabled=true;
+ if(mode==='handoffWriter')return rpc(mode,reviewVersion);
  if(mode==='move')return rpc('move',{key:moving,pid:val('destination')});
  if(mode==='disconnect')return rpc('unpair');
  if(mode==='joinPair'||mode==='createPair'){
@@ -858,7 +883,12 @@ function submitEditor(e){
    pendingSteer={dialog:true};return rpc('steer',{...steering,...message});
  }
  if(mode==='new'&&changingAccess){$('submit').disabled=false;return}
- if(mode==='new')return rpc('new',{fresh:false,delivery:val('delivery')||askDelivery('form'),pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:message.body,files:message.files,priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
+ if(mode==='new'&&StudioUI.goalCommand(message.body)!==null){
+  if(val('kind')!=='goal'||formFrom||replyTo)return reviewCommand(val('pid'),message,'form');
+  message.body=StudioUI.goalCommand(message.body);
+  if(!message.body)return notify('Describe the goal to delegate.');
+ }
+ if(mode==='new')return rpc('new',{recovery:goalRecovery,fresh:false,delivery:val('delivery')||askDelivery('form'),pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:message.body,files:message.files,priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
  $('modal').close();
 }
 $('editor').onsubmit=submitEditor;
@@ -867,6 +897,7 @@ $('compose').onsubmit=e=>{
  const message=uploads.fields('request');if(!message?.body)return;
  const k=val('target'),intent=val('intent'),liveJob=!['fresh','desktop'].includes(intent)?runningAsk(k):null;
  if($('send').disabled)return;
+ if(StudioUI.goalCommand(message.body)!==null)return reviewCommand(k,message,'dock');
  if(intent==='desktop'){
    const prior=latestAsk(k);if(!prior)return notify('Choose a saved Director chat.');
    lastSent=message.body;
@@ -904,6 +935,16 @@ document.addEventListener('click',e=>{
  if(k==='archived'||k==='recent'){archivedView=k==='archived';render();return}
  if(a.archive||a.restorejob)return rpc('archive',{id:a.archive||a.restorejob,hide:!!a.archive});
  if(a.hidechat||a.unhide)return rpc('archive',{key:a.hidechat||a.unhide,hide:!!a.hidechat});
+ if(a.handoff){
+  const j=jby(a.handoff);if(!j?.canHandoff)return;
+  reviewVersion={id:j.id,pid:j.origin,thread:j.thread};
+  return popup('Send this request via Desktop?', '<p>Send the original request, saved guidance and attachments to the same chat. This replaces local retries.</p>','Desktop will use its own model, tools and permissions.','Send via Desktop','handoffWriter');
+ }
+ if(a.reviewGoal){
+  const j=jby(a.reviewGoal);
+  if(j?.bridge==='goalReview')rpc('attachment',{goalReview:true,id:j.id,pid:j.origin,thread:j.thread});
+  return;
+ }
  if(a.contact)return contactAgent(jby(a.contact));
  if(a.contactopen){
   if(document.body.classList.contains('chatFull'))$('chatExpand').click();
@@ -1019,6 +1060,11 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.type==='accessSetup')return onAccessSetup(m);
   if(m.type==='folder'&&$('accessSetup').open)return inspectAccess(m.path);
   if(m.type==='problem'&&$('accessSetup').open){$('setupError').textContent=m.message;$('setupSave').disabled=$('setupFields').hidden;return}
+  if(m.type==='goalDraft'){
+    const j=jby(m.id);
+    if(!j||j.bridge!=='goalReview'||j.thread!==m.thread||j.origin!==m.pid||$('modal').open)return;
+    return reviewCommand(m.pid,{body:m.brief,files:m.files},'saved',m.id,{id:m.id,thread:m.thread});
+  }
   if(m.type==='attachment'){
    if(!m.restore)return StudioUI.saveAttachment(m.file);
    if(retryTargets.get(dockPid)===m.id&&!uploads.get(dockFiles(dockPid)).length)uploads.set(dockFiles(dockPid),m.files);
@@ -1071,6 +1117,11 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
     }
     if(m.action==='withdraw'){render();return}
     if(m.action==='new'&&m.projectId){
+      if(goalSource?.pid===m.projectId){
+       const {from,id,original}=goalSource;
+       if(from==='task'){taskDrafts.delete(id);uploads.clear(taskFiles(id));if(opened===id&&$('replyText'))$('replyText').value=''}
+       if(from==='dock'&&dockPid===m.projectId&&val('request')===original){uploads.clear(dockFiles(dockPid));$('request').value='';steerTarget=null}
+      }
       if(lastSent)uploads.clear(dockFiles(m.projectId));
       if(dialogDock&&$('modal').open&&mode==='new'&&m.projectId===dialogDock)uploads.clear(dockFiles(dialogDock));
       retryTargets.delete(m.projectId);drafts.delete(m.projectId);}

@@ -1,4 +1,5 @@
-import {dispatch,deliverReport,directorContext,teamContext} from './execution.mjs';
+import {goalCommand} from './goals.mjs';
+import {holdUnsentGoals,savedGoal,replaceSavedGoal,dispatch,deliverReport,directorContext,teamContext} from './execution.mjs';
 import {holdQuestion,answerQuestion,checkDuplicate,requestKey,waitForWriter,retryNow,pendingWriter} from './delivery.mjs';
 import {validateFiles,saveFiles,fileIndex,jobFiles,attachmentInput} from './attachments.mjs';
 import {direction,autonomyLevel} from './autonomy.mjs';
@@ -7,7 +8,7 @@ import {grantFor,requireGrant,changeAccess,directWriter} from './full-access.mjs
 import {accessSetup} from './access.mjs';
 import {session,sessionArgs,failureDetail,conflictText} from './session.mjs';
 import {requestChanges,archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
-import {mayRelay,relayed,sharedChat,desktopTurns} from './shared.mjs';
+import {mayRelay,canHandoff,relayed,sharedChat,desktopTurns} from './shared.mjs';
 import {reopenCandidate,writable,workspace,commitChanges,authorize,gate,integrate,info,message,parseScope} from './integration.mjs';
 import {launcher,killTree} from './checks.mjs';
 import {open,serve,root,active,ok,scratch} from './store.mjs';
@@ -52,6 +53,7 @@ function prompt(j,p,downstream,s,catalog=[]){
 function main(){
   const store=open(),{db,q,one,all,tx,job,project,event,create}=store,run=new Map();
   initializeTeam(store);
+  holdUnsentGoals(store);
   const exe=cliPath(),prefs=settings(store);
   const config=j=>j.policy?JSON.parse(j.policy):prefs.read(j.pid);
   const limit=()=>prefs.read('all').limit;
@@ -69,7 +71,7 @@ function main(){
     const projects=all('SELECT * FROM projects ORDER BY created'),files=fileIndex(store);
     const jobs=all('SELECT * FROM jobs ORDER BY rowid DESC');
     const events=all('SELECT * FROM events ORDER BY seq DESC LIMIT 1200');
-    return {projects:projects.map(p=>({...p,directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p)&&[undefined,'full'].includes(chatPermission(store,p.id)),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,attachments:files.get(j.id),turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
+    return {projects:projects.map(p=>({...p,directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p)&&[undefined,'full'].includes(chatPermission(store,p.id)),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,canHandoff:canHandoff(j)&&chatPermission(store,j.pid)!=='chat',attachments:files.get(j.id),turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
       preferences:prefs.read('all'),memory:all('SELECT * FROM memory ORDER BY created DESC'),deps:all('SELECT * FROM deps'),receipts:all('SELECT * FROM receipts'),checks:all('SELECT * FROM checks ORDER BY created DESC LIMIT 100')};
   };
   const watcher=fleet(store,exe,send);
@@ -330,8 +332,7 @@ function main(){
             const p=project(j.pid);
             if(config(j).access==='full')requireGrant(store,p,config(j));
             if(j.revision&&revision(p.path)!==j.revision)throw Error('Target branch or commit changed. Inspect it before starting fresh.');
-            const note=guidance(store,j.id);
-            if(!note){dispatch(store,j,j.brief);continue}
+            dispatch(store,j,j.brief);continue;
           }catch(e){settle(j.id,'review',message(e));continue}
         }
       }
@@ -424,6 +425,10 @@ function main(){
     }
     const j=m.id?job(m.id):null;
     if(m.type==='attachment'){
+      if(m.goalReview){
+        const draft=savedGoal(store,m.id,m.pid,m.thread);
+        send({type:'goalDraft',id:m.id,pid:m.pid,thread:m.thread,...draft});return;
+      }
       if(m.restore&&j&&!j.archived&&j.phase==='ask'){
         send({type:'attachment',id:j.id,restore:true,files:jobFiles(store,j)});return;
       }
@@ -436,11 +441,23 @@ function main(){
       answerQuestion(store,m);schedule();refresh(true);
       send({type:'accepted',action:m.type,id:m.id});return;
     }
+    if(m.type==='handoffWriter'){
+      if(!canHandoff(j)||j.thread!==m.thread||j.pid!==m.pid||chatPermission(store,j.pid)==='chat'||
+         job(j.follow)?.thread!==j.thread||job(j.follow)?.pid!==j.pid)
+        throw Error('This message is no longer waiting for Desktop. Check its current status.');
+      const parts=attachmentInput(jobFiles(store,j),true);
+      const extra=guidance(store,j.id);
+      q("UPDATE jobs SET status='running',started=?,retryAt=NULL,bridge='allowed' WHERE id=?",Date.now(),j.id);
+      shared.send({...job(j.id),attachmentInput:parts,context:teamContext(store,j),brief:j.brief+(extra?'\n\n'+extra:'')})
+        .catch(()=>{if(!closing&&job(j.id)?.status==='running'){waitForWriter(store,j);refresh()}});
+      send({type:'accepted',action:m.type});return;
+    }
     if(m.type==='withdraw'){
       shared.withdraw(j).then(()=>{if(!closing)send({type:'accepted',action:'withdraw'})}).catch(()=>send({type:'problem',message:'Could not withdraw the message. Check the original chat.'}));return;
     }
     if(relayed(j)&&!['move','chatEffort','lane'].includes(m.type))throw Error('This turn belongs to ChatGPT. Open the original chat to manage it.');
     if(m.type==='steer'){
+      if(goalCommand(m.body)!==null)throw Error('Open this goal in Delegate before starting work.');
       if(m.queue){
         tx(()=>{queueGuidance(store,m.id,m.pid,m.body);saveFiles(store,m.id,m.files)});refresh(true);send({type:'accepted',action:'steer',id:m.id});return;
       }
@@ -549,6 +566,7 @@ function main(){
       }else{
         const phase=m.kind==='goal'?'route':m.kind==='ask'?'ask':'custom';
         if(m.share===true&&!m.follow)throw Error('Choose the original chat before replying.');
+        if(m.kind!=='goal'&&goalCommand(m.brief)!==null)throw Error('Use Delegate to review this goal before starting work.');
         if(m.contact){
           const parent=job(m.follow);
           if(!parent||!['review','failed','interrupted','completed'].includes(parent.status)||parent.thread!==m.thread||parent.pid!==projectId||
@@ -565,6 +583,7 @@ function main(){
         const sharedDirector=phase==='ask'&&m.follow&&job(m.follow)?.thread===currentThread(store,projectId)&&member(job(m.follow)||{})==='director';
         if(m.follow&&(job(m.follow)?.archived||!job(m.follow)?.saved||job(m.follow).pid!==projectId||!sharedDirector&&active(job(m.follow).status)))throw Error('Only a finished, saved chat in the same project can be continued.');
         tx(()=>{
+          if(m.recovery)replaceSavedGoal(store,m);
           const key=phase!=='custom'&&!m.fresh?requestKey(m,phase,pref.access):null;
           if(key)checkDuplicate(store,projectId,m.thread||currentThread(store,projectId),key);
           focus=create(projectId,role,title,m.brief,m.source||null,phase,null,{...opts,follow:m.follow});

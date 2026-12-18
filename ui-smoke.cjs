@@ -220,6 +220,31 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.click('#inspect [data-act=close]');
  await page.click('#conversation [data-retry-writer=waiting]');
  assert.ok((await messages()).some(m=>m.type==='retryWriter'&&m.id==='waiting'));
+ await page.evaluate(()=>{
+  const s=window.snapshot;
+  s.projects[0].directorAccess='milestone';
+  s.jobs.unshift({...s.jobs[0],id:'oldGoal',role:'Studio Director',phase:'custom',status:'review',bridge:'goalReview',thread:'g',brief:'/goal Build the milestone',changes:null,result:null,problem:'Review the saved request.'});
+  s.events.unshift({job:'oldGoal',kind:'guidance',body:'Check access',seq:10,at:1});
+  receive(s);
+ });
+ await page.click('#contactHub [data-review-goal=oldGoal]');
+ assert.ok((await messages()).some(m=>m.type==='attachment'&&m.goalReview&&m.id==='oldGoal'));
+ await page.evaluate(()=>receive({type:'goalDraft',id:'oldGoal',pid:'project1',thread:'g',brief:'Build the milestone\nCheck access',files:[]}));
+ assert.equal(await page.inputValue('#kind'),'goal');
+ assert.match(await page.inputValue('#brief'),/Check access/);
+ assert.equal(await page.inputValue('#delivery'),'milestone');
+ await page.click('#submit');
+ const goal=(await messages()).filter(m=>m.type==='new').at(-1);
+ assert.equal(goal.kind,'goal');assert.equal(goal.recovery.id,'oldGoal');assert.ok(!goal.follow);
+ await page.evaluate(()=>receive({type:'accepted',action:'new',projectId:'project1'}));
+ await page.click('[data-contactopen=blocked]');
+ await page.fill('#replyText','/goal Build it');await page.click('#replyBox [type=submit]');
+ assert.equal(await page.inputValue('#kind'),'goal');assert.equal(await page.inputValue('#brief'),'Build it');
+ await page.click('#modal [data-act=dismiss]');
+ await page.click('#inspect [data-act=close]');
+ await page.selectOption('#intent','ask');await page.fill('#request','/goal Continue');
+ await page.click('#send');assert.equal(await page.inputValue('#brief'),'Continue');
+ assert.equal(await page.inputValue('#kind'),'goal');
  console.log('UI smoke passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

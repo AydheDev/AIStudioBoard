@@ -1,4 +1,12 @@
-# Studio Board 0.6.12 for Windows x64
+# Studio Board 0.6.13 for Windows x64
+
+## 0.6.13 • Goal routing and guidance
+
+Type **/goal** at the start of a Director message or task reply to open team review. Check access, brief, attachments and team budget before selecting **Delegate to team**. Review uses your current Director settings. A text instruction alone cannot grant edit access.
+
+For a saved command from 0.6.12, select **Review saved goal** in the Director panel. The review includes the unsent brief, notes and files. Closing review leaves it saved. Only unstarted, local requests in the same Director chat are eligible. Previously sent or uncertain turns stay in history.
+
+**Save note** keeps guidance locally while another app holds a chat. **Send via Desktop** on eligible read-only requests sends the original message and notes together using Desktop permissions. Follow delivery status in the conversation. Project edits remain under Studio Board control.
 
 ## 0.6.12 • The Director and your team
 

@@ -48,9 +48,11 @@ export function queueGuidance(s,id,pid,body){
  if(!j||j.pid!==pid||j.archived||!['queued','waiting'].includes(j.status)||j.changes)
   throw Error('Assignment changed. Review the message and send it again.');
  if(!body?.trim()||body.length>5000)throw Error('Write up to 5,000 characters.');
+ const previous=s.one("SELECT body FROM events WHERE job=? AND kind IN ('guidance','guidanceReceived') ORDER BY seq DESC LIMIT 1",id);
+ if(previous?.body===body.trim())throw Error('This guidance is already saved. It has not been sent again.');
  if(guidance(s,id).length+body.length>12000)throw Error('Too much pending guidance. Wait for this turn to start.');
  s.event(id,'guidance',body.trim());
 }
 export function guidance(s,id){
- return s.all("SELECT body FROM events WHERE job=? AND kind='guidance' AND seq>coalesce((SELECT max(seq) FROM events WHERE job=? AND kind='guidanceReceived'),0) ORDER BY seq",id,id).map(r=>r.body).join('\n');
+ return s.all("SELECT body FROM events WHERE job=? AND kind='guidance' AND seq>coalesce((SELECT max(seq) FROM events WHERE job=? AND kind IN ('guidanceReceived','guidanceForwarded')),0) ORDER BY seq",id,id).map(r=>r.body).join('\n');
 }

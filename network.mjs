@@ -106,6 +106,7 @@ export function explainWaits(jobs,deps,checks=[]){
  for(const d of deps)add(d.child,d.parent);
  const user=detail=>({who:'you',detail});
  function reason(j){
+  if(j.bridge==='goalReview')return user('Review the saved goal, guidance and access. Nothing has been sent.');
   if(j.status==='paused'&&j.question)return user(j.question);
   if(j.status==='review'&&/target branch or commit changed/i.test(j.problem||''))return user('Git changed since this assignment started. Check the current branch and saved worktree. Replying keeps the previous changes separate.');
   if(j.status==='review')return user(/diff .*--check|Git check failed/i.test(j.problem||'')?'Git stopped before testing. Inspect the saved changes and retry the Git check.':j.bridge==='locked'?'Retry this message when the other app releases the chat.':'This assignment stopped. Check the issue below before continuing.');
