@@ -31,6 +31,7 @@ export function editInTree(s,id,tool,args){
  const j=s.job(id);
  if(!j||j.status!=='running'||(!writable(j)&&tool==='edit_file'))fail('No active implementation assignment.');
  const c=info(j),p=s.project(j.pid),policy=JSON.parse(j.policy);
+ if(policy.access==='chat')fail('No file access for chat only.');
  if(!p?.path)fail('No active implementation assignment.');
  if(writable(j)){
   validateBinding(settings(s).read(j.pid),policy);

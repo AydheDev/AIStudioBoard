@@ -90,10 +90,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag=v0.6.7-preview.1
+          tag=v0.6.7-preview.2
           sha256sum StudioBoard-Setup.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target 1c75e79b0ad210b420fb834555a8e0ef16f228cf --prerelease --title 'Studio Board 0.6.7 • Windows preview 1' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Automatically installs and restores an app-local Codex CLI. Ask now has separate model, reasoning and access controls. Chat only omits project context and disables ChatGPT fallback. Delegate retains the team budget slider, with explicit read or worktree access per request. Includes resizable Director chat, wait reasons, revision requests and the team hierarchy.'
+          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target f9b1285b0472ffae60933b53d6b40931ccf6aa57 --prerelease --title 'Studio Board 0.6.7 • Windows preview 2' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Automatically installs and restores an app-local Codex CLI. Ask now has separate model, reasoning and access controls. Both Ask and Delegate offer Chat only, Read files or Edit with approval. Every proposed edit needs approval before merge. Delegate retains its five-step slider and manager selection. Supports approved new folders in empty projects. Includes resizable Director chat, wait reasons, revision requests and the team hierarchy.'
           gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size}]}'
           gh release download "$tag" --pattern 'StudioBoard-Setup.exe' --dir verify
           (cd verify && sha256sum -c ../SHA256SUMS.txt)

@@ -14,7 +14,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  const jobs=[{...job,id:'g',phase:'wrap',thread:'g',status:'approval',created:4},{...job,id:'b',created:2,follow:'a'},{...job,id:'a'}];
  await page.evaluate(({settings,jobs})=>{
   receive({type:'monitor',tasks:[],devices:[],models:[{id:'test',default:true,efforts:['low','medium','high']},{id:'small',efforts:['low','medium']}]});
-  receive({type:'board',jobs,projects:[{id:'lab',name:'Example',path:'C:/project',settings:{...settings,writes:true,sparse:'src',target:'main'}}],roles:[],preferences:settings,events:[],deps:[],cli:true,memory:[],hidden:[],checks:[]});
+  receive({type:'board',jobs,projects:[{id:'lab',name:'Example',path:'C:/project',settings:{...settings,writes:true,sparse:'src',target:'main',test:'["node","--version"]',availability:'available'}}],roles:[],preferences:settings,events:[],deps:[],cli:true,memory:[],hidden:[],checks:[]});
   receive({type:'chatHistory',thread:'thread1',turns:[{id:'t',brief:'From desktop',result:'External reply',created:3,status:'completed'}]});
  },{jobs,settings});
  const messages=()=>page.evaluate(()=>window.__studioTestQueue);
@@ -43,6 +43,10 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.selectOption('#intent','goal');
  assert.equal(await page.locator('#chatModel').count(),0);
  assert.equal(await page.inputValue('#chatDelivery'),'read');
+ await page.selectOption('#chatDelivery','chat');
+ await page.click('#send');
+ assert.equal(await page.inputValue('#delivery'),'chat');
+ await page.click('#modal [data-act=dismiss]');
  await page.selectOption('#chatDelivery','milestone');
  await page.focus('#chatBudget');await page.keyboard.press('End');
  await page.click('#send');
@@ -63,6 +67,11 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.selectOption('#chatAccess','read');
  await page.fill('#request','Another question');await page.click('#send');
  assert.ok((await messages()).some(m=>m.type==='new'&&m.thread==='thread1'&&m.share===true&&m.overrides.askModel==='small'&&m.overrides.askEffort==='low'&&m.overrides.askAccess==='read'&&!m.overrides.budget));
+ await page.evaluate(()=>receive({type:'accepted',action:'new',projectId:'lab',focus:'b'}));
+ await page.selectOption('#chatAccess','edit');
+ assert.ok(await page.locator('#shareRow').isHidden());
+ await page.fill('#request','Prepare a change');await page.click('#send');
+ assert.ok((await messages()).some(m=>m.type==='new'&&m.kind==='ask'&&m.thread==='thread1'&&m.share===false&&m.delivery==='goal'));
  console.log('UI smoke passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

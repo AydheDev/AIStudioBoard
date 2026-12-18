@@ -8,7 +8,8 @@ export function sharedInput(j){
 }
 export const relayed=j=>['sending','queued','responding'].includes(j?.bridge);
 export function mayRelay(j){
- if(j?.phase==='ask'&&JSON.parse(j.policy||'{}').askAccess==='chat')return false;
+ const p=JSON.parse(j?.policy||'{}');
+ if(['chat','edit'].includes(p.access)||j?.phase==='ask'&&p.askAccess==='chat')return false;
  return !!(j?.saved&&j.thread&&j.follow&&!j.lead&&!j.source&&!j.changes&&!j.prior&&['ask','custom'].includes(j.phase));
 }
 // Return visible chat text only. Never export tools, internal prompts or attachments.

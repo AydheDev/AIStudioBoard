@@ -28,6 +28,18 @@ export function validate(raw){
  return r;
 }
 // Keep request choices separate from saved project permissions and team routing.
+export function requestAccess(m,p){
+ const delivery=m.delivery||'read';
+ if(delivery==='chat'||(m.kind==='ask'&&p.askAccess==='chat')){
+  if(!['ask','goal'].includes(m.kind)||!['chat','read'].includes(delivery)||m.share||m.source||m.next)throw Error('Chat only cannot use files, external handoffs or ChatGPT fallback.');
+  return 'chat';
+ }
+ if(delivery==='read')return 'read';
+ if(m.type!=='new'||!['ask','goal','custom'].includes(m.kind)||m.share||m.source||m.next||
+   (m.follow&&m.kind!=='ask')||(m.kind==='ask'&&delivery!=='goal')||
+   (m.kind==='goal'&&!['goal','milestone'].includes(delivery)))throw Error('Choose a local edit request with approval.');
+ return m.kind==='custom'?'custom':'edit';
+}
 export function requestPolicy(settings,kind,overrides={}){
  const p={...settings,...validate(overrides)};
  if(kind==='ask')return {...p,budget:3,model:p.askModel||'',effort:p.askEffort||'',max:'persistent',writes:false};
