@@ -231,3 +231,30 @@ test('request changes preserves the original proposal, scope and thread and refu
  s.q("UPDATE jobs SET status='approval' WHERE id=?",id);
  assert.throws(()=>requestChanges(s,s.job(id),m));
 });
+
+test('a resumed Director chat applies the current access level to the thread and turn',async()=>{
+ for(const access of ['full','read']){
+  const child=new EventEmitter(),requests=[];
+  child.stdin=new PassThrough();child.stdout=new PassThrough();child.exitCode=0;
+  child.stdin.on('data',line=>{
+   const m=JSON.parse(line);requests.push(m);
+   const result=({
+    initialize:{},'config/read':{config:{mcp_servers:{studio:{command:'node',args:[]}}}},
+    'thread/resume':{thread:{id:'A'},sandbox:{type:access==='full'?'workspaceWrite':'readOnly'},approvalPolicy:'never'},
+    'mcpServerStatus/list':{data:[{name:'studio',tools:{inbox:{}}}]},
+    'turn/start':{turn:{id:'B'}},'turn/steer':{turnId:'B'}
+   })[m.method];
+   if(result)queueMicrotask(()=>child.stdout.write(JSON.stringify({id:m.id,result})+'\n'));
+  });
+  const cwd=tmpdir();
+  const runner=session(child,{thread:'A',saved:1,phase:'ask',model:'test',effort:'low',policy:JSON.stringify({access})},cwd,'start',()=>{});
+  await runner.steer('Check the workspace');
+  const opened=requests.find(r=>r.method==='thread/resume').params;
+  assert.equal(opened.sandbox,access==='full'?'workspace-write':'read-only');
+  const turn=requests.find(r=>r.method==='turn/start').params;
+  assert.equal(turn.approvalPolicy,'never');
+  assert.deepEqual(turn.sandboxPolicy,access==='full'?{type:'workspaceWrite',writableRoots:[cwd],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}:{type:'readOnly',networkAccess:false});
+  child.stdout.write(JSON.stringify({method:'turn/completed',params:{threadId:'A',turn:{id:'B',status:'completed'}}})+'\n');
+  await later();child.emit('close',0);
+ }
+});

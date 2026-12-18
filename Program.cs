@@ -259,12 +259,18 @@ public sealed class StudioWindow : Form
                 File.Delete(PairFile);pairing=null;candidate=null;
                 worker.StandardInput.WriteLine("{\"type\":\"unpair\"}");Post(new {type="unpaired"});return;
             }
+            if(type=="pickProjectAccess"){
+                using var select=new FolderBrowserDialog {UseDescriptionForTitle=true,Description="Choose the local Git project for Full access",ShowNewFolderButton=false};
+                var selected=select.ShowDialog(this)==DialogResult.OK?select.SelectedPath:null;
+                Post(new {type="projectAccessFolder",pid=msg.GetProperty("pid").GetString(),folder=selected});
+                return;
+            }
             if(type=="pick"){
                 using var dialog=new FolderBrowserDialog {UseDescriptionForTitle=true,Description="Choose a local Git project",ShowNewFolderButton=false};
                 if(dialog.ShowDialog(this)==DialogResult.OK)Post(new {type="folder",path=dialog.SelectedPath,name=Path.GetFileName(dialog.SelectedPath)});
                 return;
             }
-            if(type is "add" or "pilot" or "new" or "sync" or "cancel" or "move" or "settings" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "chatHistory" or "revise"){
+            if(type is "add" or "pilot" or "new" or "sync" or "cancel" or "move" or "settings" or "projectAccess" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "chatHistory" or "revise"){
                 if(!running||worker.HasExited)throw new IOException();
                 worker.StandardInput.WriteLine(msg.GetRawText());
             }

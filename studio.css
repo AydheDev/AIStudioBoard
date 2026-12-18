@@ -348,3 +348,6 @@ body.mapFocus #inspect:not(.floating){right:0}
 #setupError{overflow-wrap:anywhere}
 #setupFields strong{color:var(--ink)}
 #setupForm :is(input,select){width:100%}
+
+#compose .composeActions #accessButton.fullEnabled,.composePop button[data-permission="full"]{color:var(--amber)}
+#accessPop [data-permission="full"][aria-pressed="true"]{background:#433628}

@@ -4,6 +4,7 @@ import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {open,root,roleSchema,active} from './store.mjs';
 import {settings,choose,revision} from './policy.mjs';
+import {requireGrant} from './full-access.mjs';
 import {authorize} from './integration.mjs';
 import {catalogForDispatch} from './models.mjs';
 
@@ -32,14 +33,19 @@ function config(s,pid,source){
  if(source){
   cfg.cap=Math.min(cfg.cap,s.job(source)?.cap||cfg.cap);
   cfg.writes=false;
+  const policy=JSON.parse(s.job(source)?.policy||'{}');
+  if(policy.access==='full'){
+   cfg.grant=requireGrant(s,s.project(pid),policy).id;
+   cfg.access='full';
+  }
  }
  return cfg;
 }
 export function projects(s,source){
  const rows=source?[scope(s,source,s.job(source)?.pid)]:s.all('SELECT id,name FROM projects ORDER BY created');
  return rows.map(p=>{
-  const {cap,limit,writes,autonomy}=config(s,p.id,source);
-  return {project_id:p.id,name:p.name,max_per_request:cap,parallel_limit:limit,implementation_enabled:writes,autonomy};
+  const {cap,limit,writes,autonomy,access}=config(s,p.id,source);
+  return {project_id:p.id,name:p.name,max_per_request:cap,parallel_limit:limit,implementation_enabled:access==='full'||writes,autonomy};
  });
 }
 export function agents(s,pid,source){
@@ -67,9 +73,9 @@ export function createAgents(s,pid,raw,catalog,source){
      .find(j=>normalize(j.role)===normalize(t.role)&&(active(j.status)||normalize(j.title)===normalize(t.title)));
    if(existing)throw Error('This assignment or active role already exists: '+existing.id+'. List agents before assigning more work.');
    if(s.one("SELECT count(*) n FROM jobs WHERE status IN ('running','queued','waiting','paused','approval')").n>=31)throw Error('Too many open tasks. Finish existing work first.');
-   if(base===undefined)base=p.path?revision(p.path):null;
+   if(base===undefined)base=cfg.access!=='full'&&p.path?revision(p.path):null;
    const policy={...cfg};
-   if(t.delivery!=='read')Object.assign(policy,authorize(p.path,cfg,t.delivery,base));
+   if(cfg.access!=='full'&&t.delivery!=='read')Object.assign(policy,authorize(p.path,cfg,t.delivery,base));
    const plan=choose(catalog,policy,t.complexity);
    const id=s.create(pid,t.role,t.title,t.brief,null,'custom',null,{...plan,revision:base,policy:JSON.stringify(policy)});
    if(cfg.autonomy==='supervised'){

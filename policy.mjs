@@ -35,6 +35,11 @@ export function requestAccess(m,p){
   return 'chat';
  }
  if(delivery==='read')return 'read';
+ if(delivery==='full'){
+  if(m.type!=='new'||!['ask','custom','goal'].includes(m.kind)||m.share||m.next)
+   throw Error('Full access is limited to local project requests.');
+  return 'full';
+ }
  if(m.type!=='new'||!['ask','goal','custom'].includes(m.kind)||m.share||m.source||m.next||
    (m.follow&&m.kind!=='ask')||(m.kind==='ask'&&delivery!=='goal')||
    (m.kind==='goal'&&!['goal','milestone'].includes(delivery)))throw Error('Choose a local edit request with approval.');

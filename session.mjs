@@ -1,14 +1,19 @@
+import {directWriter} from './full-access.mjs';
 import {createInterface} from 'node:readline';
 import {randomUUID} from 'node:crypto';
 
 const input=text=>[{type:'text',text,text_elements:[]}];
 export const writerConflict=error=>/already has an active writer|thread .+ (?:is locked|is in use by another)/i.test(String(error));
 export const conflictText='Another app owns this chat. Your message was saved here. Continue in the same chat when it is available.';
-export function sessionArgs(id,engine,root,chatOnly=false){
+export function windowsDefaults(config,full){
+ if(!full||process.platform!=='win32'||config.windows?.sandbox||config['windows.sandbox'])return {};
+ return {windows:{sandbox:'unelevated'}};
+}
+export function sessionArgs(id,engine,root,chatOnly=false,full=false){
  const str=x=>JSON.stringify(x.replaceAll('\\','/'));
  const studio='{command='+str(process.execPath)+',args=['+str(engine)+',"--mcp",'+str(id)+'],env={STUDIO_BOARD_DATA='+str(root)+'},required=true}';
  return ['app-server','--stdio',...['multi_agent','plugins','apps','hooks','skill_mcp_dependency_install',...(chatOnly?['shell_tool','unified_exec','view_image']:[])].flatMap(f=>['--disable',f]),
-  '-c','mcp_servers={studio='+studio+'}','-c','approval_policy="never"','-c','sandbox_mode="read-only"','-c','web_search="disabled"'];
+  '-c','mcp_servers={studio='+studio+'}','-c','approval_policy="never"','-c',full?'sandbox_mode="workspace-write"':'sandbox_mode="read-only"',...(full?['-c','sandbox_workspace_write={writable_roots=[],network_access=false,exclude_tmpdir_env_var=true,exclude_slash_tmp=true}']:[]),'-c','web_search="disabled"'];
 }
 export function failureDetail(error,stderr,code,started){
  const msg=String(error||'');
@@ -17,6 +22,7 @@ export function failureDetail(error,stderr,code,started){
  if(/usage limit|rate limit|quota|too many requests|429/i.test(msg))return 'Codex usage limit reached. Try again once your allowance resets.';
  if(/login|sign in|unauthorized|authentication|401\b/i.test(msg+' '+stderr))return 'Sign in to Codex again, then retry your message.';
  if(/mcp.*fail|failed.*mcp|mcp server|mcpServerStatus/i.test(msg+' '+stderr))return 'Studio Board could not connect to its project tools. Restart Studio Board and retry.';
+ if(msg==='Project write access unavailable')return 'Codex could not enable project writes. Check Windows sandbox settings or switch to Edit with approval.';
  if(/permissions|identity/i.test(msg))return 'Studio Board could not verify the chat or its permissions. The request stopped.';
  if(/timed out|timeout|network|connection|stream disconnected/i.test(msg))return 'The connection to Codex stopped responding. Check the chat before resending.';
  if(/model.*(?:not supported|does not exist|unavailable|not found)/i.test(msg))return 'The selected model is unavailable. Check your project’s model setting.';
@@ -108,12 +114,14 @@ export function session(child,j,cwd,brief,emit){
   try{handle(m)}catch(e){finish(e.message)}
  });
  async function open(){
-  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.8'},capabilities:{experimentalApi:true}});
+  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.9'},capabilities:{experimentalApi:true}});
   write({method:'initialized',params:{}});
   const {config}=await request('config/read',{cwd,includeLayers:false});
   const {command,args,env}=config.mcp_servers.studio;
   const restrictions={studio:{command,args,env,required:true}};
-  const options={model:j.model,cwd,approvalPolicy:'never',sandbox:'read-only',config:{mcp_servers:restrictions,model_reasoning_effort:j.effort}};
+  const full=directWriter(j);
+  const sandboxPolicy=full?{type:'workspaceWrite',writableRoots:[cwd],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}:{type:'readOnly',networkAccess:false};
+  const options={model:j.model,cwd,approvalPolicy:'never',sandbox:full?'workspace-write':'read-only',config:{...windowsDefaults(config,full),mcp_servers:restrictions,model_reasoning_effort:j.effort}};
   const resume=!!(j.saved&&j.thread);
   if(!resume&&(j.follow||j.saved||j.thread||['wrap','collect'].includes(j.phase)))throw Error('Saved thread not found');
   let opened;
@@ -124,13 +132,14 @@ export function session(child,j,cwd,brief,emit){
     throw e;
    }
   }else opened=await request('thread/start',{...options,ephemeral:false});
-  if(opened.sandbox?.type!=='readOnly'||opened.approvalPolicy!=='never')throw Error('Unexpected session permissions');
+  if(full&&opened.sandbox?.type!=='workspaceWrite')throw Error('Project write access unavailable');
+  if(opened.sandbox?.type!==sandboxPolicy.type||opened.approvalPolicy!=='never'||opened.sandbox.networkAccess===true)throw Error('Unexpected session permissions');
   threadId=opened.thread.id;
   if(!threadId||resume&&threadId!==j.thread)throw Error('Unexpected chat identity');
   emit({type:'thread.started',thread_id:threadId});
   const inventory=await request('mcpServerStatus/list',{threadId,serverName:'studio',limit:10});
   if(!inventory.data?.some(t=>t.name==='studio'&&t.tools?.inbox))throw Error('Studio MCP server failed to register tools.');
-  const result=await request('turn/start',{threadId,input:input(brief),model:j.model,effort:j.effort,cwd,approvalPolicy:'never',sandboxPolicy:{type:'readOnly',networkAccess:false}});
+  const result=await request('turn/start',{threadId,input:input(brief),model:j.model,effort:j.effort,cwd,approvalPolicy:'never',sandboxPolicy});
   start(result.turn.id);
  }
  open().catch(e=>finish(e.message));

@@ -286,3 +286,35 @@ test('unlinked project setup preserves an existing check and requires review of 
  assert.equal(prefs.read(pid).availability,'request');
  assert.equal(prefs.read(pid).test,'["node","--version"]');
 });
+
+import {changeAccess,grantFor,requireGrant,directWriter} from './full-access.mjs';
+import {createAgents} from './agent-api.mjs';
+
+test('Full access is bound to a project folder, survives settings changes and cannot revive an old grant',t=>{
+ const {s,prefs,pid,path}=fixture(t,true),p=s.project(pid);
+ const other=s.addProject('Other');
+ assert.throws(()=>requireGrant(s,p));
+ assert.throws(()=>changeAccess(s,{pid,folder:join(path,'other'),enabled:true}));
+ assert.throws(()=>changeAccess(s,{pid:'lab',folder:path,enabled:true}));
+ changeAccess(s,{pid,folder:path,enabled:true});
+ const grant=requireGrant(s,p),policy={access:'full',grant:grant.id};
+ assert.equal(grantFor(s,s.project(other)),null);
+ assert.equal(grantFor(s,{...p,path:'other'}),null);
+ prefs.put(pid,{budget:4});
+ assert.equal(requireGrant(s,p,policy).id,grant.id);
+ assert.equal(requestAccess({type:'new',kind:'ask',delivery:'full'},{}),'full');
+ assert.throws(()=>requestAccess({type:'new',kind:'ask',delivery:'full',share:true},{}));
+ assert.equal(mayRelay({phase:'ask',saved:1,thread:'A',follow:'B',policy:JSON.stringify(policy)}),false);
+ for(const phase of ['ask','worker','custom'])assert.ok(directWriter({phase,policy:JSON.stringify(policy)}));
+ for(const phase of ['route','director','wrap','collect'])assert.equal(directWriter({phase,policy:JSON.stringify(policy)}),false);
+ const id=s.create(pid,'Director','Question','Assign a task',null,'ask',null,{policy:JSON.stringify(policy)});
+ s.q("UPDATE jobs SET status='running' WHERE id=?",id);
+ const receipt=createAgents(s,pid,[{key:'implement',role:'Builder',title:'Implement',brief:'Write the code',delivery:'goal'}],[{id:'main',default:true,efforts:['medium'],effort:'medium'}],id);
+ const child=s.job(receipt.assignments[0].id);
+ assert.ok(directWriter(child));assert.equal(JSON.parse(child.policy).grant,grant.id);
+ changeAccess(s,{pid,enabled:false});
+ assert.throws(()=>requireGrant(s,p,policy));
+ changeAccess(s,{pid,folder:path,enabled:true});
+ assert.throws(()=>requireGrant(s,p,policy));
+ assert.throws(()=>createAgents(s,pid,[{key:'retry',role:'Worker',title:'Test',brief:'Run tests'}],[],id));
+});

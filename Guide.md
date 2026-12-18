@@ -1,4 +1,10 @@
-# Studio Board 0.6.8 for Windows x64
+# Studio Board 0.6.9 for Windows x64
+
+## 0.6.9 • Full access for one project
+
+Choose **Full access** from the permissions button opposite Send. It stays enabled for this project on this PC across chats and restarts until you select another access level. The amber button indicates that Ask and delegated specialists can change files directly and run local commands in the project. No sparse checkout, test configuration or merge confirmation is needed. Network access stays off. Studio Board does not relay these requests to ChatGPT.
+
+Use this only in a trusted project. Direct edits can overwrite work, and stopping a task does not undo earlier edits. Changing access stops unfinished Full access tasks. Team plan supervision and final report review are separate from write permissions.
 
 ## 0.6.8 • Composer and guided setup
 

@@ -40,7 +40,7 @@ export function editInTree(s,id,tool,args){
  const base=realpathSync(writable(j)?c.path:p.path),name=(args.path||'').replaceAll('\\','/');
  if(tool==='list_files'){
   const dir=scopePath(base,name);
-  return {scope:c?.scope||'read only',entries:readdirSync(dir,{withFileTypes:true}).filter(e=>valid(e.name)&&!e.isSymbolicLink()&&!/^(node_modules|bin|obj|vendor|secrets?|credentials)$/i.test(e.name)).slice(0,350).map(e=>e.name+(e.isDirectory()?'/':''))};
+  return {scope:policy.access==='full'?'Full project access via local commands':c?.scope||'read only',entries:readdirSync(dir,{withFileTypes:true}).filter(e=>valid(e.name)&&!e.isSymbolicLink()&&!/^(node_modules|bin|obj|vendor|secrets?|credentials)$/i.test(e.name)).slice(0,350).map(e=>e.name+(e.isDirectory()?'/':''))};
  }
  if(!name||!allowed(name,['@root',name.split('/')[0]]))fail('This file is protected.');
  const edit=tool==='edit_file';
