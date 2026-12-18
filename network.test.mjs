@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layout,levels} from './network.mjs';
+import {layout,levels,networkJobs,explainWaits} from './network.mjs';
 
 const jobs=n=>Array.from({length:n},(_,id)=>({id:'j'+id}));
 function check(graph,items,width){
@@ -8,20 +8,19 @@ function check(graph,items,width){
  assert.deepEqual(nodes.map(n=>n.id).sort(),items.map(j=>j.id).sort());
  for(const [i,a] of nodes.entries()){
   assert.ok(a.x>=0&&a.x+a.w<=width&&a.y>=0&&a.y+a.h<=extent);
-  assert.ok(a.side<0?a.y+a.h<graph.mid-18:a.y>graph.mid+18);
   for(const b of nodes.slice(0,i)){
    assert.ok(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y);
   }
  }
 }
 
-test('a 23-assignment project fits around the bridge at desktop and compact sizes',()=>{
+test('a 23-assignment project fits in ordered rows at desktop and compact sizes',()=>{
  const items=jobs(23);
  for(const [w,h] of [[691,350],[754,450],[1230,500],[1570,640]]){
   const g=layout(items,[],w,h);
   check(g,items,w);
   assert.ok(g.extent<=h);
-  assert.ok(g.nodes.some(n=>n.side>0)&&g.nodes.some(n=>n.side<0));
+  assert.ok(g.nodes[0].y<g.nodes.at(-1).y);
  }
  assert.ok(layout(items,[],1570,640).index>layout(items,[],691,350).index);
 });
@@ -54,7 +53,45 @@ test('missing leads, cycles and shared dependencies preserve each card and valid
  const graph=layout(items,deps,640,440);
  check(graph,items,640);
  assert.deepEqual(graph.links.map(l=>[l.from,l.to,l.kind]),[
-  ['b','a','lead'],['a','b','lead'],['c','d','handoff'],['c','b','dependency'],
-  [null,'c','bridge'],[null,'a','bridge']
+  ['b','a','lead'],['a','b','lead'],['c','d','handoff'],['c','b','dependency']
  ]);
+});
+
+test('five Ask attempts, one delegated Director and one manager produce three nodes',()=>{
+ const turns=jobs(5).map((j,i)=>({...j,created:i,title:'Question '+i,phase:'ask',saved:1,pid:'p',thread:'setup',status:i===2||i===3?'review':'completed'}));
+ const goal={id:'goal',phase:'wrap',thread:'delegation',pid:'p'},manager={id:'manager',phase:'director',lead:'goal',pid:'p'};
+ const input=[...turns,goal,manager];
+ const graph=networkJobs(input,[{parent:'j1',child:'goal'},{parent:'j2',child:'j3'}]);
+ assert.equal(graph.jobs.length,3);
+ assert.equal(graph.jobs.find(j=>j.id==='j4').title,'Question 0');
+ assert.equal(graph.jobs.find(j=>j.id==='manager').lead,'goal');
+ assert.deepEqual(graph.links,[{parent:'j4',child:'goal'}]);
+ assert.equal(input.length,7);
+ assert.equal(networkJobs([...input.reverse(),{...turns[0],id:'other',thread:'fresh'}],[]).jobs.length,4);
+});
+
+test('distinguish prerequisites, user approval, tests and remote replies',()=>{
+ const jobs=[{id:'lead',role:'Technical lead',status:'running',lead:'pm'},
+  {id:'pm',status:'waiting',phase:'collect'},{id:'art',status:'waiting',lead:'pm'},
+  {id:'test',status:'waiting'},{id:'chat',status:'waiting',bridge:'responding'}];
+ const get=()=>explainWaits(jobs,[{parent:'lead',child:'art'}],[{task:'test',status:'approval'}]);
+ const [lead,pm,art,test,chat]=get();
+ assert.equal(lead.wait,undefined);
+ assert.equal(pm.wait.who,'agents');
+ assert.match(art.wait.detail,/Technical lead/);
+ assert.equal(test.wait.who,'you');
+ assert.equal(chat.wait.who,'ChatGPT');
+ jobs[0].status='approval';
+ assert.equal(get()[2].wait.who,'you');
+});
+
+test('delegation hierarchy stays stable across updates and wrap widths',()=>{
+ const items=[{id:'chat',phase:'ask'},{id:'root'},{id:'manager',lead:'root'},...jobs(4).map(j=>({...j,lead:'manager'}))];
+ for(const w of [300,600,1200]){
+  const g=layout(items,[],w,650);
+  check(g,items,w);
+  const y=id=>g.nodes.find(n=>n.id===id).y;
+  assert.ok(y('root')<y('manager')&&y('manager')<y('j0')&&y('j3')<y('chat'));
+  assert.deepEqual(g.nodes,layout(items.slice().reverse(),[],w,650).nodes);
+ }
 });

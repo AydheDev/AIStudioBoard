@@ -45,11 +45,21 @@ export function authorize(repo,cfg,kind,base){
 export function validateBinding(cfg,policy){
  check(cfg.writes&&['target','sparse','test','fullTest'].every(k=>cfg[k]===policy[k]),'Project permissions, test or scope changed. Start a new task after review.');
 }
+// A returned candidate stays on its original isolated branch. Only the exact
+// previously reviewed commits may sit between a new revision and its base.
+export function reopenCandidate(repo,j,commit,cfg){
+ const c=info(j);
+ check(j.status==='approval'&&c?.stage==='approval'&&c.commit===commit,'Review the current candidate again.');
+ validateBinding(cfg,JSON.parse(j.policy));
+ verifyCandidate(repo,j,c);
+ ready(repo,c.base,c.target);
+ return {...c,stage:'editing',revisions:[...(c.revisions||[]),commit],commit:null,checkId:null};
+}
 export function workspace(repo,j,cfg){
  const policy=JSON.parse(j.policy);
  validateBinding(cfg,policy);
  const data=info(j);
- if(data){verify(repo,j,data,data.base);ready(repo,data.base,data.target);return data}
+ if(data){verify(repo,j,data,data.revisions?.at(-1)||data.base);ready(repo,data.base,data.target);return data}
  authorize(repo,cfg,policy.delivery,j.revision);
  const path=expectedPath(repo,j.id),name='studio/task-'+j.id;
  check(!existsSync(path),'Task path is occupied. Check existing worktrees.');
@@ -87,7 +97,7 @@ function inspectDiff(dir,scope,range){
 }
 export function commitChanges(repo,j,cfg){
  const c=info(j),policy=JSON.parse(j.policy);
- validateBinding(cfg,policy);verify(repo,j,c,c.base);
+ validateBinding(cfg,policy);verify(repo,j,c,c.revisions?.at(-1)||c.base);
  check(c.stage==='editing','No editable branch.');
  const scope=parseScope(policy.sparse);
  const files=parts(git(c.path,['ls-files','-z','--others','--exclude-standard']));
@@ -105,7 +115,12 @@ export function commitChanges(repo,j,cfg){
 export function verifyCandidate(repo,j,c){
  const policy=JSON.parse(j.policy);
  verify(repo,j,c,c.commit);
- check(c.target===policy.target&&git(c.path,['show','-s','--format=%P',c.commit])===c.base,'Not a single commit based on the original target.');
+ check(c.target===policy.target,'The configured target changed.');
+ let parent=c.base;
+ for(const commit of [...(c.revisions||[]),c.commit]){
+  check(/^[a-f0-9]{40,64}$/.test(commit)&&git(c.path,['show','-s','--format=%P',commit])===parent,'Unexpected commit in the task revision history.');
+  parent=commit;
+ }
  check(committed(c.path),'The candidate changed after commit. Review the worktree.');
 }
 export function testPath(s,cfg,checkRow,expand=false){
@@ -123,7 +138,7 @@ export function gate(j,test,cfg){
  const c=info(j),policy=JSON.parse(j.policy);
  validateBinding(cfg,policy);
  check(c.checkId===test?.id&&test?.task===j.id&&test.pid===j.pid&&test.revision===c.commit&&test.status==='passed','A passing test on this exact commit is required.');
- return c.kind==='intermediate'&&policy.delivery==='intermediate'&&!c.sensitive&&policy.autonomy!=='supervised'&&cfg.autonomy!=='supervised'?'automatic':'approval';
+ return !c.revisions?.length&&c.kind==='intermediate'&&policy.delivery==='intermediate'&&!c.sensitive&&policy.autonomy!=='supervised'&&cfg.autonomy!=='supervised'?'automatic':'approval';
 }
 export function integrate(repo,j,cfg,test,approved=false){
  const c=info(j);

@@ -82,6 +82,41 @@ async function readEvents(file,old,base){
     return {...events,file:path,offset:begin+end,size:info.size,mtime:info.mtimeMs};
   }finally{await h.close()}
 }
+// Some CLI versions return an empty turns page while another app writes.
+// Read only complete records from the selected saved session, never tool data.
+export async function savedTurns(base,file,id){
+ if(!base||!file||!file.endsWith(id+'.jsonl')||!inside(base,file))return [];
+ const path=await realpath(file);
+ if(!inside(base,path)||!path.endsWith(id+'.jsonl'))return [];
+ const h=await open(path,'r'),turns=[];
+ try{
+  const info=await h.stat();
+  if(!info.isFile())return [];
+  const begin=Math.max(0,info.size-8*1024*1024);
+  const buffer=Buffer.alloc(info.size-begin);
+  const {bytesRead}=await h.read(buffer,0,buffer.length,begin);
+  const lines=buffer.toString('utf8',0,bytesRead).split('\n');
+  lines.pop();
+  if(begin)lines.shift();
+  let turn;
+  for(const line of lines){
+   if(!line.includes('"event_msg"')&&!line.includes('"response_item"'))continue;
+   let row;try{row=JSON.parse(line)}catch{continue}
+   const p=row.payload;
+   if(row.type==='event_msg'&&p?.type==='task_started'){
+    turn={id:p.turn_id||row.timestamp,startedAt:Date.parse(row.timestamp)/1000,status:'inProgress',items:[]};
+    turns.push(turn);
+   }else if(turn&&row.type==='event_msg'&&['task_complete','turn_aborted'].includes(p?.type)){
+    turn.status=p.type==='task_complete'?'completed':'interrupted';turn=null;
+   }else if(turn&&row.type==='response_item'&&p?.type==='message'&&Array.isArray(p.content)){
+    if(p.role==='user')turn.items.push({type:'userMessage',content:p.content.map(c=>c.type==='input_text'?{type:'text',text:c.text}:{type:c.type})});
+    if(p.role==='assistant'&&['commentary','final_answer',null,undefined].includes(p.phase))
+     turn.items.push({type:'agentMessage',text:p.content.filter(c=>c.type==='output_text').map(c=>c.text).join('')});
+   }
+  }
+  return turns.slice(-24).reverse();
+ }finally{await h.close()}
+}
 function client(t){
   if(t.parentThreadId||t.agentNickname||typeof t.source==='object'&&t.source?.subAgent)return 'Subagent';
   if(t.source==='exec')return 'Codex exec';
@@ -96,7 +131,7 @@ export function monitor(exe,onChange,onModels=()=>{}){
     return new Promise((resolve,reject)=>{
       const id=++seq;
       const timeout=setTimeout(()=>{requests.delete(id);reject(Error('Monitor timed out'))},12000);
-      requests.set(id,(value,failed)=>{clearTimeout(timeout);requests.delete(id);failed?reject(Error('Monitor unavailable')):resolve(value)});
+      requests.set(id,(value,failed)=>{requests.delete(id);clearTimeout(timeout);requests.delete(id);failed?reject(Error('Monitor unavailable')):resolve(value)});
       send({id,method,params});
     });
   }
@@ -111,7 +146,7 @@ export function monitor(exe,onChange,onModels=()=>{}){
     createInterface({input:c.stdout,crlfDelay:Infinity}).on('line',line=>{
       try{const m=JSON.parse(line);if(c===proc)requests.get(m.id)?.(m.result,!!m.error)}catch{}
     });
-    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.5'},capabilities:{experimentalApi:true}});
+    await req('initialize',{clientInfo:{name:'studio_monitor',version:'0.6.6'},capabilities:{experimentalApi:true}});
     send({method:'initialized',params:{}});
     base=await realpath(join(process.env.CODEX_HOME||join(homedir(),'.codex'),'sessions')).catch(()=>null);
     const models=await req('model/list',{limit:100}).catch(()=>null);
@@ -171,6 +206,7 @@ export function monitor(exe,onChange,onModels=()=>{}){
   }
   if(exe)tick();else onChange(null,'Install Codex CLI to track this PC.');
   const stop=()=>{stopped=true;clearTimeout(timer);drop()};
+  stop.savedTurns=id=>savedTurns(base,cache.get(id)?.ev?.file,id);
   stop.sharedRequest=(method,params)=>{
     if(!proc||stopped||!['thread/queue/add','thread/queue/list','thread/queue/delete','thread/turns/list'].includes(method))return Promise.reject(Error('Session monitor unavailable'));
     return req(method,params);

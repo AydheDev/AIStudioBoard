@@ -1,4 +1,15 @@
-# Studio Board 0.6.5 for Windows x64
+# Studio Board
+
+## 0.6.6 • Conversations and approvals
+
+Drag the Director divider to resize the board. Expand chat with the arrows and use Escape to restore your split. Ask continues the saved Director thread. New chat starts a separate one. On a confirmed lock, Ask defaults to using ChatGPT’s settings and permissions. Clear **Use ChatGPT if locked** to keep the next message local. Recent ChatGPT replies refresh on focus and about every five seconds. Only one writer can run at a time. Check an uncertain delivery in the original conversation before retrying.
+
+The five reasoning settings range from Save tokens through Balanced to Max reasoning. Choose a project default or change a single request. Automatic lets the manager select a supported model and effort per specialist. The endpoints prioritize the lightest available option or the default model’s highest supported effort. These preferences do not enforce a token quota or change ChatGPT’s settings on relayed turns.
+
+Network groups Director questions by saved chat. Teams flow down from Director to manager and specialists. Dashed arrows show dependencies. Select a waiting card to see what must happen next.
+
+**Request changes** returns a plan, report or tested candidate for revision. A report revision leaves specialist work and project permissions unchanged. Code revisions stay on the isolated branch, require a new passing test and return for approval.
+ 0.6.5 for Windows x64
 
 On each Windows x64 PC, exit Studio Board from the system tray and run **StudioBoard-Setup.exe** once. Setup installs the app under `%LOCALAPPDATA%\Programs\Studio Board`, adds Start menu and desktop shortcuts, and includes .NET 10 and Node.js. It keeps your existing projects, sessions and preferences. Use the new shortcut going forward. The installer has no Windows Authenticode certificate, so Windows may show an unknown publisher warning.
 

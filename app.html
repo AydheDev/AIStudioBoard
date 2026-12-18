@@ -163,6 +163,10 @@ body.chatFull:not(.folded) :is(main,aside,#inspect){visibility:hidden}
  body:not(.folded) #director{width:var(--chatOverlay,min(270px,100vw - 20px))}
 }
 
+.budget{display:block;font-size:12px;color:var(--muted);margin:7px 0}
+.budget input[type=range]{display:block;width:100%;height:16px;margin:4px 0;accent-color:var(--accent);cursor:pointer;padding:0}
+.budget output{color:var(--ink);font-weight:600}
+.budget .between{gap:3px;font-size:11px}
 </style>
 </head>
 <body>
@@ -185,7 +189,7 @@ body.chatFull:not(.folded) :is(main,aside,#inspect){visibility:hidden}
 <section id="director">
 <div id="chatGrip" role="separator" aria-label="Chat width" aria-orientation="vertical" aria-controls="director" tabindex="0" title="Drag to resize chat · Enter toggles full window"></div>
 <div class="between" id="dockHead"><strong class="row" id="directorTitle"></strong><button type="button" id="chatExpand"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path/></svg></button><button data-act="fold" id="fold" title="Toggle chat"></button></div><div id="conversation"></div>
-<form id="compose"><div class="row"><select id="target" aria-label="Director project"></select><select id="intent" aria-label="Action"><option value="ask">Ask</option><option value="fresh">New chat</option><option value="goal">Delegate</option></select></div><div id="routing" class="routing" aria-live="polite"></div><label class="shareChat" id="shareRow" hidden><input type="checkbox" id="shareChat">Use ChatGPT if locked</label><label class="between pinrow">Reasoning <select aria-label="Director chat reasoning" id="chatPin"></select></label><div id="suggested" class="suggested" aria-label="Suggested replies"></div><textarea required maxlength="5000" rows="3" id="request" placeholder="Ask about the project…"></textarea><div class="between"><span id="using"></span><button class="primary" id="send" type="submit">Send</button></div></form></section>
+<form id="compose"><div class="row"><select id="target" aria-label="Director project"></select><select id="intent" aria-label="Action"><option value="ask">Ask</option><option value="fresh">New chat</option><option value="goal">Delegate</option></select></div><div id="routing" class="routing" aria-live="polite"></div><label class="shareChat" id="shareRow" hidden><input type="checkbox" id="shareChat">Use ChatGPT if locked</label><div id="requestBudget"></div><div id="suggested" class="suggested" aria-label="Suggested replies"></div><textarea required maxlength="5000" rows="3" id="request" placeholder="Ask about the project…"></textarea><div class="between"><span id="using"></span><button class="primary" id="send" type="submit">Send</button></div></form></section>
 <section id="inspect" hidden></section>
 <dialog id="modal"><form id="editor"><h2 id="modalTitle"></h2><div id="fields"></div><p class="sub" id="terms"></p><p id="modalError" role="alert" hidden></p><div class="actions"><button type="button" data-act="dismiss">Cancel</button><button class="primary" type="submit" id="submit">Create</button></div></form></dialog>
 <script>

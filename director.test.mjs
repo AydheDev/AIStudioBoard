@@ -150,3 +150,16 @@ test('owner can share a selected excerpt without moving the task or widening MCP
  assert.equal(record.body,'public');assert.equal(s.job(id).pid,'lab');
  assert.doesNotMatch(JSON.stringify(record),/private/);
 });
+
+test('per-request budget endpoints and manager choices respect supported models',()=>{
+ const catalog=[{id:'main',default:true,efforts:['high','xhigh','medium','low'],effort:'medium'},
+  {id:'small-mini',efforts:['medium','low'],effort:'medium'}];
+ const pick=(budget,suggestion)=>choose(catalog,{...defaults,max:'persistent',budget},'complex',suggestion);
+ assert.equal(pick(1).model,'small-mini');assert.equal(pick(1).effort,'low');
+ assert.equal(pick(5,{model:'small-mini',effort:'low'}).effort,'xhigh');
+ assert.equal(pick(3,{model:'small-mini',effort:'medium'}).model,'small-mini');
+ assert.equal(pick(3,{model:'unavailable',effort:'max'}).model,'main');
+ assert.equal(pick(2).effort,'medium');assert.equal(pick(4).effort,'xhigh');
+ assert.throws(()=>validate({budget:0}));assert.throws(()=>validate({budget:6}));
+ assert.throws(()=>validate({budget:2.5}));
+});
