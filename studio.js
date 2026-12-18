@@ -11,7 +11,7 @@ const meta=t=>'<small class="model">'+esc([t.model,t.effort].filter(Boolean).joi
 const closed=j=>!live(j);
 const jobTag=(j,txt)=>btn('task',j.id,esc(txt||j.title),'tasklink');
 const direct=j=>['route','wrap','ask'].includes(j.phase);
-const waiting=j=>!j.superseded&&['approval','review','failed','paused','interrupted'].includes(j.status);
+const waiting=j=>!j.superseded&&(['approval','review','failed','paused','interrupted'].includes(j.status)||j.wait?.who==='you'&&!j.wait.ids);
 const empty=(title,msg)=>'<div class="panel help"><h2>'+title+'</h2><p>'+msg+'</p></div>';
 const chosen=()=>data.projects.filter(p=>pid==='all'||p.id===pid);
 let archivedView=false,steering=null,pendingSteer=null,dockPid='',hints=[],steerTarget=null;
@@ -240,6 +240,7 @@ const teamMap=StudioUI.networkView($('body'),{esc,icon,avatar,label,drawTask});
 function externalReply(j,shown){
  const r=fleet.tasks.find(t=>t.job===j.id&&t.external);
  const reply=r?.reply||r?.note;
+ if(j.phase==='ask'&&historyByThread.get(j.thread)?.turns.length)return '';
  return reply&&reply!==shown?'<p class="hint">Latest in ChatGPT</p>'+answer(reply):'';
 }
 function knowledge(){
@@ -293,7 +294,10 @@ function drawInspect(){
  const t=fleet.tasks.find(t=>t.job===j.id),candidate=JSON.parse(j.changes||'null');
  const prior=[];
  for(let prev=jby(j.follow);prev&&prev.origin===j.origin&&!prior.includes(prev)&&prior.length<12;prev=jby(prev.follow))prior.push(prev);
- const history=prior.reverse().filter(x=>!x.archived).map(x=>exchange(x)).join('');
+ const remote=j.phase==='ask'&&latestAsk(j.origin)?.id===j.id?historyByThread.get(j.thread)?.turns||[]:[];
+ const earlier=prior.reverse().filter(x=>!x.archived&&!x.superseded);
+ const history=[...earlier,...remote.filter(x=>x.created<j.created).map(x=>({...x,desktop:true}))]
+  .sort((a,b)=>a.created-b.created).map(x=>x.desktop?desktopRow(x):exchange(x)).join('');
  const more='<details class="taskInfo"><summary>Task details & settings</summary>'+
  '<h3>'+esc(j.title)+'</h3><p class="hint">'+esc(j.reason||'Historical task')+' · '+['Low','Normal','High'][j.priority]+' priority</p>'+usage(j)+
  changesPanel(j)+
@@ -311,7 +315,7 @@ function drawInspect(){
  '<button type="button" class="link" data-act="float" title="Toggle floating window">⇱</button><button type="button" class="link" data-act="close" title="Close chat">✕</button></header>'+
  '<div class="threadBody">'+(history?'<details class="earlier"><summary>Earlier messages</summary>'+history+'</details>':'')+
  (j.origin!==j.pid?'<p class="warning">Work runs in '+esc(p.name)+'.</p>':'')+
- waitInfo(j)+exchange(j,t)+
+ waitInfo(j)+exchange(j,t)+remote.filter(x=>x.created>=j.created).map(desktopRow).join('')+
  data.events.filter(e=>e.job===j.id&&['revision','proposal'].includes(e.kind)).reverse().map(e=>e.kind==='revision'?'<div class="question"><small>Requested changes</small>'+esc(e.body)+'</div>':'<details><summary>Previous proposal</summary>'+answer(e.body)+'</details>').join('')+
  (j.status==='approval'&&j.phase==='director'?JSON.parse(j.plan).map((x,i)=>'<article class="planItem"><strong>'+(i+1)+'. '+esc(x.role)+'</strong>'+answer(x.brief)+(x.dependsOn.length?'<small>After step '+esc(x.dependsOn.join(', '))+'</small>':'')+'</article>').join(''):'')+
  (candidate?.stage==='merged'?'<p class="now">Tests passed and changes merged.</p>':'')+
@@ -605,7 +609,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   }
   if(m.type==='chatHistory'&&m.thread===latestAsk(dockPid)?.thread){
    historyByThread.set(m.thread,{turns:m.turns??historyByThread.get(m.thread)?.turns??[],offline:m.offline});
-   drawDock();
+   drawDock();if(opened&&jby(opened)?.thread===m.thread)drawInspect();
   }
   if(m.type==='monitor'){
     fleet=m;if(data.preferences){if(tab==='live'||tab==='network')render();else{drawDock();if(opened)drawInspect()}}

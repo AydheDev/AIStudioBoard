@@ -44,3 +44,26 @@ jobs:
             publish/StudioBoard-Setup.exe
             publish/Studio Board.exe
           if-no-files-found: error
+  publish:
+    needs: installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: StudioBoard-Windows
+      - name: Publish and verify manual installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=v0.6.6-preview.1
+          sha256sum StudioBoard-Setup.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target d563ad70069310cb09d6cf02a4fe59d5e8a3aa74 --prerelease --title 'Studio Board 0.6.6 • Windows preview' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Includes resizable Director chat, same-thread ChatGPT history, team hierarchy, wait reasons, revision requests and per-request reasoning preferences.'
+          gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size}]}'
+          gh release download "$tag" --pattern 'StudioBoard-Setup.exe' --dir verify
+          (cd verify && sha256sum -c ../SHA256SUMS.txt)

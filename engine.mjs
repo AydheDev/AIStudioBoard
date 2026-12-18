@@ -80,9 +80,11 @@ function main(){
     if(!j?.saved||j.archived||j.phase!=='ask'||j.pid!==m.pid||!j.thread||j.thread!==m.thread||reading.has(j.thread))return;
     reading.add(j.thread);
     try{
-      const page=await watcher.sharedRequest('thread/turns/list',{threadId:j.thread,itemsView:'full',limit:24,sortDirection:'desc'});
+      const page=await watcher.sharedRequest('thread/turns/list',{threadId:j.thread,itemsView:'full',limit:24,sortDirection:'desc'}).catch(()=>null);
+      const rows=page?.data?.length?page.data:await watcher.savedTurns(j.thread);
+      if(!rows.length)throw Error('History not yet available');
       const ids=new Set(all('SELECT id FROM jobs WHERE thread=?',j.thread).map(r=>r.id));
-      const turns=desktopTurns(page.data.length?page.data:await watcher.savedTurns(j.thread),ids);
+      const turns=desktopTurns(rows,ids);
       if(!closing)send({type:'chatHistory',thread:j.thread,turns});
     }catch{
       if(!closing)send({type:'chatHistory',thread:j.thread,offline:true});
@@ -91,7 +93,7 @@ function main(){
   function locked(j){
     if(j.bridge==='allowed'&&mayRelay(j)){
       const extra=guidance(store,j.id);
-      shared.send(extra?{...j,brief:j.brief+'\n\n'+extra}:j).catch(()=>{if(!closing())settle(j.id,'review',conflictText)});
+      shared.send(extra?{...j,brief:j.brief+'\n\n'+extra}:j).catch(()=>{if(!closing&&job(j.id)?.status==='running'){settle(j.id,'review',conflictText);refresh()}});
     }else{
       if(mayRelay(j))q("UPDATE jobs SET bridge='locked' WHERE id=?",j.id);
       settle(j.id,'review',conflictText);
