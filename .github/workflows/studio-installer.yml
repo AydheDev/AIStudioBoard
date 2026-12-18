@@ -1,8 +1,6 @@
 name: Build Windows installer
 on:
-  push:
-    branches: [feature/deliver-goal-guidance]
-    paths: ['.github/workflows/studio-installer.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,6 +26,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: npm ci
+      - run: npm run bundle
+      - shell: pwsh
+        run: |
+          $env:TEMP = $env:TMP = "C:\StudioTests"
+          New-Item -ItemType Directory -Force $env:TEMP
+          npm test
+      - name: Exercise bundled UI in Edge
+        shell: pwsh
+        run: |
+          npm install --prefix .smoke --no-save playwright-core@1.56.1
+          $env:NODE_PATH = "$PWD\.smoke\node_modules"
+          node ui-smoke.cjs
       - name: Compile the online installer and verification program
         shell: pwsh
         run: |
@@ -67,54 +77,3 @@ jobs:
             publish/StudioBoard-Setup.exe
             publish/Studio Board.exe
           if-no-files-found: error
-  switch:
-    runs-on: windows-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - shell: pwsh
-        run: |
-          npm install --prefix .cli --ignore-scripts --no-save --no-audit --no-fund "@openai/codex@0.179.0"
-          $env:STUDIO_BOARD_CLI = (Get-ChildItem .cli -Filter codex.exe -Recurse | Where-Object {$_.FullName -like '*\vendor\x86_64-pc-windows-msvc\bin\codex.exe'} | Select-Object -First 1).FullName
-          node switch-smoke.cjs
-      - run: npm ci
-      - run: npm run bundle
-      - shell: pwsh
-        run: |
-          $env:TEMP = $env:TMP = "C:\StudioTests"
-          New-Item -ItemType Directory -Force $env:TEMP
-          npm test
-      - name: Exercise bundled UI in Edge
-        shell: pwsh
-        run: |
-          npm install --prefix .smoke --no-save playwright-core@1.56.1
-          $env:NODE_PATH = "$PWD\.smoke\node_modules"
-          node ui-smoke.cjs
-  publish:
-    needs: [installer, switch]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: StudioBoard-Windows
-      - name: Publish and verify manual installer
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag=v0.6.13-preview.1
-          sha256sum StudioBoard-Setup.exe > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target 784e0433bd232426f12ed69013892a3755bbb20e --prerelease --title 'Studio Board 0.6.13 • Windows preview 1' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Use /goal to review a team request from chat or an agent reply. Recover unsent goals with saved guidance and attachments. See delivery status and send eligible locked replies through Desktop.'
-          gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size}]}'
-          gh release download "$tag" --pattern 'StudioBoard-Setup.exe' --dir verify
-          (cd verify && sha256sum -c ../SHA256SUMS.txt)
