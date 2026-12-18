@@ -26,6 +26,12 @@ jobs:
           $env:TEMP = $env:TMP = "C:\StudioTests"
           New-Item -ItemType Directory -Force $env:TEMP
           npm test
+      - name: Exercise bundled UI in Edge
+        shell: pwsh
+        run: |
+          npm install --prefix .smoke --no-save playwright-core@1.56.1
+          $env:NODE_PATH = "$PWD\.smoke\node_modules"
+          node ui-smoke.cjs
       - run: npm run build
       - shell: pwsh
         run: |

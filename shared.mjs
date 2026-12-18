@@ -24,7 +24,7 @@ export function desktopTurns(turns,localIds){
   if(lines.some(s=>s.startsWith('Studio Board · ')||s.includes('[Studio Board Director routing for project ')))continue;
   const prompt=lines.filter(s=>!/^<(environment_context|permissions instructions|app-context|image\b|\/image>)/i.test(s)&&!s.startsWith('# AGENTS.md instructions')).join('\n');
   const visible=prompt.replace(/^# Files mentioned by the user:[\s\S]*?# My request for Codex:\s*/i,'').trim();
-  const body=visible|| (parts.some(c=>/image/i.test(c.type))?'[Image]':'');
+  const body=(visible.startsWith('# Files mentioned by the user:')?'[Attached files]':visible)|| (parts.some(c=>/image/i.test(c.type))?'[Image]':'');
   if(!body)continue;
   const answer=t.items.filter(i=>i.type==='agentMessage'&&i.text).at(-1)?.text||'';
   out.push({id:t.id,created:t.startedAt*1000,brief:body.slice(0,8000),result:answer.slice(0,25000),status:t.status});

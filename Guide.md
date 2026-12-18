@@ -1,4 +1,4 @@
-# Studio Board
+# Studio Board 0.6.6 for Windows x64
 
 ## 0.6.6 • Conversations and approvals
 
@@ -9,7 +9,6 @@ The five reasoning settings range from Save tokens through Balanced to Max reaso
 Network groups Director questions by saved chat. Teams flow down from Director to manager and specialists. Dashed arrows show dependencies. Select a waiting card to see what must happen next.
 
 **Request changes** returns a plan, report or tested candidate for revision. A report revision leaves specialist work and project permissions unchanged. Code revisions stay on the isolated branch, require a new passing test and return for approval.
- 0.6.5 for Windows x64
 
 On each Windows x64 PC, exit Studio Board from the system tray and run **StudioBoard-Setup.exe** once. Setup installs the app under `%LOCALAPPDATA%\Programs\Studio Board`, adds Start menu and desktop shortcuts, and includes .NET 10 and Node.js. It keeps your existing projects, sessions and preferences. Use the new shortcut going forward. The installer has no Windows Authenticode certificate, so Windows may show an unknown publisher warning.
 
@@ -60,7 +59,7 @@ Expected answers are **15** and **23**. A successful two-specialist goal uses si
 
 ## Explore the Network
 
-**Fit** arranges assignments around each project bridge as the window changes size. Hover over a card or reach it with Tab to see its full title and highlight its connections. Select it to inspect the work. Use **Expand** for the whole window and **Esc** to return. **+**, **−** and **Ctrl + mouse wheel** adjust card size. When a project is too large to fit legibly, scroll vertically or drag the background. Open **Other sessions** below the project to see activity outside the team.
+**Fit** keeps each team in reporting order as the window changes size. Hover over a card or reach it with Tab to see its full title and highlight its connections. Select it to inspect the work. Use **Expand** for the whole window and **Esc** to return. **+**, **−** and **Ctrl + mouse wheel** adjust card size. When a project is too large to fit legibly, scroll vertically or drag the background. Open **Other sessions** below the project to see activity outside the team.
 
 ## Talk to the team
 
@@ -71,9 +70,9 @@ Expected answers are **15** and **23**. A successful two-specialist goal uses si
 
 ## Control work
 
-- Use **Settings → Scope** for studio or project defaults. Initial limits are two concurrent turns, three specialists per goal, ten minutes per turn and a high reasoning ceiling. The manager estimates task complexity. The runner selects from the installed Codex catalogue. You can override model and reasoning when starting work or through **Overrides** on a paused or pending task. Check the displayed turn limit before starting. Each turn uses your Codex allowance.
+- Use **Settings → Scope** for studio or project defaults. Initial limits are two concurrent turns, three specialists per goal, ten minutes per turn and Balanced reasoning. The manager estimates task complexity. The runner selects from the installed Codex catalogue. You can override model and reasoning when starting work or through **Overrides** on a paused or pending task. Check the displayed turn limit before starting. Each turn uses your Codex allowance.
 - **Approve team plan** waits before launching specialists. **Semi-autonomous** is the default. It and **Autonomous** currently dispatch validated plans automatically. Both require final goal approval. Eligible intermediate changes integrate after tests.
-- **Chat reasoning** appears in managed task details. The Director composer also has a reasoning selector. Choose an effort supported by the model and ceiling. The pin affects later turns in that saved chat, when Studio Board runs the turn. Automatic restores the task's configured selection. Outside chats remain view-only. Task details report input, cached input as a subset of input, and output. A parent totals its team. Older records can lack this breakdown. Token counts are not a bill.
+- **Reasoning** applies to one submission. In-progress steering keeps the active turn’s model. Task details report input, cached input and output. A parent totals its team. Older records can lack this breakdown. Token counts are not a bill.
 - **Pause** interrupts the current turn. **Resume** starts another attempt and can consume more allowance. A changed Git commit pauses affected work. **Cancel** stops unfinished children. Queued assignments can resume on relaunch. Use the tray and sign-in toggles under studio settings for background operation. From the tray, choose **Exit** to quit.
 - **Kanban** follows execution until you drag a card. Use **Reset column** to restore automatic placement. Edit column names in studio settings. **History** retains managed jobs. **Search** matches words in local tasks, notes, messages and recent sessions.
 
