@@ -137,6 +137,7 @@ public sealed class StudioWindow : Form
         };
         start.ArgumentList.Add(path);
         start.Environment["STUDIO_BOARD_DATA"]=Home;
+        start.Environment["STUDIO_BOARD_CLI"]=Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!,"runtime","codex","bin","codex.exe");
         worker.StartInfo=start;
         worker.EnableRaisingEvents=true;
         worker.OutputDataReceived+=(_,e)=>{if(e.Data!=null&&!exiting&&!IsDisposed)BeginInvoke(()=>Receive(e.Data));};

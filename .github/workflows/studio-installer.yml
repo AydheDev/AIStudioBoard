@@ -37,6 +37,19 @@ jobs:
         run: |
           choco install nsis -y --no-progress
           ./Build-Installer.ps1 -MakeNSIS "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+      - name: Verify fresh install and repair with no global Codex
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path 'publish/StudioBoard-Setup.exe').Path
+          $cli = "$env:LOCALAPPDATA\Programs\Studio Board\runtime\codex\bin\codex.exe"
+          foreach ($attempt in 1,2) {
+            $process = Start-Process -FilePath $setup -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+            if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $cli)) { throw 'Setup did not install Codex CLI' }
+            $env:STUDIO_BOARD_CLI = $cli
+            node --input-type=module -e "import {cliPath} from './models.mjs';import {execFileSync} from 'node:child_process';const exe=cliPath({STUDIO_BOARD_CLI:process.env.STUDIO_BOARD_CLI,PATH:''});console.log('Private CLI:',execFileSync(exe,['--version'],{encoding:'utf8'}));"
+            if ($LASTEXITCODE) { throw 'Cannot run the private CLI' }
+            if ($attempt -eq 1) { Rename-Item -LiteralPath $cli -NewName 'codex.exe.missing' }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: StudioBoard-Windows
@@ -60,10 +73,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag=v0.6.6-preview.1
+          tag=v0.6.6-preview.2
           sha256sum StudioBoard-Setup.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target d563ad70069310cb09d6cf02a4fe59d5e8a3aa74 --prerelease --title 'Studio Board 0.6.6 • Windows preview' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Includes resizable Director chat, same-thread ChatGPT history, team hierarchy, wait reasons, revision requests and per-request reasoning preferences.'
+          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target 68c7c605201401839b43b40608188dff4a0d0d75 --prerelease --title 'Studio Board 0.6.6 • Windows preview 2' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Automatically installs and restores an app-local Codex CLI. Includes resizable Director chat, same-thread ChatGPT history, team hierarchy, wait reasons, revision requests and per-request reasoning preferences.'
           gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size}]}'
           gh release download "$tag" --pattern 'StudioBoard-Setup.exe' --dir verify
           (cd verify && sha256sum -c ../SHA256SUMS.txt)

@@ -25,9 +25,24 @@ Copy-Item -LiteralPath "$dotnet\ThirdPartyNotices.txt" -Destination "$notices\Do
 Copy-Item -LiteralPath "$root\COPYING" -Destination "$notices\NSIS.txt"
 Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/v$nodeVersion/LICENSE" -OutFile "$notices\Node-runtime.txt" -TimeoutSec 30
 if(!(Select-String -LiteralPath "$notices\Node-runtime.txt" -SimpleMatch 'Copyright Node.js contributors' -Quiet)){throw 'Node license unavailable'}
+# Stage the complete Windows vendor directory, including sandbox helpers.
+# Only packaging uses npm. Setup and repair both work offline.
+$cliVersion='0.179.0'
+$stage=Join-Path $exe.DirectoryName "codex-$cliVersion"
+& npm.cmd install --prefix "$stage" --registry=https://registry.npmjs.org --ignore-scripts --no-save --no-audit --no-fund "@openai/codex@$cliVersion"
+if($LASTEXITCODE){throw 'Unable to obtain the pinned Codex CLI package'}
+$cli=Get-ChildItem -LiteralPath "$stage\node_modules" -Recurse -Filter codex.exe -File | Where-Object {$_.FullName -like '*\vendor\x86_64-pc-windows-msvc\*'} | Select-Object -First 1
+if(!$cli){throw 'Windows x64 Codex package not found'}
+$vendor=$cli.Directory.Parent.FullName
+if($cli.Directory.Name -ne 'bin'){throw "Unexpected layout $($cli.FullName)"}
+$reported=& $cli.FullName --version
+if($LASTEXITCODE -or $reported -ne "codex-cli $cliVersion"){throw 'Codex CLI version mismatch'}
+Write-Host "Bundling $reported"
+Invoke-WebRequest "https://raw.githubusercontent.com/openai/codex/rust-v$cliVersion/LICENSE" -OutFile "$notices\Codex-license.txt" -TimeoutSec 30
+Invoke-WebRequest "https://raw.githubusercontent.com/openai/codex/rust-v$cliVersion/NOTICE" -OutFile "$notices\Codex-notice.txt" -TimeoutSec 30
 $file=if($IsolatedTest){'Test-Setup.exe'}else{'StudioBoard-Setup.exe'}
 $output=Join-Path $exe.DirectoryName $file
-$flags=@('/V2',"/DOUTPUT=$output","/DVERSION=$version","/DEXE=$($exe.FullName)","/DNODE=$nodePath","/DNOTICES=$notices")
+$flags=@('/V2',"/DOUTPUT=$output","/DVERSION=$version","/DEXE=$($exe.FullName)","/DNODE=$nodePath","/DCODEX=$vendor","/DNOTICES=$notices")
 if($IsolatedTest){$flags+='/DISOLATED_TEST'}
 & $compiler @flags "$PSScriptRoot\StudioBoard.nsi"
 if($LASTEXITCODE -or !(Test-Path -LiteralPath $output)){throw 'NSIS compilation failed'}
