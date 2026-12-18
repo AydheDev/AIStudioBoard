@@ -453,3 +453,25 @@ test('Director chat permissions follow the selection across reopen and context r
  assert.throws(()=>requestAccess({kind:'goal',type:'new',delivery:'guarded',share:true},{}));
  assert.equal(mayRelay({...b,policy:'{"access":"guarded"}'}),false);
 });
+
+test('Git surfaces the offending line, keeps the staged work and accepts the corrected candidate',t=>{
+ const {path,s,pid,prefs}=fixture(t,true);
+ git(path,['config','user.name','Test']);git(path,['config','user.email','test@example.invalid']);
+ git(path,['config','commit.gpgsign','false']);git(path,['config','core.whitespace','trailing-space']);
+ const cfg={target:git(path,['branch','--show-current']),writes:true,availability:'available',sparse:'@root',test:'["node","--version"]',fullTest:false};
+ prefs.put(pid,cfg);
+ const policy={...cfg,access:'guarded',delivery:'goal'},base=revision(path);
+ const id=s.create(pid,'Director','Edit','Add file',null,'ask',null,{policy:JSON.stringify(policy),revision:base});
+ const tree=workspace(path,s.job(id),cfg);
+ s.q("UPDATE jobs SET status='running',changes=? WHERE id=?",JSON.stringify(tree),id);
+ const file=join(tree.path,'motion.gd');
+ writeFileSync(file,'var speed = 4   \n');
+ assert.throws(()=>commitChanges(path,s.job(id),cfg),/Git check failed.*motion\.gd:1:/);
+ assert.equal(revision(path),base);
+ writeFileSync(file,'var speed = 4\n');
+ const c={...commitChanges(path,s.job(id),cfg),rechecked:true,checkId:'check',stage:'approval'};
+ const j={...s.job(id),changes:JSON.stringify(c),status:'approval'};
+ const passed={task:id,pid,id:'check',revision:c.commit,status:'passed'};
+ assert.equal(gate(j,passed,cfg),'approval');
+ assert.equal(integrate(path,j,cfg,passed,true).approval,'owner');
+});

@@ -66,7 +66,7 @@ function main(){
     const projects=all('SELECT * FROM projects ORDER BY created');
     const jobs=all('SELECT * FROM jobs ORDER BY rowid DESC');
     const events=all('SELECT * FROM events ORDER BY seq DESC LIMIT 1200');
-    return {projects:projects.map(p=>({...p,directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
+    return {projects:projects.map(p=>({...p,directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p)&&[undefined,'full'].includes(chatPermission(store,p.id)),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
       preferences:prefs.read('all'),memory:all('SELECT * FROM memory ORDER BY created DESC'),deps:all('SELECT * FROM deps'),receipts:all('SELECT * FROM receipts'),checks:all('SELECT * FROM checks ORDER BY created DESC LIMIT 100')};
   };
   const watcher=fleet(store,exe,send);
@@ -355,7 +355,7 @@ function main(){
       selectDirector(store,m.id,m.pid);refresh(true);return;
     }
     if(m.type==='directorAccess'){
-      if((currentThread(store,m.pid)||null)!==(m.thread||null)||m.level==='full'||grantFor(store,project(m.pid)))throw Error('Director or permissions changed. Check the chat and try again.');
+      if((currentThread(store,m.pid)||null)!==(m.thread||null)||m.level==='full'||grantFor(store,project(m.pid))&&[undefined,'full'].includes(chatPermission(store,m.pid)))throw Error('Director or permissions changed. Check the chat and try again.');
       rememberAccess(store,m.pid,m.level);refresh(true);return;
     }
     if(m.type==='projectAutonomy'){

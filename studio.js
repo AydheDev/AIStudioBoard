@@ -68,7 +68,7 @@ function archiveButton(j){
  return live(j)?'':btn(j.archived?'restorejob':'archive',j.id,j.archived?'Restore':'Archive','link smallAction');
 }
 function steerHistory(j){
- return data.events.filter(e=>e.job===j.id&&['steer','guidance'].includes(e.kind)).reverse().map(e=>'<div class="question correction"><small>'+(e.kind==='steer'?'Steered':'Queued guidance')+' · '+time(e.at)+'</small>'+esc(e.body)+'</div>').join('');
+ return (eventsByJob.get(j.id)||[]).filter(e=>['steer','guidance'].includes(e.kind)).reverse().map(e=>'<div class="question correction"><small>'+(e.kind==='steer'?'Steered':'Queued guidance')+' · '+time(e.at)+'</small>'+esc(e.body)+'</div>').join('');
 }
 function proposals(j){
  if(!j||j.archived||StudioUI.autonomyLevel(pby(j.origin)?.settings?.autonomy)>=4)return [];
@@ -105,7 +105,7 @@ function updateIntent(){
  const external=mode==='ask'&&prior&&fleet.tasks.find(t=>t.chat===prior.thread&&t.external&&t.status==='running');
  const blocked=mode==='ask'&&!running&&prior&&(writerBlocked(prior)||external);
  const changed=steerTarget&&mode!=='fresh'&&(!running||running.id!==steerTarget.id||steerTarget.turnId&&running.turnId!==steerTarget.turnId);
- const message=review?(review.status==='approval'?'Review the pending edits before continuing.':'Checking the proposed edits.'):pending?'Waiting for ChatGPT in this chat.':changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):full?'Full access · Direct edits and commands for this project until changed.':guarded?'Routine edits merge after checks. Flagged changes need your approval.':edit?'Edits stay in a worktree until you approve. Tests run as you.':local?'Conversation history only · ChatGPT fallback off.':shared?'Same chat · Uses ChatGPT’s settings and permissions if busy.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Replaces the main Director chat. Previous work stays in History.':mode==='goal'?'Your Director will brief the project team.':prior?'Continuing the Director chat':'Starting a Director chat';
+ const message=review?(review.status==='approval'?'Review the pending edits before continuing.':'Checking the proposed edits.'):pending?'Waiting for ChatGPT in this chat.':changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):full?'Full access · Direct edits and commands in this project.':guarded?'Routine edits merge after checks. Flagged changes need your approval.':edit?'Edits stay in a worktree until you approve. Tests run as you.':local?'Conversation history only · ChatGPT fallback off.':shared?'Same chat · Uses ChatGPT’s settings and permissions if busy.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Replaces the main Director chat. Previous work stays in History.':mode==='goal'?'Your Director will brief the project team.':prior?'Continuing the Director chat':'Starting a Director chat';
  const bar=$('routing');bar.textContent=message;bar.classList.toggle('steering',!!running);
  $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?'Review goal':pending?'Waiting':shared?'Send':blocked?'Retry':'Send';
  $('request').placeholder=running?'Add guidance to this turn…':mode==='goal'?'Describe a goal for the team…':mode==='fresh'?'Start a new conversation…':'Ask about the project…';
@@ -177,7 +177,7 @@ function composeChoices(p,goal){
  const items=[['chat','Use the conversation or brief only.'],['read','Inspect files without changing them.'],[goal?'goal':'edit',blocked?'Set up edits for this project…':'Review the diff before each merge.']];
  items.push(['guarded',blocked?'Set up checks for this chat…':'Merge routine edits after checks. Hold large or sensitive changes for your review.']);
  if(goal&&!blocked)items.push(['milestone','Review milestone changes before merge.']);
- if(p.id!=='lab')items.push(['full',(p.path?'':'Choose a Git folder. ')+'Edit this project and run commands without approval. Stays on until changed.']);
+ if(p.id!=='lab')items.push(['full',(p.path?'':'Choose a Git folder. ')+'Edit this project and run commands directly. Saved for this Director chat.']);
  $('accessPop').innerHTML='<strong class="popTitle">Permissions</strong><input type="hidden" id="'+id+'" value="'+esc(value)+'">'+
  items.map(([key,description])=>'<button type="button" data-permission="'+key+'"><span>'+accessNames[key]+'<small>'+esc(description)+'</small></span><b class="checkMark" aria-hidden="true"></b></button>').join('')+
  (p.fullAccess?'<p class="finePrint">Changing access stops unfinished Full access tasks. Edits already made stay on disk.</p>':blocked?'<p class="finePrint">Edit with approval · '+esc(blocked)+'</p>':btn('configure',p.id,icon('settings',14)+' Project access settings'));
@@ -340,7 +340,7 @@ function accessHint(p){
 function accessOptions(p,selected,team=false){
  const disabled=editBlocker(p);
  selected=p.fullAccess?'full':selected==='full'?'read':selected;
- return opts([['chat','Chat only'],['read','Read files'],...(p.id!=='lab'?[['full','Full access · saved for project']]:[])],selected)+
+ return opts([['chat','Chat only'],['read','Read files'],...(p.id!=='lab'?[['full','Full access · direct project edits']]:[])],selected)+
  (disabled?'<option value="setup">Set up edits…</option>':
  opts([...(team?[['goal','Edit with approval'],['milestone','Edit with approval · milestone']]:[['edit','Edit with approval']]),['guarded','Review risky changes']],selected));
 }
@@ -418,7 +418,7 @@ document.addEventListener('input',e=>{
  if(input.id==='taskBudget')drafts.set('task:'+opened,n);
 });
 function usage(j){
- const list=[j];for(const item of list)list.push(...data.jobs.filter(c=>c.lead===item.id));
+ const list=[j];for(const item of list)list.push(...(byLead.get(item.id)||[]));
  const sum=k=>list.reduce((a,b)=>a+Number(b[k]||0),0).toLocaleString();
  return '<div class="usage">'+(list.length>1?'Team · '+list.length+' assignments':'This assignment')+' · '+sum('usage')+' tokens<br>'+sum('inputs')+' input · '+sum('cached')+' cached within input · '+sum('outputs')+' output</div>';
 }
@@ -549,7 +549,17 @@ function tests(){
  return (connected?'':'<p class="hint">Connect a Git repository in project Settings to run local tests.</p>')+'<div class="between"><h2>Test queue</h2>'+action('pilot','Test MCP handoff')+'</div><p class="hint">One validation at a time. Configure availability and a test command in Settings.</p>'+chosen().filter(p=>p.path).map(p=>'<div class="message panel between"><div><b>'+esc(p.name)+'</b><p class="sub">'+esc(p.settings.availability)+' · '+esc(p.settings.test||'No command configured')+'</p></div>'+(p.settings.test?btn('check',p.id,'Queue test'):btn('configure',p.id,'Set up'))+'</div>').join('')+data.checks.filter(c=>pid==='all'||c.pid===pid).map(c=>'<div class="message panel"><div class="between"><b>'+esc(pby(c.pid)?.name)+'</b>'+label(c.status)+'</div>'+(c.task?jobTag(jby(c.task),'Candidate · '+jby(c.task).title):'')+'<p class="text">'+esc(c.details)+'</p>'+(['queued','approval','running'].includes(c.status)?btn('stoptest',c.id,'Cancel'):'')+(c.status==='approval'?btn('runtest',c.id,'Run once'):'')+(['failed','passed','review'].includes(c.status)?btn('analyse',c.id,'Ask a tester'):'')+'</div>').join('');
 }
 
-const answer=text=>'<div class="answer">'+StudioUI.format(text)+'</div>';
+// Reuse rendered Markdown across monitor ticks. Bound both entry count and size.
+const renderedAnswers=new Map();
+function answer(text){
+ if(renderedAnswers.has(text))return renderedAnswers.get(text);
+ const html='<div class="answer">'+StudioUI.format(text)+'</div>';
+ if(text&&html.length<48000){
+  if(renderedAnswers.size>=48)renderedAnswers.delete(renderedAnswers.keys().next().value);
+  renderedAnswers.set(text,html);
+ }
+ return html;
+}
 const taskDrafts=new Map();
 let pendingReply='';
 function exchange(j,t){
@@ -590,7 +600,7 @@ function replyBox(j){
 function drawInspect(){
  const j=jby(opened);if(!j)return;
  const box=$('inspect'),p=pby(j.origin),events=data.events.filter(e=>e.job===j.id||e.target===j.id).slice(0,20);
- const children=data.jobs.filter(x=>x.lead===j.id).reverse(),deps=data.deps.filter(e=>e.child===j.id).map(d=>jby(d.parent));
+ const children=[...(byLead.get(j.id)||[])].reverse(),deps=data.deps.filter(e=>e.child===j.id).map(d=>jby(d.parent));
  const related=[...new Set([jby(j.lead),jby(j.source),...deps,...children].filter(x=>x&&!x.archived))];
  const t=fleet.tasks.find(t=>t.job===j.id),candidate=JSON.parse(j.changes||'null');
  const prior=[];
@@ -618,7 +628,7 @@ function drawInspect(){
  (j.origin!==j.pid?'<p class="warning">Work runs in '+esc(p.name)+'.</p>':'')+
  waitInfo(j)+(j.status==='review'&&!j.archived&&candidate?.stage==='editing'&&/diff .*--check|Git check failed/i.test(j.problem||'')?
   '<div class="message panel"><strong>Saved worktree</strong><p class="text">'+esc(candidate.path)+'</p><p>Fix the reported lines here. Retry checks and commits the saved changes locally, then runs tests. You approve the merge.</p>'+btn('recheckgit',j.id,'Retry Git check','primary')+'</div>':'')+exchange(j,t)+remote.filter(x=>x.created>=j.created).map(desktopRow).join('')+
- data.events.filter(e=>e.job===j.id&&['revision','proposal'].includes(e.kind)).reverse().map(e=>e.kind==='revision'?'<div class="question"><small>Requested changes</small>'+esc(e.body)+'</div>':'<details><summary>Previous proposal</summary>'+answer(e.body)+'</details>').join('')+
+ (eventsByJob.get(j.id)||[]).filter(e=>['revision','proposal'].includes(e.kind)).reverse().map(e=>e.kind==='revision'?'<div class="question"><small>Requested changes</small>'+esc(e.body)+'</div>':'<details><summary>Previous proposal</summary>'+answer(e.body)+'</details>').join('')+
  (j.status==='approval'&&j.phase==='director'?JSON.parse(j.plan).map((x,i)=>'<article class="planItem"><strong>'+(i+1)+'. '+esc(x.role)+'</strong>'+(x.newRoleReason?'<p class="hint">New role · '+esc(x.newRoleReason)+'</p>':'')+answer(x.brief)+(x.dependsOn.length?'<small>After step '+esc(x.dependsOn.join(', '))+'</small>':'')+'</article>').join(''):'')+
  (candidate?.stage==='merged'?'<p class="now">Tests passed and changes merged.</p>':'')+
  '<div class="row wrap chatTools">'+chatLink(j.saved&&j.thread)+archiveButton(j)+
@@ -922,6 +932,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.type==='board'){
    data=m;available=m.cli;
    data.jobs=StudioUI.explainWaits(m.jobs,m.deps,m.checks);
+   indexBoard();
    const answered=new Set();
    for(const j of data.jobs){
     if(j.phase!=='ask'||!j.thread)continue;

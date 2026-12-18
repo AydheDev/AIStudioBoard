@@ -125,9 +125,10 @@ function inspectDiff(dir,scope,range){
  }
  const stats=diff('--stat');
  const patch=diff('--unified=3');
- const sensitive=raw.some(x=>x.endsWith(' D'))||diff('--numstat').split('\n').some(line=>line.startsWith('-\t'))||
+ const numstat=diff('--numstat');
+ const sensitive=raw.some(x=>x.endsWith(' D'))||numstat.split('\n').some(line=>line.startsWith('-\t'))||
   files.some(f=>/(^|\/)(package(-lock)?\.json|.*\.(csproj|targets|props|sln|ps1|bat|cmd|sh)|.*lock|verification\/|verify-source\.mjs|autoupdate\.cs)/i.test(f));
- const risk=reviewReason(files,diff('--numstat'),patch,sensitive);
+ const risk=reviewReason(files,numstat,patch,sensitive);
  return {files,risk,stats:stats.slice(0,5000),patch:patch.slice(0,30000),truncated:patch.length>30000,sensitive};
 }
 export function commitChanges(repo,j,cfg){

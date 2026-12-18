@@ -17,19 +17,26 @@ export function fleet(store,exe,send,observe=monitor){
     const jobs=store.all('SELECT id,archived,title,thread,role,status,created,started,ended,model,effort,activity,latest,result,saved,lead,phase FROM jobs WHERE ended IS NULL OR ended>=? ORDER BY rowid DESC',Date.now()-day);
     const threads=new Set();
     const recent=store.all('SELECT job,kind,at FROM events ORDER BY seq DESC LIMIT 1200');
+    const byThread=new Map(),lastEvent=new Map(),visibleThreads=new Set();
+    for(const row of rows)if(row.thread&&!byThread.has(row.thread))byThread.set(row.thread,row);
+    for(const event of recent)if(!lastEvent.has(event.job))lastEvent.set(event.job,event);
+    for(const j of jobs)if(!j.archived&&j.thread)visibleThreads.add(j.thread);
+    // The returning Director can be an older goal than the last Ask turn.
+    // Keep its live state visible when both point to the same chat.
+    const running=new Set(jobs.filter(j=>!j.archived&&j.thread&&j.status==='running').map(j=>j.thread));
     const result=jobs.filter(j=>{
       if(j.archived){
-        const live=rows.find(r=>j.thread&&r.thread===j.thread&&r.at>j.ended+2000);
-        if(!live&&j.thread&&!jobs.some(x=>!x.archived&&x.thread===j.thread))threads.add(j.thread);
+        const live=byThread.get(j.thread)?.at>j.ended+2000;
+        if(!live&&j.thread&&!visibleThreads.has(j.thread))threads.add(j.thread);
         return false;
       }
       if(!j.thread)return true;
-      if(threads.has(j.thread))return false;
+      if(threads.has(j.thread)||running.has(j.thread)&&j.status!=='running')return false;
       threads.add(j.thread);return true;
     }).map(j=>{
-      const e=recent.find(e=>e.job===j.id);
+      const e=lastEvent.get(j.id);
       const action=({read:'MCP handoff',publish:'MCP handoff',note:'MCP tool',turn:'Working on brief',tool:'Tool call',start:'Working',thread:'Working'})[e?.kind]||'';
-      const recorded=rows.find(r=>j.thread&&r.thread===j.thread);
+      const recorded=byThread.get(j.thread);
       const open=!j.ended;
       const newer=recorded&&j.ended&&recorded.at>j.ended+2000;
       const reply=(open||newer)&&recorded?.note||undefined;

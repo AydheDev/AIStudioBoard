@@ -104,5 +104,9 @@ export function selectDirector(s,id,pid){
  const j=s.job(id);
  if(!j||j.archived||!j.saved||!j.thread||member(j)!=='director'||j.pid!==pid||spent(s,pid,j.thread))throw Error('Choose an available saved Director conversation.');
  if(occupied(s,j))throw Error('Wait for the current Director turn to finish.');
+ if(!chatPermission(s,pid,j.thread)){
+  const old=JSON.parse(j.policy||'{}');
+  rememberAccess(s,pid,['chat','read','edit','guarded'].includes(old.access)?old.access:'read',j.thread);
+ }
  s.q("INSERT OR REPLACE INTO team VALUES(?,'director',?)",pid,j.thread);
 }

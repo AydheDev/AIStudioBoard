@@ -241,8 +241,24 @@ const paths={
 const icon=(key,w=16)=>'<svg aria-hidden="true" class="ico" width="'+w+'" height="'+w+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[key]+'"/></svg>';
 let data={jobs:[],projects:[],events:[],roles:[]},pid='all',tab='live',focus='',mode='',folder='',source='',available=false;
 let fleet={scanning:true,tasks:[],devices:[]},filter='all',order='project',moving='',newFor='';
-const jby=id=>data.jobs.find(j=>j.id===id);
-const pby=id=>data.projects.find(p=>p.id===id);
+let jobIndex=new Map(),projectIndex=new Map(),byLead=new Map(),eventsByJob=new Map();
+const jby=id=>jobIndex.get(id);
+const pby=id=>projectIndex.get(id);
+function indexBoard(){
+ jobIndex=new Map(data.jobs.map(j=>[j.id,j]));
+ projectIndex=new Map(data.projects.map(p=>[p.id,p]));
+ const group=(rows,key)=>{
+  const result=new Map();
+  for(const row of rows){
+   const id=row[key];if(!id)continue;
+   if(!result.has(id))result.set(id,[]);
+   result.get(id).push(row);
+  }
+  return result;
+ };
+ byLead=group(data.jobs,'lead');
+ eventsByJob=group(data.events,'job');
+}
 const live=j=>['running','waiting','queued','paused','approval'].includes(j.status);
 const good=j=>['completed','passed'].includes(j.status);
 const time=t=>new Date(t).toLocaleTimeString('en-GB',{hour12:false});
