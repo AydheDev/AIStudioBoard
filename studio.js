@@ -154,7 +154,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.4';
+ $('notice').textContent='Studio Board  0.6.5';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -350,7 +350,7 @@ const values=()=>({model:val('model'),effort:val('effort'),max:val('max'),autono
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.4 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.5 · '+esc(updateStatus)+'</p><div class="micro">Execution</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':

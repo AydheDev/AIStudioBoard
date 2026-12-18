@@ -1,6 +1,8 @@
-# Studio Board 0.6.4 for Windows x64
+# Studio Board 0.6.5 for Windows x64
 
-Open **Studio Board.exe** to see local Codex activity. Windows needs the .NET 10 Desktop Runtime, Microsoft Edge WebView2, Node.js 24 or newer and a signed-in Codex CLI. Use Git for Windows for connected projects. Studio Board verifies its local release manifest. The executable has no Windows Authenticode certificate. No separate MCP registration is required.
+On each Windows x64 PC, exit Studio Board from the system tray and run **StudioBoard-Setup.exe** once. Setup installs the app under `%LOCALAPPDATA%\Programs\Studio Board`, adds Start menu and desktop shortcuts, and includes .NET 10 and Node.js. It keeps your existing projects, sessions and preferences. Use the new shortcut going forward. The installer has no Windows Authenticode certificate, so Windows may show an unknown publisher warning.
+
+Make sure Microsoft Edge WebView2 is available and sign in to the Codex CLI on each PC. Use Git for Windows for connected projects. No separate MCP registration is required. To uninstall, exit Studio Board and use Windows **Settings → Apps → Installed apps**. Local project data remains on this PC.
 
 ## Create agents from ChatGPT or the Director
 
@@ -93,7 +95,7 @@ Moving a task only changes where it appears on this PC. It keeps its existing wo
 
 Sharing is off until you set it up. If you have no private folder that already syncs between your computers, use the local board for now.
 
-1. On each PC, check for Windows x64, .NET 10 Desktop Runtime, Microsoft Edge WebView2, Node.js 24 or newer and the signed-in Codex CLI. The same Codex account alone does not pair computers. Copy the Windows ZIP to the other PC, extract it locally and run **Studio Board.exe**. Keep your databases and app data separate.
+1. Run the installer and sign in to Codex on each PC. Device pairing is optional and independent of updates. Keep your databases and app data separate.
 2. Create a dedicated, private folder in a service you already use to sync files, such as OneDrive. Check that the folder is available locally on both PCs. The drive letters and parent folders can differ.
 3. On the first PC choose **Devices → Set up first PC**, enter a nickname, select the synced folder and click **Create code and share**.
 4. On the second PC choose **Devices → Join with a code**, give it a different name, select the same synced folder, enter the full code and click **Join and share**. Keep the code private and outside the synced folder. Use **Devices → Show pairing code** to retrieve it again.
@@ -113,9 +115,19 @@ Sharing is off until you set it up. If you have no private folder that already s
 
 ## Startup updates
 
-At launch the app checks `%LOCALAPPDATA%\\StudioBoard\\Releases\\stable.json`. It verifies the version, executable hash and ECDSA signature with the public key built into the app. If a newer release is available it replaces the local executable, keeps the previous file as `Studio Board.exe.previous` and restarts. If validation fails, the installed copy stays in use. Open **Settings** to check the update status. Keep the file named **Studio Board.exe** in a user-writable folder.
+Starting with 0.6.5, each fresh launch checks the [latest stable GitHub release](https://github.com/AydheDev/AIStudioBoard/releases/latest). No GitHub login, pairing or shared folder is necessary. Opening a window while the app is running in the tray brings back that instance. To check again, choose **Exit** in the tray and reopen the app. **Settings** shows the startup result.
 
-The release channel is local. Git commits alone do not publish updates. Build and validate a newer version, then run `./Publish-Release.ps1 -Executable './publish/Studio Board.exe'` with PowerShell 7 on the signing account. The private key is a non-exportable Windows CNG key named `StudioBoard.Release.v1`. It is separate from the source and ZIP. Back up the release folder to distribute a signed build to a trusted PC using the same local folder structure. This channel does not fetch public internet builds or run git pull. Launch with `--skip-update` to skip a check for troubleshooting.
+Only a newer release signed by the Studio Board release key can install. The app checks the manifest signature, download hash and Windows file version. Updates replace **Studio Board.exe** in place, retain **Studio Board.exe.previous** and restart. The updater leaves projects and settings alone. Offline, a previously verified newer local release can still install. Otherwise, the current copy opens. **Skip this time** cancels a slow check. Use `--skip-update` to bypass one startup check. Rerun the latest installer when you need to refresh the included Node.js runtime, shortcuts or guide.
+
+### Publishing an update
+
+A push to main alone does not distribute an update. Use the signing PC, PowerShell 7 and a clean checkout. Increment the three-part version, verify the build and push the release commit. The private key stays in Windows CNG under `StudioBoard.Release.v1`. Keep it off GitHub.
+
+1. Run `npm ci`, `node verify-source.mjs` and `npm run build`.
+2. Run `./Build-Installer.ps1 -MakeNSIS 'C:\path\to\makensis.exe'` with NSIS 3, the Windows x64 .NET 10 SDK and a signed Node.js x64 installation. This retrieves the matching Node license and builds **publish/StudioBoard-Setup.exe**.
+3. Run `./Publish-Release.ps1 -Executable './publish/Studio Board.exe' -StageOnly './publish/assets'` to sign the app and prepare **stable.json** and **StudioBoard-win-x64.exe**. Verify against the previous build with `dotnet run --project Verification/Verify.csproj -c Release -- --upgrade ./publish/assets/stable.json ./publish/assets/StudioBoard-win-x64.exe 'path/to/previous/Studio Board.exe'`.
+4. Use `./Publish-GitHub.ps1` with an authenticated GitHub CLI to publish the installer, signed manifest and update executable together. The release tag must match the app version, for example `v0.6.5`. The updater downloads the exact tagged executable after verifying the manifest. Run `dotnet run --project Verification/Verify.csproj -c Release -- --published './publish/Studio Board.exe'` to check the public download against your build.
+5. To also update older copies on the signing PC, run `./Publish-Release.ps1 -Executable './publish/Studio Board.exe'`. Other PCs on 0.6.4 or earlier need the installer once.
 
 ## Verification and source
 

@@ -28,14 +28,53 @@ public sealed class StudioWindow : Form
         using var owned = new Mutex(true,@"Local\StudioBoard.Desktop.v2",out bool first);
         using var focus = new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\StudioBoard.Desktop.v2.Show");
         if(!first){focus.Set();return;}
-        if(args.FirstOrDefault()=="--skip-update")AutoUpdate.Status="Update failed · using previous version";
-        else if(AutoUpdate.Check())return;
         ApplicationConfiguration.Initialize();
+        if(args.FirstOrDefault()=="--skip-update")AutoUpdate.Status="Update skipped · using installed version";
+        else if(args.FirstOrDefault()=="--updated"){
+            AutoUpdate.Status="Installed a verified update";
+            try{
+                using var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\StudioBoard",true);
+                if(string.Equals(key?.GetValue("InstallLocation") as string,Path.GetDirectoryName(Environment.ProcessPath),StringComparison.OrdinalIgnoreCase))
+                    key?.SetValue("DisplayVersion",FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).ProductVersion!.Split('+')[0]);
+            }catch{/* The uninstall entry is optional for portable copies. */}
+        }
+        else if(CheckUpdates())return;
         using var window = new StudioWindow();
         using var tick = new System.Windows.Forms.Timer { Interval=300 };
         tick.Tick+=(_,_)=>{if(focus.WaitOne(0))window.BringBack();};
         tick.Start();
         Application.Run(window);
+    }
+    static bool CheckUpdates(){
+        using var cancel=new CancellationTokenSource();
+        string status="Checking GitHub for updates…";
+        var check=Task.Run(()=>AutoUpdate.Check(cancel.Token,s=>Volatile.Write(ref status,s)));
+        try{
+            if(!check.Wait(750)){
+                using var dialog=new Form{
+                    Text="Studio Board",Icon=Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
+                    ClientSize=new Size(390,118),StartPosition=FormStartPosition.CenterScreen,
+                    FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
+                    AutoScaleMode=AutoScaleMode.Dpi,AutoScaleDimensions=new SizeF(96,96)
+                };
+                var label=new Label{Left=18,Top=16,Width=356,Height=24,Text=status};
+                var bar=new ProgressBar{Left=18,Top=46,Width=354,Height=6,Style=ProgressBarStyle.Marquee};
+                var skip=new Button{Text="Skip this time",Top=69,Left=244,Width=128,Height=32};
+                dialog.Controls.AddRange([label,bar,skip]);
+                skip.Click+=(_,_)=>dialog.Close();
+                dialog.FormClosing+=(_,e)=>{
+                    if(!check.IsCompleted){e.Cancel=true;skip.Enabled=false;cancel.Cancel();}
+                };
+                using var timer=new System.Windows.Forms.Timer{Interval=100};
+                timer.Tick+=(_,_)=>{
+                    label.Text=Volatile.Read(ref status);
+                    if(check.IsCompleted)dialog.Close();
+                };
+                timer.Start();
+                dialog.ShowDialog();
+            }
+            return check.GetAwaiter().GetResult();
+        }catch{AutoUpdate.Status="Update unavailable · using installed version";return false;}
     }
     public StudioWindow()
     {
@@ -79,6 +118,8 @@ public sealed class StudioWindow : Form
     static Stream Resource(string name)=>Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
     static string TextResource(string name){using var reader=new StreamReader(Resource(name),Encoding.UTF8);return reader.ReadToEnd();}
     static string NodePath(){
+        var bundled=Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!,"runtime","node.exe");
+        if(File.Exists(bundled))return bundled;
         foreach(var dir in new[]{Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)+@"\nodejs"}.Concat((Environment.GetEnvironmentVariable("PATH")??"").Split(';'))){
             if(Path.IsPathFullyQualified(dir)&&File.Exists(Path.Combine(dir,"node.exe")))return Path.Combine(dir,"node.exe");
         }

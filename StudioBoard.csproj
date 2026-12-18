@@ -9,10 +9,11 @@
     <AssemblyName>Studio Board</AssemblyName>
     <ApplicationIcon>Studio.ico</ApplicationIcon>
     <Product>Studio Board</Product>
-    <Version>0.6.4</Version>
+    <Version>0.6.5</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishSingleFile>true</PublishSingleFile>
-    <SelfContained>false</SelfContained>
+    <SelfContained>true</SelfContained>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>none</DebugType>
   </PropertyGroup>

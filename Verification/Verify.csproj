@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../AutoUpdate.cs" Link="AutoUpdate.cs" />
+    <Compile Include="../GitHubUpdates.cs" Link="GitHubUpdates.cs" />
     <Compile Include="../Pairing.cs" Link="Pairing.cs" />
   </ItemGroup>
 </Project>
