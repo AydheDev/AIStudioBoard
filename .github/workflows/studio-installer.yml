@@ -1,8 +1,6 @@
 name: Build Windows installer
 on:
-  push:
-    branches: [feature/persistent-team]
-    paths: ['.github/workflows/studio-installer.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -79,26 +77,3 @@ jobs:
             publish/StudioBoard-Setup.exe
             publish/Studio Board.exe
           if-no-files-found: error
-  publish:
-    needs: installer
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: StudioBoard-Windows
-      - name: Publish and verify manual installer
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag=v0.6.10-preview.1
-          sha256sum StudioBoard-Setup.exe > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-          gh release create "$tag" StudioBoard-Setup.exe SHA256SUMS.txt --target d330646a8f113000b4573a337fc2acfefa1809a7 --prerelease --title 'Studio Board 0.6.10 • Windows preview 1' --notes 'Manual Windows x64 installer. Exit Studio Board from the tray before running setup. This preview does not update the signed stable channel. Ask and Delegate now use the same project Director. Managers and specialists resume saved chats by project and role. Historical assignments remain in History. Set project autonomy in the model menu from Supervised to Blockers only. This changes how often the team asks questions and keeps permissions and required reviews separate. Includes Codex CLI installation and repair.'
-          gh release view "$tag" --json url,isPrerelease,assets --jq '{url,isPrerelease,files:[.assets[]|{name,size}]}'
-          gh release download "$tag" --pattern 'StudioBoard-Setup.exe' --dir verify
-          (cd verify && sha256sum -c ../SHA256SUMS.txt)
