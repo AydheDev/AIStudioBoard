@@ -19,6 +19,13 @@ function setup(t){
  t.after(()=>{s.db.close();for(const f of readdirSync(home))if(f.startsWith('studio.db'))unlinkSync(join(home,f));rmdirSync(join(home,'playground'));rmdirSync(home)});
  return {home,s,other,source,pid};
 }
+test('Economical API assignments route per task without inheriting the Ask model',t=>{
+ const {s,pid,source}=setup(t);
+ settings(s).put(pid,{budget:2,askModel:'gpt-6.2-astra',askEffort:'high'});
+ const catalog=[{...models[0],id:'gpt-6.3-astra'},{...models[0],id:'gpt-6.2-sol',default:false}];
+ const result=createAgents(s,pid,[{...task,complexity:'standard'},{...task,key:'design',role:'Designer',title:'Persist',complexity:'complex',focus:'design',risk:'Incompatible save versions'}],catalog,source);
+ assert.deepEqual(result.assignments.map(j=>[j.model,j.effort]),[['gpt-6.2-sol','medium'],['gpt-6.3-astra','medium']]);
+});
 test('Director dispatch is project scoped and checked again for a closed or non-Director source',t=>{
  const {s,other,source}=setup(t);
  assert.equal(projects(s).length,2);assert.equal(projects(s,source).length,1);

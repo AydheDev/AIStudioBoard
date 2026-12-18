@@ -192,7 +192,7 @@ function baseline(p,goal=false){
 }
 function composeChoices(p,goal){
  const popup=$('requestBudget'),v=askDrafts.get(p.id)||p.settings;
- popup.innerHTML=goal?'<strong class="popTitle">Delegate</strong>'+budgetLine('chatBudget',drafts.get(p.id)??p.settings.budget)+'<p class="finePrint">The manager chooses a model for each specialist.</p>':
+ popup.innerHTML=goal?'<strong class="popTitle">Delegate</strong>'+budgetLine('chatBudget',drafts.get(p.id)??p.settings.budget):
  '<label class="popTitle" for="chatModel">Model</label><select id="chatModel">'+modelMenu({model:v.askModel||''})+'</select><input type="hidden" id="chatEffort"><div id="effortScale"></div>';
  const id=goal?'chatDelivery':'chatAccess',choice=baseline(p,goal);
  const blocked=editBlocker(p);
@@ -423,7 +423,7 @@ const budgetValues=id=>({budget:Number(val(id)||3),effort:'',max:'persistent'});
 function budgetLine(id,value=3){
  return '<label class="budget"><span class="between">Reasoning <output>'+budgetNames[value]+' · '+value+'/5</output></span>'+
   '<input id="'+id+'" type="range" min="1" max="5" step="1" value="'+value+'" aria-label="Reasoning preference" aria-valuetext="'+budgetNames[value]+'">'+
-  '<span class="between"><span>Save tokens</span><span>Max reasoning</span></span></label>';
+  '<span class="between"><span>Save tokens</span><span>Max reasoning</span></span><small class="finePrint" id="'+id+'Help">'+esc(StudioUI.budgetHelp[value])+'</small></label>';
 }
 document.addEventListener('input',e=>{
  const input=e.target,line=input.closest('.budget');
@@ -437,13 +437,14 @@ document.addEventListener('input',e=>{
  }
  input.setAttribute('aria-valuetext',budgetNames[n]);
  line.querySelector('output').textContent=budgetNames[n]+' · '+n+'/5';
+ $(input.id+'Help').textContent=StudioUI.budgetHelp[n];
  if(input.id==='chatBudget'){drafts.set(dockPid,n);updateIntent()}
  if(input.id==='taskBudget')drafts.set('task:'+opened,n);
 });
 function usage(j){
  const list=[j];for(const item of list)list.push(...(byLead.get(item.id)||[]));
- const sum=k=>list.reduce((a,b)=>a+Number(b[k]||0),0).toLocaleString();
- return '<div class="usage">'+(list.length>1?'Team · '+list.length+' assignments':'This assignment')+' · '+sum('usage')+' tokens<br>'+sum('inputs')+' input · '+sum('cached')+' cached within input · '+sum('outputs')+' output</div>';
+ const sum=k=>list.reduce((a,b)=>a+Number(k==='uncached'?Math.max(0,(b.inputs||0)-(b.cached||0)):b[k]||0),0).toLocaleString();
+ return '<div class="usage">'+(list.length>1?'Team · '+list.length+' assignments':'This assignment')+' · '+sum('usage')+' tokens<br>'+sum('uncached')+' uncached input · '+sum('cached')+' cached input · '+sum('outputs')+' output</div>';
 }
 function changesPanel(j){
  const c=JSON.parse(j.changes||'null');if(!c)return '';
@@ -536,7 +537,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.14';
+ $('notice').textContent='Studio Board  0.6.15';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -666,6 +667,13 @@ function replyBox(j){
  '<div id="taskHints" class="suggested">'+hints+'</div>'+(contact?'<p class="hint">'+(needsAnswer(j)?'Answer the question to continue this assignment.':'Reply in this agent’s chat · Read files only. Saved changes remain separate.')+'</p>':!queue&&!running?replyChoices(j):'')+'<div class="replyInput"><textarea required id="replyText" aria-label="Message agent" rows="2" maxlength="5000" placeholder="'+(running?'Guide this turn…':queue?'Add instructions for the next turn…':'Ask a follow-up…')+'"></textarea>'+
  '<div class="between"><small>'+(running?'Same turn':queue&&j.retryAt?'Local only until unlocked':queue?'Next turn':'Same chat')+'</small><button class="primary" type="submit">'+(queue&&j.retryAt?'Save note':label)+'</button></div></div></form>';
 }
+function planChoice(j,task,tasks){
+ try{
+  const policy=StudioUI.specialistPolicy(JSON.parse(j.policy||'{}'),task,tasks);
+  const choice=StudioUI.choose(fleet.models||[],policy);
+  return '<p class="hint">'+esc(choice.reason)+'</p>';
+ }catch{return '<p class="hint">Waiting for a compatible model</p>'}
+}
 function drawInspect(){
  const j=jby(opened);if(!j)return;
  const box=$('inspect'),p=pby(j.origin),events=data.events.filter(e=>e.job===j.id||e.target===j.id).slice(0,20);
@@ -698,7 +706,7 @@ function drawInspect(){
  waitInfo(j)+(j.status==='review'&&!j.archived&&candidate?.stage==='editing'&&/diff .*--check|Git check failed/i.test(j.problem||'')?
   '<div class="message panel"><strong>Saved worktree</strong><p class="text">'+esc(candidate.path)+'</p><p>Fix the reported lines here. Retry checks and commits the saved changes locally, then runs tests. You approve the merge.</p>'+btn('recheckgit',j.id,'Retry Git check','primary')+'</div>':'')+exchange(j,t)+remote.filter(x=>x.created>=j.created).map(desktopRow).join('')+
  (eventsByJob.get(j.id)||[]).filter(e=>['revision','proposal'].includes(e.kind)).reverse().map(e=>e.kind==='revision'?'<div class="question"><small>Requested changes</small>'+esc(e.body)+'</div>':'<details><summary>Previous proposal</summary>'+answer(e.body)+'</details>').join('')+
- (j.status==='approval'&&j.phase==='director'?JSON.parse(j.plan).map((x,i)=>'<article class="planItem"><strong>'+(i+1)+'. '+esc(x.role)+'</strong>'+(x.newRoleReason?'<p class="hint">New role · '+esc(x.newRoleReason)+'</p>':'')+answer(x.brief)+(x.dependsOn.length?'<small>After step '+esc(x.dependsOn.join(', '))+'</small>':'')+'</article>').join(''):'')+
+ (j.status==='approval'&&j.phase==='director'?JSON.parse(j.plan).map((x,i,tasks)=>'<article class="planItem"><strong>'+(i+1)+'. '+esc(x.role)+'</strong>'+planChoice(j,x,tasks)+(x.newRoleReason?'<p class="hint">New role · '+esc(x.newRoleReason)+'</p>':'')+answer(x.brief)+(x.dependsOn.length?'<small>After step '+esc(x.dependsOn.join(', '))+'</small>':'')+'</article>').join(''):'')+
  (candidate?.stage==='merged'?'<p class="now">Tests passed and changes merged.</p>':'')+
  '<div class="row wrap chatTools">'+chatLink(j.saved&&j.thread)+archiveButton(j)+
  (direct(j)&&j.saved&&!j.archived&&j.thread!==pby(j.origin).directorThread?btn('usemain',j.id,'Use as main Director','link'):'')+
@@ -771,7 +779,7 @@ function addProject(attach=false){
 const modelMenu=p=>opts([['','Automatic'],...(fleet.models||[]).map(x=>[x.id,x.id])],p.model);
 function choices(p,manual=false){
  return budgetLine('budget',p.budget)+(manual?'<label>Model override<select id="model">'+modelMenu(p)+'</select></label>':'')+
- '<p class="sub">The manager chooses a model and reasoning level per specialist. Token savings depend on the available models and task.</p>';
+ '<p class="sub">The manager proposes assignments. Studio applies the budget to each task using complexity and dependencies.</p>';
 }
 const num=(id,label,v,min,max)=>'<label>'+label+'<input required type="number" min="'+min+'" max="'+max+'" id="'+id+'" value="'+v+'"></label>';
 const checkbox=(id,label,v)=>'<label class="tick"><input type="checkbox" id="'+id+'" '+(v?'checked':'')+'>'+label+'</label>';
@@ -780,7 +788,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.14 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.15 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':

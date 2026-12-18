@@ -14,7 +14,7 @@ export function dispatch(s,j,brief){
    throw Error('This goal has already moved on.');
   const id=s.create(j.pid,'Project manager',j.title,brief.slice(0,5000),null,'director',null,{
    lead:j.id,cap:j.cap,policy:j.policy,priority:j.priority,model:j.model,
-   effort:j.normalEffort||j.effort,revision:j.revision
+   effort:j.normalEffort||j.effort,reason:j.reason,revision:j.revision
   });
   const pending=guidance(s,j.id);
   if(pending){

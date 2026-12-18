@@ -5,3 +5,5 @@ export {autonomyLevels,autonomyLevel} from './autonomy.mjs';
 export {filePicker,saveAttachment} from './file-picker.mjs';
 
 export {goalCommand} from './goals.mjs';
+
+export {choose,specialistPolicy,budgetHelp} from './allocation.mjs';

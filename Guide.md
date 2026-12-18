@@ -1,4 +1,18 @@
-# Studio Board 0.6.14 for Windows x64
+# Studio Board 0.6.15 for Windows x64
+
+## 0.6.15 • Reasoning by assignment
+
+Economical (2/5) reserves High on the current Astra for the Director and project manager when available. The manager describes the work and dependencies. Studio checks those recommendations against the budget and available models on each new assignment.
+
+| Work | Preferred setting on Economical |
+| --- | --- |
+| Routine checks or mechanical edits | Sol Low |
+| Scoped implementation or standard verification | Sol Medium |
+| Difficult work within one component | Sol High |
+| Difficult work combining several handoffs or supporting several other tasks | Astra Medium |
+| Complex design or diagnosis with a specific risk | Astra Medium |
+
+The manager can suggest a lower effort within the task’s range. Studio respects explicit overrides and uses supported alternatives when a model or effort is unavailable. Review the allocation before starting a supervised plan or open **Task details & settings** to see the reason for an assignment. The token breakdown separates uncached input, cached input and output. Routing estimates the work involved. It does not predict billing or guarantee savings. Existing assignments keep their saved settings.
 
 ## 0.6.14 • Pasted messages and attachment context
 
@@ -85,7 +99,7 @@ Set separate Ask and Delegate defaults under Settings. Steering an active turn k
 
 Drag the Director divider to resize the board. Expand chat with the arrows and use Escape to restore your split. Ask continues the saved Director thread. New chat starts a new main conversation. On a confirmed lock, eligible Read files replies can use ChatGPT’s settings and permissions. Clear **Use ChatGPT if locked** to keep the next message local. Recent ChatGPT replies refresh on focus and about every five seconds. Only one writer can run at a time. Check an uncertain delivery in the original conversation before retrying.
 
-The five reasoning settings range from Save tokens through Balanced to Max reasoning. Choose a project default or change a single request. Automatic lets the manager select a supported model and effort per specialist. The endpoints prioritize the lightest available option or the default model’s highest supported effort. These preferences do not enforce a token quota or change ChatGPT’s settings on relayed turns.
+The five reasoning settings range from Save tokens through Balanced to Max reasoning. Choose a project default or change a single request. Automatic lets the manager propose a model and effort. Studio applies the selected budget and task dependencies. The endpoints prioritize the lightest available option or the default model’s highest supported effort. These preferences do not enforce a token quota or change ChatGPT’s settings on relayed turns.
 
 Network shows one card per team member. Open History to inspect previous assignments. Teams flow down from Director to manager and specialists. Dashed arrows show dependencies. Select a waiting card to see what must happen next.
 
