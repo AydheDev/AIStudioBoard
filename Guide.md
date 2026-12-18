@@ -1,4 +1,24 @@
-# Studio Board 0.6.9 for Windows x64
+# Studio Board 0.6.10 for Windows x64
+
+## 0.6.10 • Persistent project team
+
+**Ask** and **Delegate** share one Director conversation per project. On upgrade the latest saved, unarchived Ask chat is preferred, followed by the most recent saved Director goal. Existing separate chats stay in History. **New chat** explicitly replaces the main Director. The manager and returning specialists resume their own project conversations. A manager adding a new role to an existing team must state the missing capability. Each goal still has separate assignments, dependencies, permissions, model choices and reviews.
+
+A confirmed context limit starts a successor with a short recap of recent completed work. If a tool might have run, check the assignment before continuing. A lock, timeout or high cumulative token usage does not replace the conversation. A chat preserves what it has already seen when you narrow access. Use New chat if you need a clean Director context.
+
+### Project autonomy
+
+Open the model menu next to Send or select a project in Settings. The slider in the composer saves immediately and applies to new Ask and Delegate requests for that project. Active assignments keep the settings they started with. This is independent of the reasoning budget and file permissions.
+
+| Level | When the team asks |
+| --- | --- |
+| 1 · Supervised | Review the team plan before specialists start and clarify uncertain requirements. |
+| 2 · Consultative | Confirm major design decisions. |
+| 3 · Balanced | Ask about ambiguity that materially changes the result. |
+| 4 · Independent | Choose reversible defaults and ask about high-impact decisions that cannot wait. |
+| 5 · Blockers only | Finish available work and ask only when there is no safe way forward. |
+
+Levels 4 and 5 hide suggested questions. All levels respect required approvals and final goal review.
 
 ## 0.6.9 • Full access for one project
 
@@ -24,11 +44,11 @@ Set separate Ask and Delegate defaults under Settings. Steering an active turn k
 
 ## 0.6.6 • Conversations and approvals
 
-Drag the Director divider to resize the board. Expand chat with the arrows and use Escape to restore your split. Ask continues the saved Director thread. New chat starts a separate one. On a confirmed lock, Ask defaults to using ChatGPT’s settings and permissions. Clear **Use ChatGPT if locked** to keep the next message local. Recent ChatGPT replies refresh on focus and about every five seconds. Only one writer can run at a time. Check an uncertain delivery in the original conversation before retrying.
+Drag the Director divider to resize the board. Expand chat with the arrows and use Escape to restore your split. Ask continues the saved Director thread. New chat starts a new main conversation. On a confirmed lock, Ask defaults to using ChatGPT’s settings and permissions. Clear **Use ChatGPT if locked** to keep the next message local. Recent ChatGPT replies refresh on focus and about every five seconds. Only one writer can run at a time. Check an uncertain delivery in the original conversation before retrying.
 
 The five reasoning settings range from Save tokens through Balanced to Max reasoning. Choose a project default or change a single request. Automatic lets the manager select a supported model and effort per specialist. The endpoints prioritize the lightest available option or the default model’s highest supported effort. These preferences do not enforce a token quota or change ChatGPT’s settings on relayed turns.
 
-Network groups Director questions by saved chat. Teams flow down from Director to manager and specialists. Dashed arrows show dependencies. Select a waiting card to see what must happen next.
+Network shows one card per team member. Open History to inspect previous assignments. Teams flow down from Director to manager and specialists. Dashed arrows show dependencies. Select a waiting card to see what must happen next.
 
 **Request changes** returns a plan, report or tested candidate for revision. A report revision leaves specialist work and project permissions unchanged. Code revisions stay on the isolated branch, require a new passing test and return for approval.
 
@@ -50,7 +70,7 @@ The API returns real assignment IDs. Use a stable key for each task. An identica
 
 Director and task chats display Markdown in **Latest in ChatGPT** replies, including tables, headings, lists and code blocks. Wide tables scroll horizontally within the reply. Live task cards still show short previews. Links and images remain inert.
 
-- Choose **Ask** for a Director question. When a Director turn is running in Studio Board, **Steer** adds guidance to that turn. **New chat** starts separately. To direct a specific agent, open its task. For a waiting team, **Queue** saves guidance until its next turn. A pending approval still needs a decision.
+- Choose **Ask** for a Director question. When a Director turn is running in Studio Board, **Steer** adds guidance to that turn. **New chat** replaces the main Director conversation. To direct a specific agent, open its task. For a waiting team, **Queue** saves guidance until its next turn. A pending approval still needs a decision.
 - Select a suggested reply or type its first words and press Tab. Edit the draft before sending. Suggestions never send messages or approve changes. Open **Task details & settings** for reasoning, token counts, related tasks and Git information.
 - For a failed Director question, select **Edit and retry**. Review the draft. For replies to an existing saved chat, check **Use ChatGPT if locked** before sending. If the chat is available, Studio Board resumes it. If another app holds it open, the reply is queued in that exact Codex thread. Without the check mark the message stays on the board if locked. A failed resume never starts a separate conversation.
 - Queued messages use the receiving app’s model, tools and permissions. Director messages include a short routing note with the project ID and instructions to manage agents only through the Studio Board tools. Direct assignment requests can use the plugin. Testing, merges and approvals remain under Studio Board control. If you already sent the same request in ChatGPT, do not resend it. Open the chat in ChatGPT if delivery stalls. **Withdraw from queue** removes a message only while it remains queued. Steer active ChatGPT turns in ChatGPT.
@@ -73,7 +93,7 @@ Director and task chats display Markdown in **Latest in ChatGPT** replies, inclu
 ## Try a team in two minutes
 
 1. Select **QA Playground → New goal**. Leave **Delegate a goal** selected. The playground works from a written brief.
-2. Paste the example below. Set **Max specialists** to 2. To review the team first, expand **Model and autonomy** and choose **Approve team plan**.
+2. Paste the example below. Set **Max specialists** to 2. To review the team first, select **Supervised** on the project autonomy slider.
 3. Press **Start**. The Director writes the brief, then the project manager chooses roles and dependencies. Watch **Network**. Open **Inbox** for any plan awaiting approval. Select a card to see the model, effort, activity, response and linked assignments. Use **MCP** to check handoffs and receipts.
 4. The manager collects the results. The Director returns for a final review. Check the answer before choosing **Accept goal** in **Inbox**. Accepting stores the result in project memory. Rejecting preserves the history.
 
@@ -95,7 +115,7 @@ Expected answers are **15** and **23**. A successful two-specialist goal uses si
 ## Control work
 
 - Use **Settings → Scope** for studio or project defaults. Initial limits are two concurrent turns, three specialists per goal, ten minutes per turn and Balanced reasoning. The manager estimates task complexity. The runner selects from the installed Codex catalogue. You can override model and reasoning when starting work or through **Overrides** on a paused or pending task. Check the displayed turn limit before starting. Each turn uses your Codex allowance.
-- **Approve team plan** waits before launching specialists. **Semi-autonomous** is the default. It and **Autonomous** currently dispatch validated plans automatically. Both require final goal approval. Eligible intermediate changes integrate after tests.
+- **Supervised** waits before launching specialists. **Balanced** is the default. Levels 2–5 dispatch validated plans automatically. All levels require final goal approval. Eligible intermediate changes integrate after tests.
 - **Reasoning** applies to one submission. In-progress steering keeps the active turn’s model. Task details report input, cached input and output. A parent totals its team. Older records can lack this breakdown. Token counts are not a bill.
 - **Pause** interrupts the current turn. **Resume** starts another attempt and can consume more allowance. A changed Git commit pauses affected work. **Cancel** stops unfinished children. Queued assignments can resume on relaunch. Use the tray and sign-in toggles under studio settings for background operation. From the tray, choose **Exit** to quit.
 - **Kanban** follows execution until you drag a card. Use **Reset column** to restore automatic placement. Edit column names in studio settings. **History** retains managed jobs. **Search** matches words in local tasks, notes, messages and recent sessions.

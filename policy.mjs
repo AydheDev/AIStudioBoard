@@ -1,3 +1,4 @@
+import {autonomyLevels} from './autonomy.mjs';
 import {execFileSync} from 'node:child_process';
 import {resolve,join,isAbsolute} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -14,7 +15,7 @@ export function validate(raw){
   if(typeof defaults[k]!==typeof v||v===null)throw Error('Invalid '+k);
   if(k==='columns'&&(!Array.isArray(v)||v.length<2||v.length>8||new Set(v).size!==v.length||v.some(c=>typeof c!=='string'||!c.trim()||c.length>30)))throw Error('Choose 2–8 distinct column names.');
   if(k==='days'&&(!Array.isArray(v)||v.some(n=>!Number.isInteger(n)||n<0||n>6)))throw Error('Invalid schedule.');
-  const spec={askAccess:['chat','read'],askEffort:['',...levels],max:levels,effort:['',...levels],autonomy:['supervised','semi','auto'],availability:['reserved','available','scheduled','request']}[k];
+  const spec={askAccess:['chat','read'],askEffort:['',...levels],max:levels,effort:['',...levels],autonomy:autonomyLevels.map(([id])=>id),availability:['reserved','available','scheduled','request']}[k];
   if(spec&&!spec.includes(v))throw Error('Invalid '+k);
   if(['start','end'].includes(k)&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('Check the time window.');
   if(typeof v==='string'&&v.length>500)throw Error('Setting too long.');
@@ -46,7 +47,7 @@ export function requestAccess(m,p){
  return m.kind==='custom'?'custom':'edit';
 }
 export function requestPolicy(settings,kind,overrides={}){
- const p={...settings,...validate(overrides)};
+ const p={...settings,...validate(overrides),autonomy:settings.autonomy};
  if(kind==='ask')return {...p,budget:3,model:p.askModel||'',effort:p.askEffort||'',max:'persistent',writes:false};
  if(kind==='goal')return {...p,model:'',effort:'',max:'persistent'};
  return p;

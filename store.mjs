@@ -1,3 +1,4 @@
+import {member,roster} from './team.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {join,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -8,7 +9,7 @@ import {z} from 'zod';
 export const root=resolve(process.env.STUDIO_BOARD_DATA||join(process.env.LOCALAPPDATA,'StudioBoard','desktop'));
 export const scratch=join(root,'playground');
 export const roleSchema=z.string().trim().min(1).max(52).regex(/^[\p{L}\p{N}][\p{L}\p{N} .+&()'’/#_-]*$/u);
-const taskSpec=z.object({delivery:z.enum(['read','intermediate','goal','milestone']).optional(),role:roleSchema,title:z.string().trim().min(1).max(110),brief:z.string().trim().min(1).max(3500),dependsOn:z.array(z.number().int().positive()).max(4),model:z.string().max(160).optional(),effort:z.string().max(32).optional(),complexity:z.enum(['routine','standard','complex']).optional()});
+const taskSpec=z.object({newRoleReason:z.string().trim().min(3).max(300).optional(),delivery:z.enum(['read','intermediate','goal','milestone']).optional(),role:roleSchema,title:z.string().trim().min(1).max(110),brief:z.string().trim().min(1).max(3500),dependsOn:z.array(z.number().int().positive()).max(4),model:z.string().max(160).optional(),effort:z.string().max(32).optional(),complexity:z.enum(['routine','standard','complex']).optional()});
 export const planSchema=z.array(taskSpec).min(1).max(5);
 export function validatePlan(tasks,max){
   const parsed=planSchema.safeParse(tasks);
@@ -34,7 +35,7 @@ export function open(dir=root){
   const q=(s,...p)=>db.prepare(s).run(...p),one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p);
   db.exec('CREATE TABLE IF NOT EXISTS hidden_sessions(key TEXT PRIMARY KEY,pid TEXT,title TEXT,at INTEGER,hidden INTEGER)');
   const columns=new Set(all('PRAGMA table_info(jobs)').map(c=>c.name));
-  for(const [k,v] of Object.entries({bridge:'TEXT',archived:'INTEGER NOT NULL DEFAULT 0',suggestions:'TEXT',lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
+  for(const [k,v] of Object.entries({freshChat:'INTEGER DEFAULT 0',handover:'TEXT',bridge:'TEXT',archived:'INTEGER NOT NULL DEFAULT 0',suggestions:'TEXT',lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
     if(!columns.has(k))db.exec('ALTER TABLE jobs ADD COLUMN '+k+' '+v);
   }
   db.exec("CREATE TABLE IF NOT EXISTS memory(id TEXT PRIMARY KEY,pid TEXT REFERENCES projects,body TEXT,source TEXT,created INTEGER); CREATE TABLE IF NOT EXISTS receipts(seq INTEGER PRIMARY KEY,at INTEGER); CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY,task TEXT REFERENCES jobs,created INTEGER,status TEXT,details TEXT,ended INTEGER);");
@@ -108,6 +109,15 @@ export function open(dir=root){
       if(kind==='assign_work'){
         if(me.phase!=='director'||me.plan)throw Error('Only the planning lead may assign work once.');
         const tasks=validatePlan(args.tasks,me.cap);
+        const known=new Map(roster({all},me.pid).map(role=>[member({role,phase:'worker'}),role]));
+        const assigned=new Set();
+        for(const task of tasks){
+          const key=member({...task,phase:'worker'});
+          if(assigned.has(key))throw Error('Combine work for the same specialist into one assignment.');
+          assigned.add(key);
+          if(known.has(key))task.role=known.get(key);
+          else if(known.size&&!task.newRoleReason)throw Error('Reuse a role from '+JSON.stringify([...known.values()])+' or include newRoleReason explaining the missing skill.');
+        }
         const mode=JSON.parse(me.policy||'{}').delivery;
         if(mode){
           if(tasks.some(t=>!t.delivery)||tasks.every(t=>t.delivery==='read'))throw Error('Give each task a delivery category. Assign at least one implementer.');
@@ -171,7 +181,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.6.9'});
+  const server=new McpServer({name:'studio-link',version:'0.6.10'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
@@ -196,7 +206,7 @@ export async function serve(id){
     }
   }
   if(['ask','wrap','worker'].includes(me?.phase))tool('suggest_replies','Offer up to three short, specific follow-up questions the owner could ask. Never approve work on the owner’s behalf.',{replies:z.array(z.string().trim().min(2).max(130)).min(1).max(3)});
-  if(me?.phase==='director')tool('assign_work','Submit one plan. When implementing specify delivery for each task. Choose model and effort per specialist from the provided catalog. Give each specialist a functional role, title, brief and dependsOn. Dependencies are 1-based earlier indices. Independent tasks use []. Maximum '+me.cap+'.',{tasks:planSchema});
+  if(me?.phase==='director')tool('assign_work','Reuse existing project roles exactly. If the team already has specialists, include newRoleReason for each additional role explaining the missing capability. Submit one plan. When implementing specify delivery for each task. Choose model and effort per specialist from the provided catalog. Give each specialist a functional role, title, brief and dependsOn. Dependencies are 1-based earlier indices. Independent tasks use []. Maximum '+me.cap+'.',{tasks:planSchema});
   if(['collect','wrap'].includes(me?.phase))tool('collect_work','Read every result and failure from this lead assignment.',{},true);
   if(!chatOnly)tool('list_tasks','List other recent assignments in this project only.',{},true);
   if(!chatOnly||me?.phase==='worker'){

@@ -1,2 +1,4 @@
 export {format} from './answers.mjs';
 export {networkView,explainWaits} from './network.mjs';
+
+export {autonomyLevels,autonomyLevel} from './autonomy.mjs';

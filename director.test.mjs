@@ -318,3 +318,99 @@ test('Full access is bound to a project folder, survives settings changes and ca
  assert.throws(()=>requireGrant(s,p,policy));
  assert.throws(()=>createAgents(s,pid,[{key:'retry',role:'Worker',title:'Test',brief:'Run tests'}],[],id));
 });
+
+import {initializeTeam,currentThread,roster,bindMember,openedChat,occupied,contextFull,retire,handover} from './team.mjs';
+test('existing Director wins migration, Ask and Delegate share it, manual reset survives older wrap',t=>{
+ const {s}=fixture(t);
+ const create=phase=>s.create('lab','Studio Director','T','B',null,phase,null,{cap:2});
+ const first=create('ask'),old=create('wrap');
+ s.q("UPDATE jobs SET saved=1,thread=id,status='completed'");
+ initializeTeam(s);
+ const id=create('route'),goal=bindMember(s,s.job(id));
+ assert.equal(goal.thread,first);
+ assert.equal(goal.follow,first);
+ s.q("UPDATE jobs SET phase='wrap',status='waiting' WHERE id=?",id);
+ const question=s.job(create('ask'));
+ assert.equal(occupied(s,question),false);
+ assert.equal(bindMember(s,question).thread,first);
+ s.q("UPDATE jobs SET status='running' WHERE id=?",question.id);
+ assert.equal(occupied(s,goal),true);
+ const fresh=create('ask');
+ s.q('UPDATE jobs SET freshChat=1 WHERE id=?',fresh);
+ assert.equal(bindMember(s,s.job(fresh)).thread,null);
+ openedChat(s,s.job(fresh),'replacement');
+ openedChat(s,s.job(old),old);
+ initializeTeam(s);
+ assert.equal(currentThread(s,'lab'),'replacement');
+ assert.equal(bindMember(s,s.job(create('route'))).thread,'replacement');
+ assert.equal(s.job(first).thread,first);
+});
+test('successive plans reuse real manager and worker threads without reusing permissions, model or task IDs',t=>{
+ const {s}=fixture(t);initializeTeam(s);
+ const start=()=>s.create('lab','Project manager','Plan','Review',null,'director',null,{cap:3});
+ const first=start();
+ openedChat(s,s.job(first),'manager-chat');
+ const planFor=(id,tasks)=>{s.q("UPDATE jobs SET status='running' WHERE id=?",id);return s.communicate(id,'assign_work',{tasks})};
+ planFor(first,[task('Art & QA')]);
+ const [art]=s.expand(first,'go',()=>({model:'large',policy:'{"access":"full"}'}));
+ openedChat(s,s.job(art),'art-chat');
+ s.q("UPDATE jobs SET status='completed'");
+ const next=start();
+ assert.equal(bindMember(s,s.job(next)).thread,'manager-chat');
+ assert.throws(()=>planFor(next,[task('Art & QA'),task('art and QA')]),/Combine/);
+ assert.throws(()=>planFor(next,[task('Audio')]),/newRoleReason/);
+ planFor(next,[task('art and QA'),{...task('Audio',[1]),newRoleReason:'Need sound engineering'}]);
+ const [again,sound]=s.expand(next,'go',()=>({model:'small',policy:'{"access":"read"}'}));
+ const j=bindMember(s,s.job(again));
+ assert.equal(j.thread,'art-chat');assert.equal(j.follow,art);assert.equal(j.lead,next);
+ assert.equal(j.model,'small');assert.equal(JSON.parse(j.policy).access,'read');
+ assert.deepEqual(s.parents(sound).map(x=>x.id),[again]);
+ assert.deepEqual(roster(s,'lab').sort(),['Art & QA','Audio']);
+ assert.equal(bindMember(s,s.job(sound)).thread,null);
+ const other=s.create(s.addProject('Other'),'Art & QA','T','B',null,'worker');
+ assert.equal(bindMember(s,s.job(other)).thread,null);
+ s.q("UPDATE jobs SET status='running' WHERE id=?",sound);
+ assert.ok(occupied(s,s.job(s.create('lab','Audio','T','B',null,'worker'))));
+});
+test('only terminal context exhaustion rotates with bounded history, never replaying tools',t=>{
+ const {s}=fixture(t);initializeTeam(s);
+ const ask=()=>s.job(s.create('lab','Studio Director','Q','B',null,'ask'));
+ const a=ask();openedChat(s,a,'original');
+ s.q("UPDATE jobs SET status='completed',result=?,usage=9999999 WHERE id=?",'remember this'+'x'.repeat(5000),a.id);
+ const b=bindMember(s,ask());
+ assert.equal(b.thread,'original');
+ assert.ok(contextFull('contextWindowExceeded'));
+ assert.ok(contextFull('Your input exceeds the context window of this model.'));
+ for(const problem of ['thread is locked','timeout','token quota exceeded','model unavailable'])assert.equal(contextFull(problem),false);
+ assert.ok(retire(s,b,false));
+ const replacement=bindMember(s,s.job(b.id));
+ assert.equal(replacement.thread,null);
+ assert.match(handover(s,replacement),/remember this/);assert.ok(handover(s,replacement).length<1400);
+ openedChat(s,replacement,'second');
+ const c=bindMember(s,ask());
+ assert.equal(c.thread,'second');assert.equal(retire(s,c,true),false);
+ assert.equal(s.job(c.id).thread,'second');
+ assert.equal(bindMember(s,ask()).handover,'second');
+ assert.equal(s.job(a.id).thread,'original');
+});
+
+import {direction,autonomyLevel,autonomyLevels} from './autonomy.mjs';
+test('autonomy is a project preference shared by Ask and Delegate, independent of authorization',t=>{
+ const {s,prefs,dir}=fixture(t);
+ const other=s.addProject('Other');
+ assert.equal(autonomyLevels.length,5);
+ for(const [i,[key]] of autonomyLevels.entries()){
+  prefs.put('lab',{autonomy:key,limit:4});
+  const p=settings(s,dir).read('lab');
+  assert.equal(autonomyLevel(p.autonomy),i+1);
+  for(const kind of ['ask','goal']){
+   const policy=requestPolicy(p,kind,{budget:5,autonomy:'semi'});
+   assert.equal(policy.autonomy,key);
+   assert.equal(policy.writes,false);
+   assert.equal(requestAccess({kind,delivery:'read'},policy),'read');
+  }
+  assert.equal(prefs.read(other).autonomy,'semi');
+ }
+ assert.match(direction('auto'),/no safe path/);
+ assert.throws(()=>prefs.put('lab',{autonomy:'unsafe'}));
+});

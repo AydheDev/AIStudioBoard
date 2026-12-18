@@ -41,6 +41,8 @@ const desktopPending=j=>['sending','queued','responding'].includes(j?.bridge);
 const latestAsk=k=>{
  const override=jby(retryTargets.get(k));
  if(override?.origin===k&&override.saved&&override.thread&&!override.archived)return override;
+ const main=pby(k)?.directorThread;
+ if(main)return data.jobs.find(j=>!j.archived&&direct(j)&&j.origin===k&&j.thread===main&&j.saved);
  return data.jobs.find(j=>!j.archived&&j.phase==='ask'&&j.origin===k&&j.saved&&j.thread&&(good(j)||j.follow&&closed(j)));
 };
 // A waiting team may need an approval for hours. Never route an ordinary question to it.
@@ -64,7 +66,7 @@ function steerHistory(j){
  return data.events.filter(e=>e.job===j.id&&['steer','guidance'].includes(e.kind)).reverse().map(e=>'<div class="question correction"><small>'+(e.kind==='steer'?'Steered':'Queued guidance')+' · '+time(e.at)+'</small>'+esc(e.body)+'</div>').join('');
 }
 function proposals(j){
- if(!j||j.archived)return [];
+ if(!j||j.archived||StudioUI.autonomyLevel(pby(j.origin)?.settings?.autonomy)>=4)return [];
  if(j.status==='running')return ['Focus on the highest priority issue first.','Show me what you have verified so far.'];
  if(!good(j))return [];
  if(j.suggestions)try{return JSON.parse(j.suggestions)}catch{}
@@ -98,7 +100,7 @@ function updateIntent(){
  const external=mode==='ask'&&prior&&fleet.tasks.find(t=>t.chat===prior.thread&&t.external&&t.status==='running');
  const blocked=mode==='ask'&&!running&&prior&&(writerBlocked(prior)||external);
  const changed=steerTarget&&mode==='ask'&&(!running||running.id!==steerTarget.id||steerTarget.turnId&&running.turnId!==steerTarget.turnId);
- const message=review?(review.status==='approval'?'Review the pending edits before continuing.':'Checking the proposed edits.'):pending?'Waiting for ChatGPT in this chat.':changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):full?'Full access · Direct edits and commands for this project until changed.':edit?'Edits stay in a worktree until you approve. Tests run as you.':local?'Conversation history only · ChatGPT fallback off.':shared?'Same chat · Uses ChatGPT’s settings and permissions if busy.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Starts a separate conversation.':mode==='goal'?'Review the plan before starting.':prior?'Continuing the Director chat':'Starting a Director chat';
+ const message=review?(review.status==='approval'?'Review the pending edits before continuing.':'Checking the proposed edits.'):pending?'Waiting for ChatGPT in this chat.':changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):full?'Full access · Direct edits and commands for this project until changed.':edit?'Edits stay in a worktree until you approve. Tests run as you.':local?'Conversation history only · ChatGPT fallback off.':shared?'Same chat · Uses ChatGPT’s settings and permissions if busy.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Replaces the main Director chat. Previous work stays in History.':mode==='goal'?'Your Director will brief the project team.':prior?'Continuing the Director chat':'Starting a Director chat';
  const bar=$('routing');bar.textContent=message;bar.classList.toggle('steering',!!running);
  $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?'Review':pending?'Waiting':shared?'Send':blocked?'Retry':'Send';
  $('request').placeholder=running?'Add guidance to this turn…':mode==='goal'?'Describe a goal for the team…':mode==='fresh'?'Start a new conversation…':'Ask about the project…';
@@ -156,8 +158,8 @@ function modelSlider(selected){
 }
 function composeChoices(p,goal){
  const popup=$('requestBudget'),v=askDrafts.get(p.id)||p.settings;
- popup.innerHTML=goal?'<strong class="popTitle">Delegate</strong>'+budgetLine('chatBudget',drafts.get(p.id)??p.settings.budget)+'<p class="finePrint">The manager chooses a model for each specialist.</p>':
- '<label class="popTitle" for="chatModel">Model</label><select id="chatModel">'+modelMenu({model:v.askModel||''})+'</select><input type="hidden" id="chatEffort"><div id="effortScale"></div>';
+ popup.innerHTML=(goal?'<strong class="popTitle">Delegate</strong>'+budgetLine('chatBudget',drafts.get(p.id)??p.settings.budget)+'<p class="finePrint">The manager chooses a model for each specialist.</p>':
+ '<label class="popTitle" for="chatModel">Model</label><select id="chatModel">'+modelMenu({model:v.askModel||''})+'</select><input type="hidden" id="chatEffort"><div id="effortScale"></div>')+autonomyLine('chatAutonomy',p.settings.autonomy,p.id);
  const id=goal?'chatDelivery':'chatAccess',choice=goal?deliveryDrafts.get(p.id):v.askAccess;
  const blocked=editBlocker(p);
  const value=p.fullAccess?'full':choice!=='full'&&(!blocked||['read','chat'].includes(choice))&&choice||'read';
@@ -176,7 +178,7 @@ function composeLabels(goal,running){
   const el=$(id);el.hidden=!!running&&!(id==='accessButton'&&key==='full');el.disabled=!!lastSent||!!pendingSteer||!!changingAccess;
   if(id==='accessButton')el.classList.toggle('fullEnabled',key==='full');
   if(el.title!==name){
-   el.title=name;el.setAttribute('aria-label',(id==='accessButton'?'Permissions, ':'Model and reasoning, ')+name);
+   el.title=name;el.setAttribute('aria-label',(id==='accessButton'?'Permissions, ':'Model, reasoning and project autonomy, ')+name);
    el.innerHTML=icon(symbol,14)+'<span>'+esc(name)+'</span>'+icon('down',12);
   }
  }
@@ -362,6 +364,20 @@ document.addEventListener('change',e=>{
   $('taskShare').parentElement.parentElement.hidden=val('taskAccess')!=='read';
  }
 });
+function autonomyLine(id,key,project=''){
+ const n=StudioUI.autonomyLevel(key),[,name,description]=StudioUI.autonomyLevels[n-1];
+ return '<div class="autonomyControl"><label class="budget"><span class="between">'+(project?'Project autonomy':'Autonomy')+' <output>'+name+' · '+n+'/5</output></span>'+
+  '<input type="range" id="'+id+'" min="1" max="5" step="1" value="'+n+'" data-autonomy="'+esc(project)+'" aria-label="Project autonomy" aria-valuetext="'+name+'" aria-describedby="'+id+'Help">'+
+  '<span class="between"><span>More guidance</span><span>Fewer questions</span></span></label>'+
+  '<div class="finePrint" id="'+id+'Help">'+description+'</div>'+
+  (project?'<small>Saved for this project · Ask and Delegate</small>':'')+'</div>';
+}
+document.addEventListener('change',e=>{
+ const input=e.target,project=input.dataset.autonomy;
+ if(!project)return;
+ const autonomy=StudioUI.autonomyLevels[Number(input.value)-1][0];
+ if(pby(project)?.settings.autonomy!==autonomy)rpc('projectAutonomy',{pid:project,autonomy});
+});
 const budgetNames=['','Save tokens','Economical','Balanced','Thorough','Max reasoning'];
 const budgetValues=id=>({budget:Number(val(id)||3),effort:'',max:'persistent'});
 function budgetLine(id,value=3){
@@ -373,6 +389,12 @@ document.addEventListener('input',e=>{
  const input=e.target,line=input.closest('.budget');
  if(!line||input.id==='effortSlider')return;
  const n=Number(input.value);
+ if(input.hasAttribute('data-autonomy')){
+  const [,name,description]=StudioUI.autonomyLevels[n-1];
+  input.setAttribute('aria-valuetext',name);
+  line.querySelector('output').textContent=name+' · '+n+'/5';
+  $(input.id+'Help').textContent=description;return;
+ }
  input.setAttribute('aria-valuetext',budgetNames[n]);
  line.querySelector('output').textContent=budgetNames[n]+' · '+n+'/5';
  if(input.id==='chatBudget'){drafts.set(dockPid,n);updateIntent()}
@@ -381,7 +403,7 @@ document.addEventListener('input',e=>{
 function usage(j){
  const list=[j];for(const item of list)list.push(...data.jobs.filter(c=>c.lead===item.id));
  const sum=k=>list.reduce((a,b)=>a+Number(b[k]||0),0).toLocaleString();
- return '<div class="usage">'+(list.length>1?'Team · '+list.length+' chats':'This assignment')+' · '+sum('usage')+' tokens<br>'+sum('inputs')+' input · '+sum('cached')+' cached within input · '+sum('outputs')+' output</div>';
+ return '<div class="usage">'+(list.length>1?'Team · '+list.length+' assignments':'This assignment')+' · '+sum('usage')+' tokens<br>'+sum('inputs')+' input · '+sum('cached')+' cached within input · '+sum('outputs')+' output</div>';
 }
 function changesPanel(j){
  const c=JSON.parse(j.changes||'null');if(!c)return '';
@@ -411,7 +433,7 @@ function drawDock(){
  updateIntent();
  refreshChat();
  const activeThread=latestAsk(p.id)?.thread,remote=historyByThread.get(activeThread);
- const rows=data.jobs.filter(j=>!j.archived&&!j.superseded&&direct(j)&&j.origin===p.id).slice(0,24).reverse();
+ const rows=data.jobs.filter(j=>!j.archived&&!j.superseded&&direct(j)&&j.origin===p.id&&(!activeThread||!j.thread||j.thread===activeThread||live(j))).slice(0,24).reverse();
  if(remote)rows.push(...remote.turns.map(t=>({...t,desktop:true})));
  rows.sort((a,b)=>a.created-b.created);
  const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+(j.phase==='ask'&&j.status==='approval'&&j.changes?decision(j,JSON.parse(j.changes)):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&j.bridge!=='checked'?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
@@ -430,7 +452,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.9';
+ $('notice').textContent='Studio Board  0.6.10';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -541,7 +563,7 @@ function drawInspect(){
  const t=fleet.tasks.find(t=>t.job===j.id),candidate=JSON.parse(j.changes||'null');
  const prior=[];
  for(let prev=jby(j.follow);prev&&prev.origin===j.origin&&!prior.includes(prev)&&prior.length<12;prev=jby(prev.follow))prior.push(prev);
- const remote=j.phase==='ask'&&latestAsk(j.origin)?.id===j.id?historyByThread.get(j.thread)?.turns||[]:[];
+ const remote=direct(j)&&latestAsk(j.origin)?.id===j.id?historyByThread.get(j.thread)?.turns||[]:[];
  const earlier=prior.reverse().filter(x=>!x.archived&&!x.superseded);
  const history=[...earlier,...remote.filter(x=>x.created<j.created).map(x=>({...x,desktop:true}))]
   .sort((a,b)=>a.created-b.created).map(x=>x.desktop?desktopRow(x):exchange(x)).join('');
@@ -627,17 +649,17 @@ function addProject(attach=false){
 }
 const modelMenu=p=>opts([['','Automatic'],...(fleet.models||[]).map(x=>[x.id,x.id])],p.model);
 function choices(p,manual=false){
- return budgetLine('budget',p.budget)+'<div class="row">'+(manual?'<label>Model override<select id="model">'+modelMenu(p)+'</select></label>':'')+'<label>Autonomy<select id="autonomy">'+opts([['supervised','Approve team plan'],['semi','Semi-autonomous'],['auto','Autonomous']],p.autonomy)+'</select></label></div>'+
+ return budgetLine('budget',p.budget)+(manual?'<label>Model override<select id="model">'+modelMenu(p)+'</select></label>':'')+
  '<p class="sub">The manager chooses a model and reasoning level per specialist. Token savings depend on the available models and task.</p>';
 }
 const num=(id,label,v,min,max)=>'<label>'+label+'<input required type="number" min="'+min+'" max="'+max+'" id="'+id+'" value="'+v+'"></label>';
 const checkbox=(id,label,v)=>'<label class="tick"><input type="checkbox" id="'+id+'" '+(v?'checked':'')+'>'+label+'</label>';
 const val=id=>$(id)?.value||'';
-const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{model:val('model'),...budgetValues('budget'),autonomy:val('autonomy')}:{})});
+const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{model:val('model'),...budgetValues('budget')}:{})});
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.9 · '+esc(updateStatus)+'</p><div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.10 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -656,8 +678,8 @@ function newTask(kind='goal',text='',j=null,from='',reply=''){
  '<div class="row"><label>Priority<select id="priority">'+opts([[0,'Low'],[1,'Normal'],[2,'High']],1)+'</select></label><div id="capBox"></div></div><details open><summary>Reasoning, model and autonomy</summary><div id="choices"></div></details>','','Start','new');
  function change(){
   const id=val('pid'),v=pby(id).settings;
-  $('choices').innerHTML=val('kind')==='ask'?askControls('form',askDrafts.get(id)||v,pby(id)):choices({...v,budget:drafts.get(id)??v.budget},val('kind')==='custom');
-  $('choices').previousElementSibling.textContent=val('kind')==='ask'?'Model, reasoning and access':'Reasoning and autonomy';
+  $('choices').innerHTML=(val('kind')==='ask'?askControls('form',askDrafts.get(id)||v,pby(id)):choices({...v,budget:drafts.get(id)??v.budget},val('kind')==='custom'))+autonomyLine('formAutonomy',v.autonomy,id);
+  $('choices').previousElementSibling.textContent=val('kind')==='ask'?'Model, access and autonomy':'Reasoning and autonomy';
   $('capBox').innerHTML=num('cap','Max specialists',v.cap,1,5);terms();
  }
  function terms(){
@@ -693,13 +715,13 @@ function submitEditor(e){
    return rpc('pair',{join:mode==='joinPair',name:val('nickname'),code:val('pairCode')});
  }
  if(mode==='settings'){
-   const v={...values(),cap:+val('cap'),minutes:+val('minutes'),limit:+val('limit'),retention:+val('retention'),reuse:$('reuse').checked};
+   const v={...values(),autonomy:StudioUI.autonomyLevels[Number(val('autonomy'))-1][0],cap:+val('cap'),minutes:+val('minutes'),limit:+val('limit'),retention:+val('retention'),reuse:$('reuse').checked};
    if(settingScope==='all'){
      Object.assign(v,{background:$('background').checked,notifications:$('notify').checked,columns:val('columns').split(',').map(x=>x.trim())});
      if(startup!==$('startup').checked)rpc('startup',{enabled:$('startup').checked});
    }else{
      if($('test'))Object.assign(v,{writes:$('writes').checked,target:val('gitTarget').trim(),sparse:val('sparse').trim(),fullTest:$('fullTest').checked,test:val('test').trim(),availability:val('availability'),start:val('start'),end:val('end'),retries:+val('retries'),days:[0,1,2,3,4,5,6].filter(i=>$('day'+i).checked)});
-     for(const k in v)if(JSON.stringify(v[k])===JSON.stringify(data.preferences[k]))delete v[k];
+     for(const k in v)if(k!=='autonomy'&&JSON.stringify(v[k])===JSON.stringify(data.preferences[k]))delete v[k];
    }
    return rpc('settings',{pid:settingScope,values:v});
  }
@@ -718,7 +740,7 @@ function submitEditor(e){
    pendingSteer={dialog:true};return rpc('steer',{...steering,body:val('guideText')});
  }
  if(mode==='new'&&changingAccess){$('submit').disabled=false;return}
- if(mode==='new')return rpc('new',{fresh:!replyTo,delivery:val('delivery')||askDelivery('form'),pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:val('brief'),priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
+ if(mode==='new')return rpc('new',{fresh:false,delivery:val('delivery')||askDelivery('form'),pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:val('brief'),priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
  $('modal').close();
 }
 $('editor').onsubmit=submitEditor;

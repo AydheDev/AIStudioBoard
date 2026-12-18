@@ -14,7 +14,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  const jobs=[{...job,id:'g',phase:'wrap',thread:'g',status:'approval',created:4},{...job,id:'b',created:2,follow:'a'},{...job,id:'a'}];
  await page.evaluate(({settings,jobs})=>{
   receive({type:'monitor',tasks:[],devices:[],models:[{id:'test',default:true,efforts:['low','medium','high']},{id:'small',efforts:['low','medium']}]});
-  receive(window.snapshot={type:'board',jobs,projects:[{id:'project1',name:'Example',path:'C:/project',settings:{...settings,writes:false}}],roles:[],preferences:settings,events:[],deps:[],cli:true,memory:[],hidden:[],checks:[]});
+  receive(window.snapshot={type:'board',jobs,projects:[{id:'project1',directorThread:'thread1',name:'Example',path:'C:/project',settings:{...settings,writes:false}}],roles:[],preferences:settings,events:[],deps:[],cli:true,memory:[],hidden:[],checks:[]});
   receive({type:'chatHistory',thread:'thread1',turns:[{id:'t',brief:'From desktop',result:'External reply',created:3,status:'completed'}]});
  },{jobs,settings});
  const messages=()=>page.evaluate(()=>window.__studioTestQueue);
@@ -78,13 +78,21 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  const resized=await width();assert.ok(resized>initial+150);
  await page.click('#chatExpand');assert.equal(await width(),1520);await page.keyboard.press('Escape');assert.equal(await width(),resized);
  await page.click('[data-tab="network"]');
- await page.waitForSelector('.node');assert.equal(await page.locator('.node').count(),2);
+ await page.waitForSelector('.node');assert.equal(await page.locator('.node').count(),1);
  await page.click('.node[data-task="g"]');console.log('inspector',await page.locator('#toast').textContent());
  await page.click('[data-revise="g"]');await page.fill('#feedback','Revise the plan');await page.click('#submit');
  assert.ok((await messages()).some(m=>m.type==='revise'&&m.body==='Revise the plan'&&m.attempt===0));
  await page.evaluate(()=>receive({type:'accepted',action:'revise'}));
  await page.click('#inspect [data-act="close"]');await page.click('[data-tab="live"]');
  await page.click('#modelButton');
+ assert.equal(await page.inputValue('#chatAutonomy'),'3');
+ await page.focus('#chatAutonomy');await page.keyboard.press('End');
+ assert.equal(await page.getAttribute('#chatAutonomy','aria-valuetext'),'Blockers only');
+ assert.ok((await messages()).some(m=>m.type==='projectAutonomy'&&m.pid==='project1'&&m.autonomy==='auto'));
+ await page.evaluate(()=>{
+   window.snapshot.projects[0].settings.autonomy='auto';receive(window.snapshot);
+ });
+ assert.equal(await page.locator('#suggested button').count(),0);
  await page.selectOption('#chatModel','small');
  assert.equal(await page.getAttribute('#effortSlider','max'),'1');
  await page.focus('#effortSlider');await page.keyboard.press('End');
@@ -107,6 +115,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.click('#send');
  assert.equal(await page.inputValue('#delivery'),'milestone');
  assert.equal(await page.inputValue('#budget'),'5');
+ assert.equal(await page.inputValue('#formAutonomy'),'5');
  assert.equal(await page.locator('#model').count(),0);
  await page.selectOption('#kind','ask');
  assert.equal(await page.inputValue('#formModel'),'small');
@@ -127,6 +136,13 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  assert.ok(await page.locator('#shareRow').isHidden());
  await page.fill('#request','Prepare a change');await page.click('#send');
  assert.ok((await messages()).some(m=>m.type==='new'&&m.kind==='ask'&&m.thread==='thread1'&&m.share===false&&m.delivery==='goal'));
+ await page.evaluate(()=>{
+  receive({type:'accepted',action:'new',projectId:'project1'});
+  receive({...window.snapshot,projects:window.snapshot.projects.map(p=>({...p,directorThread:'g'}))});
+ });
+ await permission('read');
+ await page.fill('#request','Question after delegation');await page.click('#send');
+ assert.ok((await messages()).some(m=>m.type==='new'&&m.kind==='ask'&&m.follow==='g'&&m.thread==='g'));
  console.log('UI smoke passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
