@@ -399,3 +399,13 @@ body.mapFocus #inspect:not(.floating){right:0}
 .fileContext small{display:block;text-align:right;color:var(--muted)}
 .fileChip [data-context-index]{border-left:1px solid #494458;border-radius:0}
 .savedContext{display:block;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;margin:4px 6px;font-size:12px}
+
+.learningCard{border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
+.learningCard h4{font-size:13px;color:var(--accent);margin:16px 0 6px;overflow-wrap:anywhere}
+.learningCard details{margin-top:10px}
+.learningCard small,.costRow small{display:block;font-size:12px;color:var(--muted);line-height:1.55}
+.costRow{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.costRow>div{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 5px}
+.costRow strong{color:var(--accent);font-variant-numeric:tabular-nums}
+.costInputs{border-top:1px solid var(--line);margin:12px 0;padding-top:10px;font-size:13px}
+.costInputs label{margin-top:4px}

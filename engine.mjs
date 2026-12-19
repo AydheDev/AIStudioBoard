@@ -1,4 +1,5 @@
-import {specialistPolicy} from './allocation.mjs';
+import {specialistPolicy,routeSpecialist} from './allocation.mjs';
+import {history,recordWork,saveEconomy,saveOutcome} from './economy.mjs';
 import {goalCommand} from './goals.mjs';
 import {holdUnsentGoals,savedGoal,replaceSavedGoal,dispatch,deliverReport,directorContext,teamContext} from './execution.mjs';
 import {holdQuestion,answerQuestion,checkDuplicate,requestKey,waitForWriter,retryNow,pendingWriter} from './delivery.mjs';
@@ -73,7 +74,7 @@ function main(){
     const projects=all('SELECT * FROM projects ORDER BY created'),files=fileIndex(store);
     const jobs=all('SELECT * FROM jobs ORDER BY rowid DESC');
     const events=all('SELECT * FROM events ORDER BY seq DESC LIMIT 1200');
-    return {projects:projects.map(p=>({...p,directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p)&&[undefined,'full'].includes(chatPermission(store,p.id)),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,canHandoff:canHandoff(j)&&chatPermission(store,j.pid)!=='chat',attachments:files.get(j.id),turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
+    return {projects:projects.map(p=>({...p,economy:history(store,p.id),directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p)&&[undefined,'full'].includes(chatPermission(store,p.id)),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,canHandoff:canHandoff(j)&&chatPermission(store,j.pid)!=='chat',attachments:files.get(j.id),turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
       preferences:prefs.read('all'),memory:all('SELECT * FROM memory ORDER BY created DESC'),deps:all('SELECT * FROM deps'),receipts:all('SELECT * FROM receipts'),checks:all('SELECT * FROM checks ORDER BY created DESC LIMIT 100')};
   };
   const watcher=fleet(store,exe,send);
@@ -144,7 +145,7 @@ function main(){
     const child=spawn(exe,sessionArgs(j.id,__filename,root,chatOnly,directWriter(j)),{cwd,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});
     const token={child,reason:'',timer:null};
     run.set(id,token);
-    let acted=false,rejectedResume=false,turnStarted=false,done=false,failed=false,reply='',stderr='',ended=false,errorMessage='';
+    let turnAt,acted=false,rejectedResume=false,turnStarted=false,done=false,failed=false,reply='',stderr='',ended=false,errorMessage='';
     function finish(code){
       if(ended)return;ended=true;clearTimeout(token.timer);run.delete(id);
       const cur=job(id);
@@ -203,7 +204,7 @@ function main(){
         case 'thread.started':
           openedChat(store,j,e.thread_id);
           event(id,'thread','Codex session opened');break;
-        case 'turn.started':turnStarted=true;if(j.lockCount)q('UPDATE jobs SET lockCount=0 WHERE id=?',id);if(extra)event(id,'guidanceReceived','Queued guidance delivered');event(id,'turn','Working on the brief');break;
+        case 'turn.started':turnAt=Date.now();turnStarted=true;if(j.lockCount)q('UPDATE jobs SET lockCount=0 WHERE id=?',id);if(extra)event(id,'guidanceReceived','Queued guidance delivered');event(id,'turn','Working on the brief');break;
         case 'item.started':
           acted=true;
           if(item?.type==='command_execution'||item?.type==='mcp_tool_call')q('UPDATE jobs SET activity=? WHERE id=?',item.type==='command_execution'?'Inspecting project files':'MCP · '+(item.tool||'communication'),id);
@@ -211,11 +212,16 @@ function main(){
           if(item?.type==='mcp_tool_call'&&item.server==='studio'&&['list_tasks','inbox'].includes(item.tool))event(id,'tool',item.tool==='inbox'?'Checking inbox':'Checking related tasks');
           break;
         case 'item.completed':if(item?.type==='agent_message'){reply=String(item.text||'').slice(0,25000);q('UPDATE jobs SET latest=? WHERE id=?',reply,id);event(id,'update','Posted an update')}break;
-        case 'turn.completed':done=true;{
+        case 'turn.failed':
+        case 'turn.completed':{
+          if(e.type==='turn.completed')done=true;
+          else {failed=true;errorMessage=e.error||'';if(!turnAt)break}
           const {input_tokens:i=0,cached_input_tokens:c=0,output_tokens:o=0}=e.usage||{};
-          q('UPDATE jobs SET usage=usage+?,inputs=inputs+?,cached=cached+?,outputs=outputs+? WHERE id=?',i+o,i,c,o,id);
+          tx(()=>{
+            q('UPDATE jobs SET usage=usage+?,inputs=inputs+?,cached=cached+?,outputs=outputs+? WHERE id=?',i+o,i,c,o,id);
+            if(turnAt)recordWork(store,j,Date.now()-turnAt,e.usage||{});
+          });
         }break;
-        case 'turn.failed':failed=true;errorMessage=e.error||'';break;
         case 'error':event(id,'warn','Codex reported a connection or runtime issue');break;
       }
       refresh();
@@ -239,9 +245,12 @@ function main(){
     }catch(e){settle(id,'review',message(e),reply)}
   }
   function expand(j,reply){
-    try{store.expand(j.id,reply,(t,tasks)=>{
+    try{
+     const profile=history(store,j.pid);
+     store.expand(j.id,reply,(t,tasks)=>{
       const policy=specialistPolicy(config(j),t,tasks),kind=policy.delivery&&t.delivery!=='read'?t.delivery:null;
-      return {...choose(watcher.models(),policy),policy:JSON.stringify({...policy,delivery:kind})};
+      policy.delivery=kind;
+      return {...routeSpecialist(watcher.models(),policy,t.role,profile),policy:JSON.stringify(policy)};
     })}
     catch(e){settle(j.id,'review',e.message,reply)}
   }
@@ -426,6 +435,11 @@ function main(){
       const end=setInterval(()=>{if(!run.size&&!tests.busy()){clearInterval(end);db.close();process.exit(0)}},60);return;
     }
     const j=m.id?job(m.id):null;
+    if(m.type==='modelLearning'||m.type==='workOutcome'){
+      if(m.type==='modelLearning')saveEconomy(store,m.pid,m);
+      else saveOutcome(store,j,m);
+      refresh(true);send({type:'accepted',action:m.type});return;
+    }
     if(m.type==='attachment'){
       if(m.goalReview){
         const draft=savedGoal(store,m.id,m.pid,m.thread);
@@ -497,7 +511,7 @@ function main(){
     else if(m.type==='adjust'&&j&&['paused','queued','waiting'].includes(j.status)){
       const updated={...config(j),...validate(m.values)};
       if(j.phase==='ask')Object.assign(updated,{model:updated.askModel,effort:updated.askEffort,max:'persistent'});
-      const choice=choose(watcher.models(),updated);
+      const choice=updated.assignment?routeSpecialist(watcher.models(),updated,j.role,history(store,j.pid)):choose(watcher.models(),updated);
       q('UPDATE jobs SET policy=?,model=?,effort=?,normalEffort=?,pin=NULL,reason=? WHERE id=?',JSON.stringify(updated),choice.model,choice.effort,choice.effort,choice.reason,j.id);
     }
     else if(m.type==='relay'){prefs.relay(m.id,m.pid,m.body);projectId=m.pid}

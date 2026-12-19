@@ -3,8 +3,9 @@ import {createHash} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {open,root,roleSchema,active} from './store.mjs';
-import {specialistPolicy} from './allocation.mjs';
-import {settings,choose,revision} from './policy.mjs';
+import {specialistPolicy,routeSpecialist} from './allocation.mjs';
+import {history} from './economy.mjs';
+import {settings,revision} from './policy.mjs';
 import {requireGrant} from './full-access.mjs';
 import {authorize} from './integration.mjs';
 import {catalogForDispatch} from './models.mjs';
@@ -60,7 +61,7 @@ export function createAgents(s,pid,raw,catalog,source){
   const p=scope(s,source,pid),cfg=config(s,pid,source);
   if(tasks.length>cfg.cap)throw Error('Project limit is '+cfg.cap+' agents per request. Split the assignments into smaller batches.');
   if(new Set(tasks.map(t=>normalize(t.key))).size!==tasks.length)throw Error('Use distinct assignment keys.');
-  const receipt=[];
+  const receipt=[],profile=history(s,pid);
   let base;
   for(const t of tasks){
    const key='agent:'+pid+':'+normalize(t.key);
@@ -78,7 +79,7 @@ export function createAgents(s,pid,raw,catalog,source){
    if(base===undefined)base=cfg.access!=='full'&&p.path?revision(p.path):null;
    const policy=specialistPolicy(cfg,t,tasks);
    if(cfg.access!=='full'&&t.delivery!=='read')Object.assign(policy,authorize(p.path,cfg,t.delivery,base));
-   const plan=choose(catalog,policy,t.complexity);
+   const plan=routeSpecialist(catalog,policy,t.role,profile);
    const id=s.create(pid,t.role,t.title,t.brief,null,'custom',null,{...plan,revision:base,policy:JSON.stringify(policy)});
    s.q('UPDATE jobs SET apiMember=1 WHERE id=?',id);
    if(cfg.autonomy==='supervised'){

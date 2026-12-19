@@ -1,4 +1,14 @@
-# Studio Board 0.6.15 for Windows x64
+# Studio Board 0.6.16 for Windows x64
+
+## 0.6.16 • Learning from specialist work
+
+Open **Project settings → Model learning** to compare model and effort combinations by task focus, complexity, access and shared dependencies. Older plans without a focus use the specialist role. Each project keeps its own observations locally. Studio looks at the most recent 1,000 finished specialist jobs, using up to 20 measured assignments per combination. It sums active turn time and separates uncached input, cached input and output. Queueing, approval and test waits do not count toward model time. Missing, interrupted and mixed-model measurements are skipped. Older single-turn jobs use the turn and test or completion timestamps.
+
+Completed work is presumed usable. A failed candidate test counts against the assignment. Unrelated failures, cancelled jobs and unresolved reviews without a failed test are left out by default. Open **Task details & settings → Rate result** to mark the outcome, exclude unrelated blockers or add correction rounds performed elsewhere. Revision turns already contribute to reported usage and corrections. A correction requested from a manager is not automatically attributed to every specialist. Time and tokens spent outside Studio are unknown.
+
+**Economical** compares compatible current Sol and Astra choices. It keeps the normal allocation until both choices have at least three samples and the alternative has three usable results. A switch requires a lower median and at least 15% lower total cost per usable result, including unusable runs, with no worse success or correction rate and no more than 25% extra time per usable result. A baseline with zero usable results can be replaced by a proven option. Explicit choices, coordinators, Ask and other budgets keep their existing rules. Switching off learning leaves measurements available for review.
+
+By default, input, cached input and output receive relative weights of 1, 0.1 and 4. These estimates are not billed prices. In **Configure**, enter model rates per million tokens in consistent units to revalue past work. Studio never compares priced estimates to weighted counts. Optional model comparisons use an alternative at the same effort for occasional routine or standard implementation assignments. They start after three baseline runs and stop after three trials or a correction or unusable result. Each assignment runs once. No synthetic model calls are made.
 
 ## 0.6.15 • Reasoning by assignment
 

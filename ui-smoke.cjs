@@ -86,6 +86,15 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.evaluate(()=>receive({type:'accepted',action:'revise'}));
  await page.click('#inspect [data-act="close"]');await page.click('[data-tab="live"]');
  await page.click('[data-tab="tests"] + [data-tab="settings"]');
+ await page.click('[data-economy="project1"]');
+ assert.equal(await page.isChecked('#learnEnabled'),true);
+ assert.equal(await page.isChecked('#learnTrials'),false);
+ await page.check('#learnTrials');await page.click('#fields details summary');
+ const rate=page.locator('[data-rate="test"] input');
+ for(let i=0;i<3;i++)await rate.nth(i).fill(String([2,0.2,8][i]));
+ await page.click('#submit');
+ assert.ok((await messages()).some(m=>m.type==='modelLearning'&&m.trials&&m.enabled&&m.rates[0][2]===0.2));
+ await page.evaluate(()=>receive({type:'accepted',action:'modelLearning'}));
  assert.equal(await page.inputValue('#autonomy-project1'),'3');
  await page.focus('#autonomy-project1');await page.keyboard.press('End');
  assert.equal(await page.getAttribute('#autonomy-project1','aria-valuetext'),'Blockers only');
