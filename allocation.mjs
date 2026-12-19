@@ -1,3 +1,4 @@
+import {category,selectFromHistory} from './economy.mjs';
 // Shared by the scheduler and plan preview. Never infer prices from model versions.
 export const levels=['none','minimal','low','medium','high','xhigh','max','ultra','persistent'];
 export const budgetHelp=[
@@ -85,4 +86,27 @@ export function choose(catalog,p,complexity=p.assignment?.complexity||'standard'
  const effort=possible.find(e=>levels.indexOf(e)>=levels.indexOf(desired))||possible.at(-1);
  const source=p.model||p.effort?'Explicit preference':proposed?'Manager selection':'Automatic selection';
  return {model:m.id,effort,reason:source+' · '+complexity+' task · '+budget+'/5 · '+m.id+' · '+effort};
+}
+
+// Use the same decision in plan review, manager dispatch and the assignment API.
+export function routeSpecialist(catalog,p,role,profile){
+ const base=choose(catalog,p);
+ if(!profile?.enabled||p.budget!==2||!p.assignment||p.model||p.effort||p.coordination)return base;
+ const group=category(p,role);
+ const complex=p.assignment.complexity==='complex';
+ const routine=p.assignment.complexity==='routine';
+ const options=[];
+ for(const family of [sol,astra]){
+  const model=newest(catalog,family);
+  if(!model)continue;
+  const candidates=routine?['low']:complex&&family===sol?['medium','high']:['medium'];
+  for(const effort of candidates){
+   if(supported(model,p).includes(effort))options.push({model:model.id,effort});
+  }
+ }
+ // Optional comparisons run a normal assignment once. Never experiment
+ // on shared contracts, high-risk decisions or complex implementation.
+ const trial=!complex&&!p.assignment.risk&&group.endsWith(' · focused')&&p.assignment.focus==='implementation'
+  ?options.find(o=>o.model!==base.model&&o.effort===base.effort):null;
+ return selectFromHistory(base,options,group,profile,trial);
 }

@@ -537,7 +537,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.15';
+ $('notice').textContent='Studio Board  0.6.16';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -557,16 +557,72 @@ function render(){
  else box.innerHTML=({board:kanban,inbox:inbox,history:historyList,messages:messages,knowledge:knowledge,tests:tests})[tab](jobs);
  const scroll=box.querySelector('.scrollable');if(scroll){scroll.scrollLeft=sx;scroll.scrollTop=sy}
 }
+function learningCard(p){
+ const {rows=[],enabled=true,trials=false}=p.economy||{};
+ const count=rows.reduce((n,r)=>n+r.n,0);
+ const groups=new Map();
+ for(const r of rows){
+  if(!groups.has(r.group))groups.set(r.group,[]);
+  groups.get(r.group).push(r);
+ }
+ const avg=(n,d)=>Math.round(n/d).toLocaleString();
+ const table=[...groups].map(([group,items])=>'<section><h4>'+esc(group)+'</h4>'+items.map(r=>{
+  const cost=r.cost===null?'No usable results':r.priced?(r.cost/1000000).toLocaleString(undefined,{maximumSignificantDigits:4})+' cost units':avg(r.cost,1)+' weighted tokens';
+  return '<div class="costRow"><div><b>'+esc(r.model)+' · '+esc(r.effort)+'</b><strong>'+esc(cost)+'</strong></div>'+
+   '<small>'+r.wins+'/'+r.n+' usable · '+r.explicit+' rated · '+r.fixes+' fixes · '+avg(r.ms,1000*r.n)+'s average'+(r.n<3?' · Collecting data':'')+'</small>'+
+   '<small>Average tokens · '+avg(r.fresh,r.n)+' input · '+avg(r.cached,r.n)+' cached · '+avg(r.output,r.n)+' output</small></div>';
+ }).join('')+'</section>').join('');
+ return '<section class="learningCard"><div class="between wrap"><strong>Model learning</strong>'+btn('economy',p.id,'Configure','link')+'</div>'+
+  '<p class="hint">'+(enabled?'Economical · '+(trials?'Comparisons enabled':'Learn from existing work'):'Automatic selection paused')+' · '+count+' measured assignment'+(count===1?'':'s')+'</p>'+
+  (count?'<details><summary>Compare models by task</summary><p class="hint">Cost per usable result includes unsuccessful attempts. Completed tasks count as usable unless you flag them. Input excludes cached tokens. Each row uses up to 20 recent runs.</p>'+table+'</details>':'<small>Comparable results will appear after specialists finish work.</small>')+'</section>';
+}
+function learningSettings(p){
+ editing=p.id;
+ const {rows=[],enabled=true,trials=false,rates=[]}=p.economy||{};
+ const models=[...new Set([...(fleet.models||[]).map(m=>m.id),...rates.map(x=>x[0]),...rows.map(r=>r.model)])];
+ const fields=models.map(id=>{
+  const rate=rates.find(x=>x[0]===id);
+  return '<div class="costInputs" data-rate="'+esc(id)+'"><b>'+esc(id)+'</b><div class="row">'+
+   ['Input','Cached','Output'].map((label,i)=>'<label>'+label+'<input type="number" step="any" min="0" max="1000000000" placeholder="—" value="'+(rate?.[i+1]??'')+'"></label>').join('')+'</div></div>';
+ }).join('');
+ popup('Model learning · '+esc(p.name),checkbox('learnEnabled','Use project history on Economical',enabled)+
+  '<p class="sub">Studio needs at least three runs per option. A switch requires lower typical cost and at least 15% lower average cost per usable result, with no worse success or rework rates and at most 25% more time.</p>'+
+  checkbox('learnTrials','Try alternatives on routine and standard implementation tasks',trials)+
+  '<p class="sub">Opt in to occasionally use another model at the same effort for a real assignment. Each task runs once. Shared decisions and complex work are excluded.</p>'+
+  '<details><summary>Model rates per million tokens</summary><p class="sub">Use one currency or credit unit. Leave all three fields blank for estimated weights of 1 input, 0.1 cached and 4 output. Studio only compares options using the same pricing method.</p>'+fields+'</details>',
+  'Local to this project. Applies to future assignments.','Save','modelLearning');
+}
+function submitLearning(){
+ const rates=[];
+ for(const row of document.querySelectorAll('#fields [data-rate]')){
+  const values=[...row.querySelectorAll('input')].map(x=>x.value);
+  if(values.every(v=>v===''))continue;
+  if(values.includes('')||+values[0]<=0||+values[2]<=0){
+   row.closest('details').open=true;
+   return notify('Enter all three rates for '+row.dataset.rate+' or leave all three blank. Input and output must be positive.');
+  }
+  rates.push([row.dataset.rate,...values.map(Number)]);
+ }
+ rpc('modelLearning',{pid:editing,enabled:$('learnEnabled').checked,trials:$('learnTrials').checked,rates});
+}
+function rateWork(j){
+ editing=j.id;
+ popup('Review specialist result','<p class="sub">'+esc(j.role)+' · '+esc(j.title)+'</p><label>Outcome<select id="workResult">'+
+  opts([['auto','Use recorded status'],['usable','Usable result'],['unusable','Unusable result'],['exclude','Exclude from learning']],j.outcome||'auto')+'</select></label>'+
+  num('manualFixes','Extra rounds of fixes',j.extraFixes||0,0,99)+
+  '<p class="sub">Studio recorded '+(j.attempt||0)+' revision rounds. Add only corrections made elsewhere. Exclude changes of scope or unrelated blockers.</p>',
+  'This updates local model comparisons without restarting the assignment.','Save','workOutcome');
+}
 function renderProjectSettings(box){
  const projects=chosen();
- const key=JSON.stringify(projects.map(p=>[p.id,p.name,p.fullAccess,p.path,p.settings]));
+ const key=JSON.stringify(projects.map(p=>[p.id,p.name,p.fullAccess,p.path,p.settings,p.economy]));
  if(box.querySelector('.projectSettings')?.dataset.key===key)return;
  const focused=document.activeElement?.dataset.autonomy;
  box.innerHTML='<section class="projectSettings">'+projects.map(p=>
   '<article class="panel"><div class="between wrap"><h2>'+esc(p.name)+'</h2>'+btn('configure',p.id,'More settings '+icon('settings',15),'link')+'</div>'+
   autonomyLine('autonomy-'+p.id,p.settings.autonomy,p.id)+
   '<div class="projectDefaults"><span>Team defaults</span><strong>'+esc(budgetNames[p.settings.budget||3])+' · Up to '+p.settings.cap+' specialists</strong></div>'+
-  '<div class="projectDefaults"><span>Workspace</span><strong>'+esc(p.fullAccess?'Full access':p.path?'Git connected':'Briefs only')+'</strong></div></article>'
+  '<div class="projectDefaults"><span>Workspace</span><strong>'+esc(p.fullAccess?'Full access':p.path?'Git connected':'Briefs only')+'</strong></div>'+learningCard(p)+'</article>'
  ).join('')+'</section>';
  box.querySelector('.projectSettings').dataset.key=key;
  if(focused)$('autonomy-'+focused)?.focus({preventScroll:true});
@@ -670,7 +726,8 @@ function replyBox(j){
 function planChoice(j,task,tasks){
  try{
   const policy=StudioUI.specialistPolicy(JSON.parse(j.policy||'{}'),task,tasks);
-  const choice=StudioUI.choose(fleet.models||[],policy);
+  policy.delivery=policy.delivery&&task.delivery!=='read'?task.delivery:null;
+  const choice=StudioUI.routeSpecialist(fleet.models||[],policy,task.role,pby(j.origin)?.economy);
   return '<p class="hint">'+esc(choice.reason)+'</p>';
  }catch{return '<p class="hint">Waiting for a compatible model</p>'}
 }
@@ -688,6 +745,7 @@ function drawInspect(){
   .sort((a,b)=>a.created-b.created).map(x=>x.desktop?desktopRow(x):exchange(x)).join('');
  const more='<details class="taskInfo"><summary>Task details & settings</summary>'+
  '<h3>'+esc(j.title)+'</h3><p class="hint">'+esc(j.reason||'Historical task')+' · '+['Low','Normal','High'][j.priority]+' priority</p>'+usage(j)+
+  ((j.phase==='worker'||j.apiMember)&&['completed','passed','failed','review'].includes(j.status)?'<div class="between wrap"><small>'+(j.workMs?Math.round(j.workMs/1000)+'s active · ':'')+((j.attempt||0)+(j.extraFixes||0))+' fixes · '+esc(({usable:'Usable',unusable:'Unusable',exclude:'Excluded'})[j.outcome]||'Recorded status')+'</small>'+btn('outcome',j.id,'Rate result','link')+'</div>':'')+
  changesPanel(j)+
  '<div class="row wrap commands">'+btn('move',j.key,'Move to project')+
  (desktopPending(j)?'':live(j)?btn('priority',j.id,'Priority'):btn('reuse',j.id,'Use brief'))+
@@ -788,7 +846,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.15 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.16 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -850,6 +908,8 @@ function search(){
 }
 function submitEditor(e){
  e.preventDefault();$('submit').disabled=true;
+ if(mode==='modelLearning')return submitLearning();
+ if(mode==='workOutcome')return rpc('workOutcome',{id:editing,pid:jby(editing).origin,extraFixes:+val('manualFixes'),outcome:val('workResult')});
  if(mode==='handoffWriter')return rpc(mode,reviewVersion);
  if(mode==='move')return rpc('move',{key:moving,pid:val('destination')});
  if(mode==='disconnect')return rpc('unpair');
@@ -937,6 +997,8 @@ function showTask(id){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.form&&b.type==='submit')return;
  const a=b.dataset,k=a.act;
+ if(a.economy)return learningSettings(pby(a.economy));
+ if(a.outcome)return rateWork(jby(a.outcome));
  if(a.file&&a.owner)return rpc('attachment',{id:a.owner,file:a.file});
  if(a.suggest!=null)return fillTask(b.textContent);
  if(a.hint!=null)return fillReply(hints[Number(a.hint)]);

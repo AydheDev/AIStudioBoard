@@ -37,11 +37,12 @@ export function open(dir=root){
   const q=(s,...p)=>db.prepare(s).run(...p),one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p);
   db.exec('CREATE TABLE IF NOT EXISTS hidden_sessions(key TEXT PRIMARY KEY,pid TEXT,title TEXT,at INTEGER,hidden INTEGER)');
   const columns=new Set(all('PRAGMA table_info(jobs)').map(c=>c.name));
-  for(const [k,v] of Object.entries({question:'TEXT',questionSeq:'INTEGER DEFAULT 0',contactFor:'TEXT',retryAt:'INTEGER',lockCount:'INTEGER DEFAULT 0',requestKey:'TEXT',apiMember:'INTEGER DEFAULT 0',freshChat:'INTEGER DEFAULT 0',handover:'TEXT',bridge:'TEXT',archived:'INTEGER NOT NULL DEFAULT 0',suggestions:'TEXT',lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
+  for(const [k,v] of Object.entries({workMs:'INTEGER DEFAULT 0',meterTurns:'INTEGER DEFAULT 0',meterPair:'TEXT',extraFixes:'INTEGER DEFAULT 0',outcome:"TEXT DEFAULT 'auto'",question:'TEXT',questionSeq:'INTEGER DEFAULT 0',contactFor:'TEXT',retryAt:'INTEGER',lockCount:'INTEGER DEFAULT 0',requestKey:'TEXT',apiMember:'INTEGER DEFAULT 0',freshChat:'INTEGER DEFAULT 0',handover:'TEXT',bridge:'TEXT',archived:'INTEGER NOT NULL DEFAULT 0',suggestions:'TEXT',lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
     if(!columns.has(k))db.exec('ALTER TABLE jobs ADD COLUMN '+k+' '+v);
   }
   db.exec("CREATE TABLE IF NOT EXISTS memory(id TEXT PRIMARY KEY,pid TEXT REFERENCES projects,body TEXT,source TEXT,created INTEGER); CREATE TABLE IF NOT EXISTS receipts(seq INTEGER PRIMARY KEY,at INTEGER); CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY,task TEXT REFERENCES jobs,created INTEGER,status TEXT,details TEXT,ended INTEGER);");
   q("INSERT OR IGNORE INTO projects VALUES('lab','QA Playground','',0)");
+  db.exec('CREATE INDEX IF NOT EXISTS events_by_job_kind ON events(job,kind,at); CREATE INDEX IF NOT EXISTS tests_by_task ON checks(task,status); CREATE INDEX IF NOT EXISTS history_by_project ON jobs(pid,ended)');
   const fields=new Set(all('PRAGMA table_info(checks)').map(c=>c.name));
   for(const [name,type] of Object.entries({pid:'TEXT REFERENCES projects',revision:'TEXT',command:'TEXT',attempt:'INTEGER DEFAULT 0'}))
     if(!fields.has(name))db.exec('ALTER TABLE checks ADD COLUMN '+name+' '+type);
@@ -190,7 +191,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.6.15'});
+  const server=new McpServer({name:'studio-link',version:'0.6.16'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
