@@ -10,7 +10,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  const html=read('app.html').replace('/*live.css*/',()=>read('live.css')+'\n'+read('studio.css')).replace('/*live.js*/',()=>['answers.cjs','live.js','studio.js'].map(read).join('\n'));
  await page.evaluate(()=>{window.__studioTestQueue=[];window.chrome=window.chrome||{};window.chrome.webview={postMessage:m=>window.__studioTestQueue.push(m),addEventListener:(k,f)=>window.receive=m=>f({data:m})}});
  await page.setContent(html);
- const settings={model:'',budget:3,cap:3,columns:['Queue','Working','Review','Done'],autonomy:'semi'};
+ const settings={model:'',days:[1,2,3,4,5],retries:1,start:'08:00',end:'18:00',minutes:10,limit:2,retention:12,budget:3,cap:3,columns:['Queue','Working','Review','Done'],autonomy:'semi'};
  const job={pid:'project1',origin:'project1',role:'Studio Director',phase:'ask',thread:'thread1',saved:1,created:1,attempt:0,priority:1,brief:'Question',title:'First question',result:'OK',status:'completed',policy:JSON.stringify(settings)};
  const jobs=[{...job,id:'g',phase:'wrap',thread:'g',status:'approval',created:4},{...job,id:'b',created:2,follow:'a'},{...job,id:'a'}];
  await page.evaluate(({settings,jobs})=>{
@@ -320,6 +320,26 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  assert.ok((await messages()).some(m=>m.type==='workOutcome'&&m.id==='manual'&&m.outcome==='usable'&&m.extraFixes===2));
  await changeAgent({status:'completed',outcome:'usable'});
  assert.match(await page.innerText('#inspect .decision'),/Result accepted/);
- console.log('UI smoke passed including agent overrides and approval controls');
+ await page.click('#inspect [data-act=close]');
+ await page.click('[data-tab=tests]');
+ await page.click('#body [data-configure=project1]');
+ await page.click('#vmSettings summary');
+ assert.equal(await page.isChecked('#vmAuto'),false);
+ await page.fill('#vmScript','C:\\QA\\Worker.ps1');
+ await page.fill('#vmCheck','[["check","guest A"],["check","guest B"]]');
+ await page.fill('#vmRun','["run"]');await page.fill('#vmSimulate','["simulate"]');
+ await page.check('#vmAuto');
+ await page.click('#submit');
+ const vm=(await messages()).filter(m=>m.type==='settings').at(-1);
+ assert.ok(vm.values.vmAuto&&vm.values.vmRun==='["run"]'&&vm.pid==='project1');
+ await page.evaluate(v=>{
+  Object.assign(window.snapshot.projects[0].settings,v);
+  receive(window.snapshot);receive({type:'accepted',action:'settings'});
+ },vm.values);
+ for(const mode of ['workers','simulate','dispatch']){
+  await page.click('#body [data-'+mode+'=project1]');
+  assert.ok((await messages()).some(m=>m.type==='check'&&m.vmMode===mode&&m.pid==='project1'));
+ }
+ console.log('UI smoke passed including agent overrides, approvals and VM controls');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

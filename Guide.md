@@ -1,5 +1,23 @@
 # Studio Board 0.6.17 for Windows x64
 
+## VM testing on Windows
+
+In **Tests → Set up tests & VMs → Repository and tests → VM testing**, enter the full path to a trusted local PowerShell 7 host script. Studio looks for stable PowerShell 7 installations, including **7.7**, under Program Files and the per-user Programs folder, then checks PATH for pwsh.exe. The script supplies your guest connection and test logic. No guest credentials or desktop control are built into Studio.
+
+Configure arguments to match your script. These lists are examples for an adapter with positional arguments. No switch names are assumed.
+
+| Field | Example | Behaviour |
+| --- | --- | --- |
+| Worker check | `[["check","guest A"],["check","guest B"]]` | Each invocation must succeed. Use a single list if the script checks both guests at once. |
+| Simulation | `["simulate"]` | Optional. The script must implement a dry run. Studio calls this action only when you select Simulate dispatch. |
+| Live test | `["run"]` | Optional. The script must run the test, wait for completion and return a nonzero exit code on blocked or failed tests. |
+
+Studio passes each list as literal arguments after **pwsh -NoLogo -NoProfile -NonInteractive -File**. The current directory and STUDIO_TEST_ROOT point at the checkout or candidate worktree. STUDIO_TEST_REVISION is the exact Git commit and STUDIO_TEST_ID identifies the queue entry. The adapter must ensure each guest actually tests that revision. Arguments and test output can be saved in local history. Keep credentials outside the configuration and logs.
+
+Start with **Check workers**, then **Simulate dispatch**. A successful check or simulation says nothing about live game availability. If the VM reports a desktop access denial, investigate the guest session before trying a live launch. Studio does not change guest permissions or start FiveM on its own.
+
+**Queue live VM test** runs the checks and then the live action. With automatic VM testing enabled, regular project and candidate tests must pass first, followed by all worker checks and the live action. Use this option only with a runner that reports final results. Test scheduling, approval and workspace checks still apply. VM jobs are never retried automatically. Inspect remote state before repeating a cancelled, interrupted or failed dispatch.
+
 ## 0.6.17 • Agent controls
 
 Open an agent in Network, Inbox or the Director’s attention list. **Model & reasoning** under the project name lets you choose a model and a supported effort. Select **Automatic** and **Default** to return to automatic allocation. These choices apply to this assignment. During a run the current turn finishes unchanged and the selection applies to the next Studio turn or reply from that panel. ChatGPT manages its own settings for shared turns.

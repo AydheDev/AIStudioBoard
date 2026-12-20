@@ -670,9 +670,35 @@ function knowledge(){
  const notes=data.memory.filter(n=>n.pid===p.id);
  return '<div class="between wrap"><select id="memoryProject">'+projectOptions(p.id)+'</select><div class="row">'+action('note','New note','primary')+action('backups','Backups')+'</div></div><p class="hint">Approved results and owner notes are available to this project’s agents.</p>'+ (notes.map(n=>'<article class="message panel"><div class="between"><b>'+esc(n.source.split(' · ')[0])+'</b><time>'+date(n.created)+'</time></div><p class="text">'+esc(n.body)+'</p></article>').join('')||empty('No notes yet','Add a project rule or accept a completed goal.'));
 }
+function vmSettings(v){
+ const field=(key,name,example)=>'<label>'+name+'<input autocomplete="off" id="'+key+'" placeholder="'+esc(example)+'" value="'+esc(v[key]||'')+'"></label>';
+ return '<details id="vmSettings"><summary>VM testing · PowerShell 7</summary>'+
+  '<p class="sub">Use a trusted local script. It runs as your Windows account in the checkout being tested. Keep passwords and tokens out of these fields.</p>'+
+  field('vmScript','Runner script','C:\\Tools\\Runner.ps1')+
+  field('vmCheck','Worker check arguments','[["-Check","guest1"],["-Check","guest2"]]')+
+  '<p class="sub">Use a JSON list of arguments for each action. For a single check covering all guests, enter one list.</p>'+
+  field('vmSimulate','Simulation arguments (optional)','["-Simulate"]')+
+  field('vmRun','Live test arguments (optional)','["-Run"]')+
+  checkbox('vmAuto','Run live VM tests after successful project tests, including candidates',v.vmAuto)+
+  '<p class="sub">Check workers and simulate from Tests first. Only enable automatic runs when the runner waits for completion and fails on blocked or failed tests.</p></details>';
+}
+function testProject(p){
+ const v=p.settings;
+ const actions=(v.test?btn('check',p.id,'Queue test'):'')+
+  (v.vmScript?btn('workers',p.id,'Check workers')+(v.vmSimulate?btn('simulate',p.id,'Simulate dispatch'):'')+
+    (v.vmRun?btn('dispatch',p.id,'Queue live VM test'):''):'')+
+  btn('configure',p.id,v.vmScript?'Test settings':'Set up tests & VMs','link');
+ return '<div class="message panel"><b>'+esc(p.name)+'</b><p class="sub">'+esc(v.availability)+' · '+esc(v.test||'No project test command')+
+  (v.vmAuto?' · Includes live VM tests':'')+'</p><div class="row wrap">'+actions+'</div></div>';
+}
+function testKind(c){
+ if(!c.command?.startsWith('{'))return '';
+ const name=({workers:'Worker checks',simulate:'Simulation only',dispatch:'Live VM test',automatic:'Project + live VM tests'})[JSON.parse(c.command).mode];
+ return name?' · '+name:'';
+}
 function tests(){
  const connected=chosen().some(p=>p.path);
- return (connected?'':'<p class="hint">Connect a Git repository in project Settings to run local tests.</p>')+'<div class="between"><h2>Test queue</h2>'+action('pilot','Test MCP handoff')+'</div><p class="hint">One validation at a time. Configure availability and a test command in Settings.</p>'+chosen().filter(p=>p.path).map(p=>'<div class="message panel between"><div><b>'+esc(p.name)+'</b><p class="sub">'+esc(p.settings.availability)+' · '+esc(p.settings.test||'No command configured')+'</p></div>'+(p.settings.test?btn('check',p.id,'Queue test'):btn('configure',p.id,'Set up'))+'</div>').join('')+data.checks.filter(c=>pid==='all'||c.pid===pid).map(c=>'<div class="message panel"><div class="between"><b>'+esc(pby(c.pid)?.name)+'</b>'+label(c.status)+'</div>'+(c.task?jobTag(jby(c.task),'Candidate · '+jby(c.task).title):'')+'<p class="text">'+esc(c.details)+'</p>'+(['queued','approval','running'].includes(c.status)?btn('stoptest',c.id,'Cancel'):'')+(c.status==='approval'?btn('runtest',c.id,'Run once'):'')+(['failed','passed','review'].includes(c.status)?btn('analyse',c.id,'Ask a tester'):'')+'</div>').join('');
+ return (connected?'':'<p class="hint">Connect a Git repository in project Settings to run local tests.</p>')+'<div class="between"><h2>Test queue</h2>'+action('pilot','Test MCP handoff')+'</div><p class="hint">One validation at a time. Configure availability and a test command in Settings.</p>'+chosen().filter(p=>p.path).map(testProject).join('')+data.checks.filter(c=>pid==='all'||c.pid===pid).map(c=>'<div class="message panel"><div class="between"><b>'+esc(pby(c.pid)?.name)+testKind(c)+'</b>'+label(c.status)+'</div>'+(c.task?jobTag(jby(c.task),'Candidate · '+jby(c.task).title):'')+'<p class="text">'+esc(c.details)+'</p>'+(['queued','approval','running'].includes(c.status)?btn('stoptest',c.id,'Cancel'):'')+(c.status==='approval'?btn('runtest',c.id,'Run once'):'')+(['failed','passed','review'].includes(c.status)?btn('analyse',c.id,'Ask a tester'):'')+'</div>').join('');
 }
 
 // Reuse rendered Markdown across monitor ticks. Bound both entry count and size.
@@ -719,7 +745,7 @@ function agentFooter(j,c){
  const test=pendingCheck(j);
  if(test){
   const prefs=pby(j.origin).settings;
-  return '<div class="decision"><strong>Run this test on your PC?</strong><p>'+esc(prefs.test||test.details)+'</p><div class="row wrap">'+
+  return '<div class="decision"><strong>Run this test on your PC?</strong><p>'+esc(prefs.test||test.details)+testKind(test)+'</p><div class="row wrap">'+
    (prefs.availability==='reserved'?btn('configure',j.origin,'Change test availability','primary'):btn('runtest',test.id,'Approve & run tests','primary'))+
    btn('seecheck',j.origin,'Open Tests','link')+btn('stoptest',test.id,'Cancel test','link')+'</div></div>';
  }
@@ -907,7 +933,7 @@ function settings(scope='all'){
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
- '<details open><summary>Repository and tests</summary><p class="sub">'+esc(p.path||'Brief-only project')+'</p>'+(p.path?checkbox('writes','Enable implementation in sparse worktrees',v.writes)+'<div class="row"><label>Target branch<input id="gitTarget" placeholder="main" value="'+esc(v.target)+'"></label><label>Editable folders<input id="sparse" placeholder="src, tests" value="'+esc(v.sparse)+'"></label></div><p class="sub">Use @root for top-level files. Separate folders with commas. Edit with approval holds every merge. Review risky changes holds flagged edits. Single specialists can still use automatic merge.</p>'+checkbox('fullTest','Expand to a full checkout for tests (uses extra disk)',v.fullTest)+'<label>Test executable and arguments as a JSON array<input id="test" placeholder=\'["node","--test"]\' value="'+esc(v.test)+'"></label><label>Availability<select id="availability">'+options(['reserved','available','scheduled','request'],v.availability)+'</select></label><div class="row"><label>From<input type="time" required id="start" value="'+v.start+'"></label><label>Until<input type="time" required id="end" value="'+v.end+'"></label>'+num('retries','Retries',v.retries,0,3)+'</div><div class="row days">'+['Su','Mo','Tu','We','Th','Fr','Sa'].map((s,i)=>checkbox('day'+i,s,v.days.includes(i))).join('')+'</div><p class="sub">Tests run as your Windows user, including code changed by the agent. Use trusted projects only.</p>':p.id!=='lab'?action('connect','Connect Git repository','link'):'')+'</details>'+action('reset','Reset project overrides','link'))+
+ '<details open><summary>Repository and tests</summary><p class="sub">'+esc(p.path||'Brief-only project')+'</p>'+(p.path?checkbox('writes','Enable implementation in sparse worktrees',v.writes)+'<div class="row"><label>Target branch<input id="gitTarget" placeholder="main" value="'+esc(v.target)+'"></label><label>Editable folders<input id="sparse" placeholder="src, tests" value="'+esc(v.sparse)+'"></label></div><p class="sub">Use @root for top-level files. Separate folders with commas. Edit with approval holds every merge. Review risky changes holds flagged edits. Single specialists can still use automatic merge.</p>'+checkbox('fullTest','Expand to a full checkout for tests (uses extra disk)',v.fullTest)+'<label>Test executable and arguments as a JSON array<input id="test" placeholder=\'["node","--test"]\' value="'+esc(v.test)+'"></label><label>Availability<select id="availability">'+options(['reserved','available','scheduled','request'],v.availability)+'</select></label><div class="row"><label>From<input type="time" required id="start" value="'+v.start+'"></label><label>Until<input type="time" required id="end" value="'+v.end+'"></label>'+num('retries','Retries',v.retries,0,3)+'</div><div class="row days">'+['Su','Mo','Tu','We','Th','Fr','Sa'].map((s,i)=>checkbox('day'+i,s,v.days.includes(i))).join('')+'</div><p class="sub">Tests run as your Windows user, including code changed by the agent. Use trusted projects only.</p>'+vmSettings(v):p.id!=='lab'?action('connect','Connect Git repository','link'):'')+'</details>'+action('reset','Reset project overrides','link'))+
  '<details><summary>Task and agent overrides</summary>'+data.jobs.filter(j=>(!p||j.origin===p.id)&&['paused','queued','waiting'].includes(j.status)).map(j=>btn('adjust',j.id,esc(j.role+' · '+j.title),'link')).join('')+'<p class="sub">Pause a running task before changing its model.</p></details>',
  'Supervised mode asks before specialists start. All delegated goals need final acceptance. Only implementation tasks may edit files.','Save settings','settings');
  $('scope').onchange=()=>settings(val('scope'));
@@ -980,7 +1006,7 @@ function submitEditor(e){
      Object.assign(v,{background:$('background').checked,notifications:$('notify').checked,columns:val('columns').split(',').map(x=>x.trim())});
      if(startup!==$('startup').checked)rpc('startup',{enabled:$('startup').checked});
    }else{
-     if($('test'))Object.assign(v,{writes:$('writes').checked,target:val('gitTarget').trim(),sparse:val('sparse').trim(),fullTest:$('fullTest').checked,test:val('test').trim(),availability:val('availability'),start:val('start'),end:val('end'),retries:+val('retries'),days:[0,1,2,3,4,5,6].filter(i=>$('day'+i).checked)});
+     if($('test'))Object.assign(v,{vmScript:val('vmScript').trim(),vmCheck:val('vmCheck').trim(),vmRun:val('vmRun').trim(),vmSimulate:val('vmSimulate').trim(),vmAuto:$('vmAuto').checked,writes:$('writes').checked,target:val('gitTarget').trim(),sparse:val('sparse').trim(),fullTest:$('fullTest').checked,test:val('test').trim(),availability:val('availability'),start:val('start'),end:val('end'),retries:+val('retries'),days:[0,1,2,3,4,5,6].filter(i=>$('day'+i).checked)});
      for(const k in v)if(k!=='autonomy'&&JSON.stringify(v[k])===JSON.stringify(data.preferences[k]))delete v[k];
    }
    return rpc('settings',{pid:settingScope,values:v});
@@ -1129,6 +1155,7 @@ document.addEventListener('click',e=>{
    if(b.closest('#fields')&&mode==='new')return startSetup(a.configure,'form');
    return settings(a.configure);
   }
+ for(const vmMode of ['workers','simulate','dispatch'])if(a[vmMode])return rpc('check',{pid:a[vmMode],vmMode});
  if(a.check)return rpc('check',{pid:a.check});
  if(a.stoptest||a.runtest)return rpc('testAction',{id:a.stoptest||a.runtest,action:a.stoptest?'cancel':'run'});
  if(a.relay){

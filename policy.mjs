@@ -4,7 +4,7 @@ import {resolve,join,isAbsolute} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {mkdirSync,existsSync,writeFileSync,readFileSync,readdirSync,unlinkSync,realpathSync} from 'node:fs';
 import {root} from './store.mjs';
-export const defaults={askModel:'',askEffort:'',askAccess:'read',budget:3,limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',target:'',writes:false,fullTest:false,reuse:true};
+export const defaults={askModel:'',askEffort:'',askAccess:'read',budget:3,limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',vmScript:'',vmCheck:'',vmSimulate:'',vmRun:'',vmAuto:false,sparse:'',target:'',writes:false,fullTest:false,reuse:true};
 import {levels,choose,specialistPolicy,routeSpecialist} from './allocation.mjs';
 export {choose};
 export function validate(raw){

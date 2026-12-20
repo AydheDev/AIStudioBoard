@@ -12,6 +12,7 @@ import {session,sessionArgs,failureDetail,conflictText} from './session.mjs';
 import {requestChanges,archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
 import {mayRelay,canHandoff,relayed,sharedChat,desktopTurns} from './shared.mjs';
 import {reopenCandidate,writable,workspace,commitChanges,authorize,gate,integrate,info,message,parseScope} from './integration.mjs';
+import {validateVM} from './vm-tests.mjs';
 import {launcher,killTree} from './checks.mjs';
 import {open,serve,root,active,ok,scratch} from './store.mjs';
 import {settings,revision,choose,requestPolicy,requestAccess,git,pinEffort,adjustAgent,agentPolicy} from './policy.mjs';
@@ -508,8 +509,10 @@ function main(){
         if(!path||!m.values.test||!m.values.target||git(path,['symbolic-ref','--short','HEAD'])!==m.values.target)throw Error('Specify the checked-out branch and test command for this project.');
         parseScope(m.values.sparse);
       }
+      if(m.pid!=='all')validateVM({...prefs.read('all'),...m.values});
+      else if(Object.keys(m.values).some(key=>key.startsWith('vm')))throw Error('VM settings are per project.');
       prefs.put(m.pid,m.values);tests.tick()}
-    else if(m.type==='check')tests.enqueue(m.pid);
+    else if(m.type==='check')tests.enqueue(m.pid,null,null,m.vmMode);
     else if(m.type==='testAction')tests.action(m.id,m.action);
     else if(m.type==='chatEffort'&&j)pinEffort(store,watcher.models(),j,m.effort);
     else if(m.type==='adjust'&&j){
