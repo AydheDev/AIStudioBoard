@@ -5,7 +5,8 @@ import {tmpdir} from 'node:os';
 import {join,dirname,basename} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {open,validatePlan} from './store.mjs';
-import {choose,requestPolicy,defaults,revision,git,inWindow,validate,settings} from './policy.mjs';
+import {specialistPolicy,routeSpecialist} from './allocation.mjs';
+import {adjustAgent,agentPolicy,choose,requestPolicy,defaults,revision,git,inWindow,validate,settings} from './policy.mjs';
 import {workspace,commitChanges,gate,integrate} from './integration.mjs';
 import {editInTree} from './files.mjs';
 import {requestAccess} from './policy.mjs';
@@ -474,4 +475,47 @@ test('Git surfaces the offending line, keeps the staged work and accepts the cor
  const passed={task:id,pid,id:'check',revision:c.commit,status:'passed'};
  assert.equal(gate(j,passed,cfg),'approval');
  assert.equal(integrate(path,j,cfg,passed,true).approval,'owner');
+});
+
+test('agent overrides survive plan expansion, isolate siblings and reject stale or unsupported changes',t=>{
+ const {s}=fixture(t);
+ const catalog=[{id:'main',efforts:['low','medium','high'],effort:'medium',default:true},{id:'lite',efforts:['low','medium'],effort:'low'}];
+ const policy={...defaults,coordination:true,model:'main',effort:'high',access:'read'};
+ const id=s.create('lab','Manager','Plan','Review',null,'director',null,{cap:3,policy:JSON.stringify(policy)});
+ s.q("UPDATE jobs SET status='running' WHERE id=?",id);
+ s.communicate(id,'assign_work',{tasks:plan});
+ s.q("UPDATE jobs SET status='approval' WHERE id=?",id);
+ const cfg=id=>JSON.parse(s.job(id).policy);
+ const set=(id,values,other={})=>{
+  const j=s.job(id);
+  adjustAgent(s,catalog,j,{phase:j.phase,status:j.status,attempt:j.attempt,values,...other},cfg(id));
+ };
+ const first={index:0,role:'Mechanics'},manual={model:'lite',effort:'medium',access:'full'};
+ assert.throws(()=>set(id,manual,{...first,attempt:3}),/changed/);
+ assert.throws(()=>set(id,manual,{...first,role:'Art'}),/specialist/);
+ assert.throws(()=>set(id,{...manual,effort:'high'},first),/effort/);
+ set(id,manual,first);
+ set(id,{model:'',effort:''},first);
+ assert.equal(cfg(id).specialistOverrides.length,0);
+ set(id,manual,first);
+ s.q("UPDATE jobs SET status='running' WHERE id=?",id);
+ const [a,b]=s.expand(id,'Ready',(task,tasks)=>{
+  const p=specialistPolicy(cfg(id),task,tasks);
+  return {...routeSpecialist(catalog,p,task.role),policy:JSON.stringify(p)};
+ });
+ assert.deepEqual([s.job(a).model,s.job(a).effort,cfg(a).access],['lite','medium','read']);
+ assert.equal(cfg(b).model,'');assert.equal(cfg(b).effort,'');assert.ok(!cfg(a).specialistOverrides);
+ assert.throws(()=>set(a,{...manual,model:'missing'}),/available/);
+ set(a,{model:'main',effort:'high',budget:2});
+ assert.deepEqual([s.job(a).model,s.job(a).normalEffort,cfg(a).access],['main','high','read']);
+ s.q("UPDATE jobs SET status='running' WHERE id=?",a);
+ set(a,manual);
+ assert.deepEqual([s.job(a).model,s.job(a).effort],['main','high']);
+ assert.equal(cfg(a).nextChoice.model,'lite');
+ s.q("UPDATE jobs SET status='queued' WHERE id=?",a);
+ set(a,cfg(a).nextChoice);
+ assert.equal(cfg(a).nextChoice,undefined);
+ assert.deepEqual([s.job(a).model,s.job(a).effort,cfg(a).access],['lite','medium','read']);
+ const ask=agentPolicy(policy,{phase:'ask'},manual);
+ assert.deepEqual([ask.askModel,ask.askEffort,ask.access],['lite','medium','read']);
 });

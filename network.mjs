@@ -116,7 +116,7 @@ export function explainWaits(jobs,deps,checks=[]){
   if(j.retryAt)return {who:'chat access',detail:'Another app has this chat. Your request is saved and will retry automatically.'};
   if(['sending','queued','responding'].includes(j.bridge))return {who:'ChatGPT',detail:j.activity||'Waiting for the same conversation in ChatGPT.'};
   const test=checks.find(c=>c.task===j.id&&['approval','queued','running'].includes(c.status));
-  if(test?.status==='approval'||j.activity?.includes('Run once'))return user('Select Run once in Tests to continue.');
+  if(test?.status==='approval'||j.activity?.includes('Run once'))return user('Approve the test here or select Run once in Tests.');
   if(test||/Testing candidate|Waiting for candidate tests|Test queued/.test(j.activity))return {who:'tests',detail:j.activity||'Waiting for the test runner.'};
   const pending=[...(inputs.get(j.id)||[])].map(id=>byId.get(id)).filter(x=>['queued','running','waiting','paused','approval'].includes(x.status));
   const lead=byId.get(j.lead);
@@ -137,7 +137,7 @@ export function explainWaits(jobs,deps,checks=[]){
 // after choosing the current assignment so older goals keep their reporting line.
 export function networkJobs(jobs,links){
  const groups=new Map(),aliases=new Map(),out=[],heads=new Set();
- const priority=j=>({running:5,approval:4,waiting:3,queued:2,paused:1})[j.status]||0;
+ const priority=j=>j.status==='approval'||j.status==='paused'&&j.activity==='Awaiting your approval to start'||j.status==='waiting'&&j.wait?.who==='you'&&!j.wait.ids?6:({running:5,waiting:3,queued:2,paused:1})[j.status]||0;
  const key=(j,id)=>JSON.stringify([j.pid,j.origin||j.pid,id]);
  for(const j of jobs){
   const id=member(j);

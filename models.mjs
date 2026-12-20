@@ -49,6 +49,6 @@ export function catalogForDispatch(){
     else if(m.id===2)finish(modelOptions(m.result));
    }catch{finish()}
   });
-  send({id:1,method:'initialize',params:{clientInfo:{name:'studio_dispatch',version:'0.6.16'},capabilities:{experimentalApi:true}}});
+  send({id:1,method:'initialize',params:{clientInfo:{name:'studio_dispatch',version:'0.6.17'},capabilities:{experimentalApi:true}}});
  });
 }

@@ -14,7 +14,7 @@ import {mayRelay,canHandoff,relayed,sharedChat,desktopTurns} from './shared.mjs'
 import {reopenCandidate,writable,workspace,commitChanges,authorize,gate,integrate,info,message,parseScope} from './integration.mjs';
 import {launcher,killTree} from './checks.mjs';
 import {open,serve,root,active,ok,scratch} from './store.mjs';
-import {settings,revision,choose,validate,requestPolicy,requestAccess,git,pinEffort} from './policy.mjs';
+import {settings,revision,choose,requestPolicy,requestAccess,git,pinEffort,adjustAgent,agentPolicy} from './policy.mjs';
 import {fleet,filedJobs} from './fleet.mjs';
 import {spawn} from 'node:child_process';
 import {randomInt} from 'node:crypto';
@@ -75,7 +75,7 @@ function main(){
     const jobs=all('SELECT * FROM jobs ORDER BY rowid DESC');
     const events=all('SELECT * FROM events ORDER BY seq DESC LIMIT 1200');
     return {projects:projects.map(p=>({...p,economy:history(store,p.id),directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p)&&[undefined,'full'].includes(chatPermission(store,p.id)),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,canHandoff:canHandoff(j)&&chatPermission(store,j.pid)!=='chat',attachments:files.get(j.id),turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
-      preferences:prefs.read('all'),memory:all('SELECT * FROM memory ORDER BY created DESC'),deps:all('SELECT * FROM deps'),receipts:all('SELECT * FROM receipts'),checks:all('SELECT * FROM checks ORDER BY created DESC LIMIT 100')};
+      preferences:prefs.read('all'),memory:all('SELECT * FROM memory ORDER BY created DESC'),deps:all('SELECT * FROM deps'),receipts:all('SELECT * FROM receipts'),checks:all("SELECT * FROM checks WHERE status='approval' OR id IN (SELECT id FROM checks ORDER BY created DESC LIMIT 100) ORDER BY created DESC")};
   };
   const watcher=fleet(store,exe,send);
   let ver=-1,lastChange=-1;
@@ -357,6 +357,10 @@ function main(){
         if(path&&j.revision&&revision(path)!==j.revision){
           q("UPDATE jobs SET status='paused',prior='queued',activity='Project revision changed. Review before resuming.' WHERE id=?",j.id);event(j.id,'warn','Git HEAD changed');continue;
         }
+        if(config(j).nextChoice){
+          adjustAgent(store,watcher.models(),j,{...j,values:config(j).nextChoice},config(j),history(store,j.pid));
+          j=job(j.id);
+        }
         launch(j);counts[j.pid]=(counts[j.pid]||0)+1;
       }catch(e){settle(j.id,'failed',message(e))}
     }
@@ -384,7 +388,7 @@ function main(){
     }else if(j.phase==='director'&&j.plan){
       q("UPDATE jobs SET status='approval',activity='Check saved plan' WHERE id=?",id);
     }else q("UPDATE jobs SET status=coalesce(prior,'queued'),prior=NULL,activity='Resuming',revision=? WHERE id=?",path&&!['chat','full'].includes(config(j).access)?revision(path):null,id);
-    for(const child of store.children(id))resume(child.id);
+    for(const child of store.children(id))if(child.activity!=='Awaiting your approval to start')resume(child.id);
   }
   function handle(m){
     let focus,projectId;
@@ -508,11 +512,9 @@ function main(){
     else if(m.type==='check')tests.enqueue(m.pid);
     else if(m.type==='testAction')tests.action(m.id,m.action);
     else if(m.type==='chatEffort'&&j)pinEffort(store,watcher.models(),j,m.effort);
-    else if(m.type==='adjust'&&j&&['paused','queued','waiting'].includes(j.status)){
-      const updated={...config(j),...validate(m.values)};
-      if(j.phase==='ask')Object.assign(updated,{model:updated.askModel,effort:updated.askEffort,max:'persistent'});
-      const choice=updated.assignment?routeSpecialist(watcher.models(),updated,j.role,history(store,j.pid)):choose(watcher.models(),updated);
-      q('UPDATE jobs SET policy=?,model=?,effort=?,normalEffort=?,pin=NULL,reason=? WHERE id=?',JSON.stringify(updated),choice.model,choice.effort,choice.effort,choice.reason,j.id);
+    else if(m.type==='adjust'&&j){
+      adjustAgent(store,watcher.models(),j,m,config(j),history(store,j.pid));
+      refresh(true);
     }
     else if(m.type==='relay'){prefs.relay(m.id,m.pid,m.body);projectId=m.pid}
     else if(m.type==='remember')prefs.remember(m.pid,m.body);
@@ -541,8 +543,9 @@ function main(){
     else if(m.type==='resume'&&j)tx(()=>resume(j.id));
     else if(m.type==='revise'&&j){
       const changes=j.changes?reopenCandidate(project(j.pid).path,j,m.commit,prefs.read(j.pid)):null;
-      const updated=j.phase==='ask'?{...config(j),...validate({askModel:m.askModel,askEffort:m.askEffort}),model:m.askModel,effort:m.askEffort}:{...config(j),...validate({budget:m.budget}),max:'persistent',effort:''};
-      const plan=choose(watcher.models(),updated,updated.assignment?.complexity||'complex');
+      const updated=agentPolicy(config(j),j,m.values);
+      delete updated.specialistOverrides;
+      const plan=updated.assignment?routeSpecialist(watcher.models(),updated,j.role,history(store,j.pid)):choose(watcher.models(),updated,updated.coordination?'complex':'standard');
       requestChanges(store,j,m,changes,{...plan,policy:JSON.stringify(updated)});
     }
     else if(m.type==='approve'&&j?.status==='approval'){
@@ -551,6 +554,9 @@ function main(){
         if(m.commit!==info(j).commit)throw Error('Review this exact candidate again.');
         finishTest(j,true);
       }else if(j.phase==='director'){
+        // Recheck availability before leaving approval. A missing model must leave the plan editable.
+        const tasks=JSON.parse(j.plan),profile=history(store,j.pid);
+        for(const task of tasks)routeSpecialist(watcher.models(),specialistPolicy(config(j),task,tasks),task.role,profile);
         q("UPDATE jobs SET status='running' WHERE id=?",j.id);expand(j,j.latest);
       }else if(j.phase==='wrap'){
         settle(j.id,'completed','',j.result);event(j.id,'done','Goal accepted by owner');
