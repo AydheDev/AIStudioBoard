@@ -203,6 +203,14 @@ public sealed class StudioWindow : Form
                 if(pairingIssue!=null)Post(new {type="problem",message=pairingIssue});
                 if(!running){Post(new {type="disconnected",message="Check your Node.js installation and restart Studio Board."});return;}
             }
+            if(type=="guestEvidence"){
+                if(Guid.TryParseExact(msg.GetProperty("id").GetString(),"D",out var evidenceId)){
+                    var dir=Path.Combine(Home,"GuesthouseEvidence",evidenceId.ToString("D"));
+                    if(Directory.Exists(dir))Process.Start(new ProcessStartInfo(dir){UseShellExecute=true});
+                    else Post(new {type="problem",message="This evidence folder is no longer available."});
+                }
+                return;
+            }
             if(type is "exportNotes" or "importNotes"){
                 if(pending==null)return;
                 using var board=JsonDocument.Parse(pending);
@@ -270,7 +278,7 @@ public sealed class StudioWindow : Form
                 if(dialog.ShowDialog(this)==DialogResult.OK)Post(new {type="folder",path=dialog.SelectedPath,name=Path.GetFileName(dialog.SelectedPath)});
                 return;
             }
-            if(type is "add" or "pilot" or "new" or "attachment" or "sync" or "cancel" or "move" or "settings" or "directorAccess" or "answerOwner" or "handoffWriter" or "retryWriter" or "cancelWriter" or "recheckGit" or "selectDirector" or "modelLearning" or "workOutcome" or "projectAutonomy" or "projectAccess" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "chatHistory" or "revise"){
+            if(type is "add" or "pilot" or "new" or "attachment" or "sync" or "cancel" or "move" or "settings" or "directorAccess" or "answerOwner" or "handoffWriter" or "retryWriter" or "cancelWriter" or "recheckGit" or "selectDirector" or "modelLearning" or "workOutcome" or "projectAutonomy" or "projectAccess" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "guestList" or "guestBind" or "guestAction" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "chatHistory" or "revise"){
                 if(!running||worker.HasExited)throw new IOException();
                 worker.StandardInput.WriteLine(msg.GetRawText());
             }

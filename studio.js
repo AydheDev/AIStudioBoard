@@ -538,7 +538,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.17';
+ $('notice').textContent='Studio Board  0.6.18';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -682,6 +682,37 @@ function vmSettings(v){
   checkbox('vmAuto','Run live VM tests after successful project tests, including candidates',v.vmAuto)+
   '<p class="sub">Check workers and simulate from Tests first. Only enable automatic runs when the runner waits for completion and fails on blocked or failed tests.</p></details>';
 }
+let guestProject='';
+function chooseGuests(m){
+ const p=pby(m.pid);
+ if(!p||!m.machines)return;
+ const pair=data.guesthouse?.pid===p.id?data.guesthouse:{};
+ guestProject=p.id;
+ const choices=[['','Select a Windows guest'],...m.machines.map(g=>[g.name,g.name+' · '+(g.running?'running':'offline')+(g.allowed?'':' · MCP off')])];
+ popup('Guesthouse · '+p.name,
+  '<p class="sub">Choose the two PublicOrder VMs. Start and sign in to each guest, then enable Allow MCP control in Guesthouse.</p>'+
+  ['A','B'].map(slot=>'<label>Guest '+slot+'<select required id="guest'+slot+'">'+opts(choices,pair[slot])+'</select></label>').join('')+
+  '<label>FiveM server (optional)<input id="guestServer" placeholder="Private IPv4:port" value="'+esc(pair.server||'')+'"></label>'+
+  '<p class="sub">Leave blank to open FiveM Enhanced without joining. Each guest needs its own route to the server.</p>'+
+  checkbox('guestAgents','Allow this project’s agents to launch and test on these guests and receive guest screenshots',pair.agents),
+  'Guest images are stored locally. Agent requests also send the images to the requesting chat. Use dedicated test desktops.','Save pair','guestBind');
+}
+function guestPanel(p){
+ const pair=data.guesthouse;
+ if(!pair)return '<div class="guestSetup">'+btn('guestsetup',p.id,'Connect Guesthouse VMs','link')+'</div>';
+ if(pair.pid!==p.id)return '';
+ return '<section class="guestSetup"><div class="between wrap"><strong>Guesthouse · PublicOrder</strong><div>'+
+  btn('guestsetup',p.id,'Manage pair','link')+btn('guestremove',p.id,'Disconnect','link')+'</div></div>'+
+  '<p class="sub">'+(pair.agents?'Agent control enabled':'Manual controls only')+' · '+esc(pair.server||'Launch without joining')+'</p>'+
+  '<div class="guestGrid">'+['A','B'].map(slot=>{
+   const rows=pair.runs.filter(r=>r.slot===slot&&r.grantId===pair.id),r=rows[0];
+   const busy=r&&['queued','running'].includes(r.status);
+   return '<div><strong>'+slot+' · '+esc(pair[slot])+'</strong><p class="'+(r?.status==='blocked'?'warning':'sub')+'">'+esc(r?r.detail:'Ready to check')+'</p>'+
+    (busy?'':[['capture','Capture'],['launch','Launch FiveM'],['smoke','Test display'],['interact','Tap E']].map(([op,title])=>btn('guestaction',slot+'/'+op,title,op==='launch'?'primary':'clickable')).join(' '))+'</div>';
+  }).join('')+'</div>'+
+  (pair.runs.length?'<details open><summary>Recent guest evidence</summary>'+pair.runs.map(r=>'<div class="between wrap guestLog"><span>'+esc(new Date(r.created).toLocaleTimeString()+' · '+r.guest+' · '+r.action+' · '+r.detail)+'</span>'+
+    (r.frames?btn('guestevidence',r.id,'Open evidence','link'):'')+'</div>').join('')+'</details>':'')+'</section>';
+}
 function testProject(p){
  const v=p.settings;
  const actions=(v.test?btn('check',p.id,'Queue test'):'')+
@@ -689,7 +720,7 @@ function testProject(p){
     (v.vmRun?btn('dispatch',p.id,'Queue live VM test'):''):'')+
   btn('configure',p.id,v.vmScript?'Test settings':'Set up tests & VMs','link');
  return '<div class="message panel"><b>'+esc(p.name)+'</b><p class="sub">'+esc(v.availability)+' · '+esc(v.test||'No project test command')+
-  (v.vmAuto?' · Includes live VM tests':'')+'</p><div class="row wrap">'+actions+'</div></div>';
+  (v.vmAuto?' · Includes live VM tests':'')+'</p><div class="row wrap">'+actions+'</div>'+guestPanel(p)+'</div>';
 }
 function testKind(c){
  if(!c.command?.startsWith('{'))return '';
@@ -929,7 +960,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.17 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.18 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -991,6 +1022,10 @@ function search(){
 }
 function submitEditor(e){
  e.preventDefault();$('submit').disabled=true;
+ if(mode==='guestBind'){
+  if(val('guestA')===val('guestB'))return notify('Choose two different VMs.');
+  return rpc('guestBind',{pid:guestProject,A:val('guestA'),B:val('guestB'),server:val('guestServer').trim(),agents:$('guestAgents').checked});
+ }
  if(mode==='modelLearning')return submitLearning();
  if(mode==='workOutcome')return rpc('workOutcome',{id:editing,pid:jby(editing).origin,extraFixes:+val('manualFixes'),outcome:val('workResult')});
  if(mode==='handoffWriter')return rpc(mode,reviewVersion);
@@ -1156,6 +1191,13 @@ document.addEventListener('click',e=>{
    return settings(a.configure);
   }
  for(const vmMode of ['workers','simulate','dispatch'])if(a[vmMode])return rpc('check',{pid:a[vmMode],vmMode});
+ if(a.guestsetup)return rpc('guestList',{pid:a.guestsetup});
+ if(a.guestremove)return rpc('guestBind',{pid:a.guestremove,remove:true});
+ if(a.guestevidence)return rpc('guestEvidence',{id:a.guestevidence});
+ if(a.guestaction&&data.guesthouse){
+  const [slot,action]=a.guestaction.split('/');
+  return rpc('guestAction',{pid:data.guesthouse.pid,grantId:data.guesthouse.id,slot,action});
+ }
  if(a.check)return rpc('check',{pid:a.check});
  if(a.stoptest||a.runtest)return rpc('testAction',{id:a.stoptest||a.runtest,action:a.stoptest?'cancel':'run'});
  if(a.relay){
@@ -1209,6 +1251,8 @@ $('prefs').innerHTML=icon('settings')+'Settings';$('directorTitle').innerHTML=av
 for(const b of document.querySelectorAll('[data-tab]'))b.innerHTML=icon(b.dataset.tab)+b.textContent;
 window.chrome.webview.addEventListener('message',({data:m})=>{
  try{
+  if(m.type==='guestList')return chooseGuests(m);
+  if(m.type==='guestBind'){if(mode==='guestBind')$('modal').close();render();return}
   if(m.type==='projectAccessFolder'&&changingAccess?.id===m.pid){
    if(m.folder)return rpc('projectAccess',{pid:m.pid,enabled:true,folder:m.folder});
    changingAccess=null;delete $('requestBudget').dataset.key;return render();

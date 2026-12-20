@@ -418,3 +418,9 @@ body.mapFocus #inspect:not(.floating){right:0}
 #inspect .agentSettings{color:var(--accent);padding:3px 0;font-size:12px;text-align:left}
 #inspect .agentSettings:hover{text-decoration:underline}
 #inspect>#replyBox{min-height:0;max-height:52%;overflow:auto}
+
+.guestSetup{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.guestGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:12px;margin:10px 0}
+.guestGrid>div{background:var(--rail);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-wrap:anywhere}
+.guestGrid button{font-size:12px;margin-top:5px}
+.guestLog{border-top:1px solid var(--line);padding:7px 0;font-size:12px;overflow-wrap:anywhere}

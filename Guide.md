@@ -1,4 +1,17 @@
-# Studio Board 0.6.17 for Windows x64
+# Studio Board 0.6.18 for Windows x64
+
+## Guesthouse for PublicOrder
+
+Studio Board runs the Guesthouse connection in the Windows desktop engine. The agent sends a named action through Studio MCP and receives guest images. This feature uses Guesthouse Windows service protocol 2 with per-machine MCP screen support. It requires no PowerShell runner or agent access to the host desktop.
+
+1. Start the two dedicated Windows guests in Guesthouse and sign in. Enable **Allow MCP control** separately for each VM. Keep other desktops and credentials out of view. Prepare FiveM Enhanced and its signed-in accounts in each VM first.
+2. In the linked PublicOrder project, open **Tests → Connect Guesthouse VMs**. Pick different machines for A and B. Optionally enter the server’s private IPv4 and port. A loopback-only host server is unreachable from the guests. This feature changes no network rules.
+3. To delegate testing, enable agent control for this project and save. **Capture** and **Test display** check the selected guest. **Launch FiveM** uses the guest Run dialog with the standard Enhanced path under LocalAppData. It assumes an unlocked guest desktop with a compatible keyboard layout. Check the result before trying again.
+4. Start a new Studio assignment so its tool list includes **publicorder_vm**. Ask it to capture both guests, launch the clients, verify spawn visually, and test requested interactions. A and B can run concurrently. The tool accepts capture, launch, smoke, interact (E), forward, back, left, right, jump and cancel (Escape). Direction actions tap WASD. Give each agent its own slot for a multiplayer test.
+5. **Open evidence** shows the JPEGs and run.json in the local GuesthouseEvidence directory under Studio Board’s data folder. Files remain there until you remove them. Agent-requested images are also sent to the requesting chat. A display check verifies frame updates only. Inspect guest state and gameplay evidence before accepting a milestone.
+6. **Disconnect** revokes the pair and prevents future dispatch. It cannot undo inputs already delivered. Pause at sign-in and permission prompts. If the service or viewer denies access, check the Windows user, Guesthouse version, guest screen helper and machine consent. There is no host desktop fallback.
+
+The pair is local to one project. Agent access is opt-in, unavailable to chat-only turns, and scoped to running Studio assignments. Guesthouse requests cannot pass scripts, addresses, executable paths, clipboard text or host input. The separate optional PowerShell test runner below runs trusted scripts with your account and is never used as a fallback for Guesthouse.
 
 ## VM testing on Windows
 

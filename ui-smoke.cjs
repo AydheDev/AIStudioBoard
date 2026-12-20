@@ -340,6 +340,26 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
   await page.click('#body [data-'+mode+'=project1]');
   assert.ok((await messages()).some(m=>m.type==='check'&&m.vmMode===mode&&m.pid==='project1'));
  }
- console.log('UI smoke passed including agent overrides, approvals and VM controls');
+ await page.click('[data-guestsetup=project1]');
+ assert.equal((await messages()).at(-1).type,'guestList');
+ await page.evaluate(()=>receive({type:'guestList',pid:'project1',machines:['VM one','VM two'].map(name=>({name,running:true,allowed:true}))}));
+ assert.equal(await page.inputValue('#guestA'),'');
+ assert.equal(await page.isChecked('#guestAgents'),false);
+ await page.selectOption('#guestA','VM one');await page.selectOption('#guestB','VM two');
+ await page.check('#guestAgents');await page.click('#submit');
+ const pair=(await messages()).at(-1);
+ assert.ok(pair.type==='guestBind'&&pair.A==='VM one'&&pair.B==='VM two'&&pair.agents);
+ await page.evaluate(pair=>{
+  window.snapshot.guesthouse={...pair,id:'chosen',runs:[]};
+  receive(window.snapshot);receive({type:'guestBind',pid:'project1'});
+ },pair);
+ await page.click('[data-guestaction="B/launch"]');
+ const launch=(await messages()).at(-1);
+ assert.ok(launch.slot==='B'&&launch.action==='launch'&&launch.grantId==='chosen');
+ await page.click('[data-guestaction="A/capture"]');
+ assert.equal((await messages()).at(-1).slot,'A');
+ await page.click('[data-guestremove=project1]');
+ assert.equal((await messages()).at(-1).remove,true);
+ console.log('UI smoke passed including agent overrides, approvals and Guesthouse VM controls');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
