@@ -1,5 +1,5 @@
 # Run after testing and pushing the release commit. Requires an authenticated GitHub CLI.
-param([string]$Build="$PSScriptRoot\publish")
+param([string]$Build="$PSScriptRoot\publish",[string]$ReleaseNotes='')
 $ErrorActionPreference='Stop'
 $repo='AydheDev/AIStudioBoard'
 $version=(Get-Content "$PSScriptRoot/package.json" -Raw|ConvertFrom-Json).version
@@ -41,6 +41,7 @@ Online setup SHA-256 **$onlineHash**
 
 Offline setup SHA-256 **$setupHash**
 "@
+if($ReleaseNotes.Trim()){$notes=$ReleaseNotes.Trim()+"`n`n"+$notes}
 $files=@($setup.FullName,$binary.FullName,$manifest.FullName,$online.FullName,$proof.FullName)
 gh release create $tag @files --repo $repo --target $head --title "Studio Board $version" --notes $notes --latest
 if($LASTEXITCODE){throw 'Release creation failed. Check GitHub for a partial draft before retrying.'}
