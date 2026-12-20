@@ -114,7 +114,7 @@ test('Studio host brokers isolated A and B requests for active opted-in agents a
  const b=tools.publicorder_vm({slot:'B',action:'capture'});
  const duplicate=await tools.publicorder_vm({slot:'A',action:'launch'});
  assert.match(duplicate.content[0].text,/busy/);
- assert.equal(requests.length,0);
+ assert.deepEqual(requests.map(x=>x.ask),['status','status']);
  worker.tick();
  const [ra,rb]=await Promise.all([a,b]);
  assert.equal(ra.content.length,3);assert.equal(rb.content.length,2);
@@ -132,11 +132,11 @@ test('Guesthouse queued actions expire on disconnect or restart without replay',
  await bind(true);register();
  const pending=tools.publicorder_vm({slot:'A',action:'launch'});
  await worker.bind({pid,remove:true});worker.tick();
- assert.ok((await pending).isError);assert.equal(requests.length,0);
+ assert.ok((await pending).isError);assert.deepEqual(requests.map(x=>x.ask),['status']);
  await bind(true);register();
  const next=tools.publicorder_vm({slot:'A',action:'launch'});
  guestWorker(s,root,()=>true).close();
- assert.ok((await next).isError);worker.tick();assert.equal(requests.length,0);
+ assert.ok((await next).isError);worker.tick();assert.deepEqual(requests.map(x=>x.ask),['status','status']);
 });
 
 test('Guesthouse MCP crosses the agent process boundary and returns only the requested guest evidence',{timeout:25000},async t=>{
