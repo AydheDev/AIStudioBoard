@@ -13,7 +13,7 @@ export function dispatch(s,j,brief){
   if(!current?.saved||!current.thread||current.phase!=='route'||!['running','queued','waiting'].includes(current.status)||s.children(j.id).length)
    throw Error('This goal has already moved on.');
   const id=s.create(j.pid,'Project manager',j.title,brief.slice(0,5000),null,'director',null,{
-   lead:j.id,cap:j.cap,policy:j.policy,priority:j.priority,model:j.model,
+   lead:j.id,cap:j.cap,policy:j.policy&&JSON.stringify({...JSON.parse(j.policy),nextChoice:undefined}),priority:j.priority,model:j.model,
    effort:j.normalEffort||j.effort,reason:j.reason,revision:j.revision
   });
   const pending=guidance(s,j.id);

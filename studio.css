@@ -409,3 +409,12 @@ body.mapFocus #inspect:not(.floating){right:0}
 .costRow strong{color:var(--accent);font-variant-numeric:tabular-nums}
 .costInputs{border-top:1px solid var(--line);margin:12px 0;padding-top:10px;font-size:13px}
 .costInputs label{margin-top:4px}
+
+/* Keep decisions outside the scrolling conversation, including in floating windows. */
+#inspect>.threadBar{flex:none}
+#inspect>.decision{flex:none;max-height:45%;overflow:auto}
+#inspect>.resultAction{padding:9px 18px}
+.resultAction small{display:block;color:var(--muted);margin-top:4px}
+#inspect .agentSettings{color:var(--accent);padding:3px 0;font-size:12px;text-align:left}
+#inspect .agentSettings:hover{text-decoration:underline}
+#inspect>#replyBox{min-height:0;max-height:52%;overflow:auto}

@@ -17,7 +17,11 @@ export function specialistPolicy(policy,task,tasks){
   complexity:task.complexity||'standard',model:task.model,effort:task.effort,
   inputs:task.dependsOn?.length||0,consumers,focus:task.focus,risk:task.risk
  };
- return {...policy,coordination:false,assignment};
+ // The manager's own selection must never force the whole team onto one model.
+ const {specialistOverrides=[],nextChoice,model,effort,...shared}=policy;
+ const manual=specialistOverrides.find(x=>x.index===number-1&&x.role===task.role);
+ return {...shared,coordination:false,assignment,model:manual?.model||'',effort:manual?.effort||'',
+  ...(manual?{max:'persistent'}:{})};
 }
 
 const sol=/(?:^|-)sol(?:-|$)/i,astra=/(?:^|-)astra(?:-|$)/i;

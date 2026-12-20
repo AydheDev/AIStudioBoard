@@ -1,4 +1,12 @@
-# Studio Board 0.6.16 for Windows x64
+# Studio Board 0.6.17 for Windows x64
+
+## 0.6.17 • Agent controls
+
+Open an agent in Network, Inbox or the Director’s attention list. **Model & reasoning** under the project name lets you choose a model and a supported effort. Select **Automatic** and **Default** to return to automatic allocation. These choices apply to this assignment. During a run the current turn finishes unchanged and the selection applies to the next Studio turn or reply from that panel. ChatGPT manages its own settings for shared turns.
+
+For supervised delegation, open **Review plan** and change each specialist independently before **Approve plan**. An agent waiting for individual permission has **Approve & start**. If a candidate needs tests, **Approve & run tests** authorizes the configured test on this PC. **Review & approve merge** opens the patch before you confirm the exact commit. **Accept goal** accepts the final report.
+
+On a completed specialist assignment, **Accept result** records the result as usable. Use **Rate result** to change feedback or add corrections. The team can continue automatically. This feedback never approves file changes, skips tests or clears a failed assignment.
 
 ## 0.6.16 • Learning from specialist work
 

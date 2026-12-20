@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdirSync,existsSync,writeFileSync,readFileSync,readdirSync,unlinkSync,realpathSync} from 'node:fs';
 import {root} from './store.mjs';
 export const defaults={askModel:'',askEffort:'',askAccess:'read',budget:3,limit:2,cap:3,minutes:10,autonomy:'semi',model:'',effort:'',max:'high',retries:1,retention:12,columns:['Queue','Working','Review','Done'],background:false,notifications:true,availability:'reserved',start:'22:00',end:'06:00',days:[0,1,2,3,4,5,6],test:'',sparse:'',target:'',writes:false,fullTest:false,reuse:true};
-import {levels,choose} from './allocation.mjs';
+import {levels,choose,specialistPolicy,routeSpecialist} from './allocation.mjs';
 export {choose};
 export function validate(raw){
  const r={};
@@ -130,4 +130,38 @@ export function pinEffort(store,catalog,j,value){
  const key=j.thread||null;
  store.q("UPDATE jobs SET pin=?,normalEffort=coalesce(normalEffort,effort),effort=CASE WHEN status IN ('waiting','queued','paused') THEN coalesce(?,normalEffort,effort) ELSE effort END WHERE pid=? AND (id=? OR thread=?)",value||null,value||null,j.pid,j.id,key);
  store.event(j.id,'effort','Chat reasoning · '+(value||'automatic')+' · next turn');
+}
+
+// Keep this command deliberately separate from access, workspace and project settings.
+export function agentPolicy(policy,j,raw){
+ const {nextChoice,...rest}=policy;
+ const change=validate({model:raw.model,effort:raw.effort,budget:raw.budget??policy.budget??3});
+ return {...rest,...change,max:'persistent',...(j.phase==='ask'?{askModel:change.model,askEffort:change.effort}:{})};
+}
+export function adjustAgent(s,catalog,j,m,policy,profile){
+ if(!j||j.archived||j.attempt!==m.attempt||j.phase!==m.phase||j.status!==m.status||
+  ['desktop','sending','queued','responding','goalReview'].includes(j.bridge))throw Error('Assignment changed. Reopen model settings.');
+ const {model,effort}=validate({model:m.values.model,effort:m.values.effort});
+ if(m.index!==undefined){
+  if(j.phase!=='director'||j.status!=='approval'||!Number.isInteger(m.index))throw Error('Review the current plan.');
+  const tasks=JSON.parse(j.plan),task=tasks[m.index];
+  if(!task||task.role!==m.role)throw Error('Review the current specialist.');
+  const list=(policy.specialistOverrides||[]).filter(x=>x.index!==m.index);
+  if(model||effort)list.push({index:m.index,role:task.role,model,effort});
+  const updated={...policy,specialistOverrides:list};
+  const target=specialistPolicy(updated,task,tasks);
+  routeSpecialist(catalog,target,task.role,profile);
+  s.q('UPDATE jobs SET policy=? WHERE id=?',JSON.stringify(updated),j.id);
+  return;
+ }
+ const updated=agentPolicy(policy,j,m.values);
+ const choice=updated.assignment?routeSpecialist(catalog,updated,j.role,profile):choose(catalog,updated,updated.coordination?'complex':'standard');
+ if(['queued','waiting','paused'].includes(j.status)&&JSON.parse(j.changes||'null')?.stage!=='testing'){
+  s.q('UPDATE jobs SET policy=?,model=?,effort=?,normalEffort=?,pin=NULL,reason=? WHERE id=?',JSON.stringify(updated),choice.model,choice.effort,choice.effort,choice.reason,j.id);
+ }else{
+  // Keep the original model and usage paired for work already in progress or measured.
+  if(!['running','waiting','approval'].includes(j.status)&&!j.saved)throw Error('No saved agent chat.');
+  const nextChoice={model,effort,budget:updated.budget,max:updated.max};
+  s.q('UPDATE jobs SET policy=? WHERE id=?',JSON.stringify({...policy,nextChoice}),j.id);
+ }
 }

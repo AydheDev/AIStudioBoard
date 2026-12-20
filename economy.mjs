@@ -15,7 +15,7 @@ export function saveEconomy(s,pid,{enabled,trials,rates}){
  s.q('INSERT OR REPLACE INTO settings(name,value) VALUES(?,?)','economy:'+pid,JSON.stringify({enabled,trials,rates}));
 }
 export function saveOutcome(s,j,{pid,extraFixes,outcome}){
- if(!j||j.pid!==pid||!(j.phase==='worker'||j.apiMember)||!['completed','review','failed','passed'].includes(j.status)||
+ if(!j||j.pid!==pid||!(j.phase==='worker'||j.phase==='custom'||j.apiMember)||!['completed','review','failed','passed'].includes(j.status)||
   !['auto','usable','unusable','exclude'].includes(outcome)||!Number.isInteger(extraFixes)||extraFixes<0||extraFixes>99)throw Error('Select a finished specialist assignment and enter 0–99 additional fixes.');
  s.q('UPDATE jobs SET extraFixes=?,outcome=? WHERE id=?',extraFixes,outcome,j.id);
 }
