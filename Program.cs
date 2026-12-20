@@ -24,6 +24,26 @@ public sealed class StudioWindow : Form
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int value,int size);
     [STAThread] static void Main(string[] args)
     {
+        // Isolated NSIS verification installs have no shortcuts or update channel.
+        // Exercise the actual embedded engine and private runtimes without opening
+        // a window, activating the installed instance or touching its profile.
+        if(args.Length==2 && args[0]=="--verify-guest-engine" && Guid.TryParseExact(args[1],"D",out var testId)
+           && File.Exists(Path.Combine(AppContext.BaseDirectory,"isolated-test.marker"))){
+            var profile=Path.Combine(Path.GetTempPath(),"studio-acceptance-"+testId.ToString("D"));
+            Directory.CreateDirectory(profile);
+            var start=EngineStart(profile);
+            using var engine=Process.Start(start)!;
+            var output=engine.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput());
+            var errors=engine.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError());
+            _=Task.Run(async () => {
+                try{await Console.OpenStandardInput().CopyToAsync(engine.StandardInput.BaseStream);}
+                finally{engine.StandardInput.Close();}
+            });
+            engine.WaitForExit();
+            Task.WaitAll(output,errors);
+            Environment.ExitCode=engine.ExitCode;
+            return;
+        }
         if(args.FirstOrDefault()=="--install-release"){AutoUpdate.Install(args);return;}
         using var owned = new Mutex(true,@"Local\StudioBoard.Desktop.v2",out bool first);
         using var focus = new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\StudioBoard.Desktop.v2.Show");
@@ -125,20 +145,24 @@ public sealed class StudioWindow : Form
         }
         throw new FileNotFoundException("Install Node.js 24 or later to use the local agent connection.");
     }
-    void StartEngine()
+    static ProcessStartInfo EngineStart(string profile)
     {
-        string path=Path.Combine(Home,"engine.cjs");
+        string path=Path.Combine(profile,"engine.cjs");
         using(var script=Resource("engine.cjs"))
         using(var file=File.Create(path+".tmp"))script.CopyTo(file);
         File.Move(path+".tmp",path,true);
         var start=new ProcessStartInfo(NodePath()){
-            UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Home,RedirectStandardInput=true,RedirectStandardOutput=true,
+            UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=profile,RedirectStandardInput=true,RedirectStandardOutput=true,
             RedirectStandardError=true,StandardInputEncoding=new UTF8Encoding(false),StandardOutputEncoding=Encoding.UTF8
         };
         start.ArgumentList.Add(path);
-        start.Environment["STUDIO_BOARD_DATA"]=Home;
+        start.Environment["STUDIO_BOARD_DATA"]=profile;
         start.Environment["STUDIO_BOARD_CLI"]=Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!,"runtime","codex","bin","codex.exe");
-        worker.StartInfo=start;
+        return start;
+    }
+    void StartEngine()
+    {
+        worker.StartInfo=EngineStart(Home);
         worker.EnableRaisingEvents=true;
         worker.OutputDataReceived+=(_,e)=>{if(e.Data!=null&&!exiting&&!IsDisposed)BeginInvoke(()=>Receive(e.Data));};
         worker.ErrorDataReceived+=(_,_)=>{};
@@ -278,7 +302,7 @@ public sealed class StudioWindow : Form
                 if(dialog.ShowDialog(this)==DialogResult.OK)Post(new {type="folder",path=dialog.SelectedPath,name=Path.GetFileName(dialog.SelectedPath)});
                 return;
             }
-            if(type is "add" or "pilot" or "new" or "attachment" or "sync" or "cancel" or "move" or "settings" or "directorAccess" or "answerOwner" or "handoffWriter" or "retryWriter" or "cancelWriter" or "recheckGit" or "selectDirector" or "modelLearning" or "workOutcome" or "projectAutonomy" or "projectAccess" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "guestList" or "guestBind" or "guestAction" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "chatHistory" or "revise"){
+            if(type is "add" or "pilot" or "new" or "attachment" or "sync" or "cancel" or "move" or "settings" or "directorAccess" or "answerOwner" or "handoffWriter" or "retryWriter" or "cancelWriter" or "recheckGit" or "selectDirector" or "modelLearning" or "workOutcome" or "projectAutonomy" or "projectAccess" or "gitPermissions" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "guestList" or "guestBind" or "guestAction" or "guestAcceptance" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "chatHistory" or "revise"){
                 if(!running||worker.HasExited)throw new IOException();
                 worker.StandardInput.WriteLine(msg.GetRawText());
             }

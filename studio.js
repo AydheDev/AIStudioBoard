@@ -538,7 +538,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.18';
+ $('notice').textContent='Studio Board  0.6.19';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -616,14 +616,16 @@ function rateWork(j){
 }
 function renderProjectSettings(box){
  const projects=chosen();
- const key=JSON.stringify(projects.map(p=>[p.id,p.name,p.fullAccess,p.path,p.settings,p.economy]));
+ const key=JSON.stringify(projects.map(p=>[p.id,p.name,p.fullAccess,p.path,p.settings,p.economy,p.gitPermissions]));
  if(box.querySelector('.projectSettings')?.dataset.key===key)return;
  const focused=document.activeElement?.dataset.autonomy;
  box.innerHTML='<section class="projectSettings">'+projects.map(p=>
   '<article class="panel"><div class="between wrap"><h2>'+esc(p.name)+'</h2>'+btn('configure',p.id,'More settings '+icon('settings',15),'link')+'</div>'+
   autonomyLine('autonomy-'+p.id,p.settings.autonomy,p.id)+
   '<div class="projectDefaults"><span>Team defaults</span><strong>'+esc(budgetNames[p.settings.budget||3])+' · Up to '+p.settings.cap+' specialists</strong></div>'+
-  '<div class="projectDefaults"><span>Workspace</span><strong>'+esc(p.fullAccess?'Full access':p.path?'Git connected':'Briefs only')+'</strong></div>'+learningCard(p)+'</article>'
+  '<div class="projectDefaults"><span>Workspace</span><strong>'+esc(p.fullAccess?'Full access':p.path?'Git connected':'Briefs only')+'</strong></div>'+
+  (p.fullAccess?'<div class="projectDefaults"><span>Git access</span><strong>'+[p.gitPermissions?.branches?'Create branches':'',p.gitPermissions?.commits?'Commit files':'',p.gitPermissions?.push?'Push to origin':''].filter(Boolean).join(' · ')+
+    '</strong>'+btn('gitsettings',p.id,'Git permissions','link')+'</div>':'')+learningCard(p)+'</article>'
  ).join('')+'</section>';
  box.querySelector('.projectSettings').dataset.key=key;
  if(focused)$('autonomy-'+focused)?.focus({preventScroll:true});
@@ -682,35 +684,62 @@ function vmSettings(v){
   checkbox('vmAuto','Run live VM tests after successful project tests, including candidates',v.vmAuto)+
   '<p class="sub">Check workers and simulate from Tests first. Only enable automatic runs when the runner waits for completion and fails on blocked or failed tests.</p></details>';
 }
+let gitDialog;
+function showGitAccess(m){
+ const p=pby(m.pid);
+ if(m.saved){if(mode==='gitPermissions')$('modal').close();render();return}
+ if(!p?.fullAccess)return;
+ gitDialog={pid:p.id,folder:p.path,origin:m.origin};
+ popup('Git permissions · '+p.name,
+  '<p class="sub">Full access assignments only. These permissions apply to future turns in this checkout.</p>'+
+  checkbox('gitBranches','Create a branch and optionally switch to it',p.gitPermissions?.branches)+
+  checkbox('gitCommits','Commit selected project files on the current branch',p.gitPermissions?.commits)+
+  (m.origin?checkbox('gitPush','Push the current branch to this GitHub origin',p.gitPermissions?.push&&p.gitPermissions.origin===m.origin)+'<p>'+esc(m.origin)+'</p><label>Saved GitHub username (optional)<input id="gitAccount" maxlength="39" autocomplete="off" value="'+esc(p.gitPermissions?.origin===m.origin?p.gitPermissions.account??'':m.origin.split('/')[3])+'"></label>':'<p>Push needs one HTTPS GitHub origin without embedded credentials.</p>'),
+  'Uses the existing Git credential manager. No force push, deletion or general internet access.','Save permissions','gitPermissions');
+}
 let guestProject='';
+const guestPair=pid=>data.guesthouse?.find?.(g=>g.pid===pid);
+const guestOptions={agents:'Allow project agents to use Guesthouse',observe:'Allow guest screenshots in assignment chats',automate:'Allow guest input and automated tests',power:'Allow start and graceful shutdown',workers:'Enable the installed PublicOrder worker kit',privateServer:'Allow the private server and relay',savedLogin:'Allow the enrolled Rockstar sign-in helper'};
 function chooseGuests(m){
  const p=pby(m.pid);
  if(!p||!m.machines)return;
- const pair=data.guesthouse?.pid===p.id?data.guesthouse:{};
+ const pair=guestPair(p.id)||{};
  guestProject=p.id;
  const choices=[['','Select a Windows guest'],...m.machines.map(g=>[g.name,g.name+' · '+(g.running?'running':'offline')+(g.allowed?'':' · MCP off')])];
+ const po=p.name==='GTAV_PublicOrder';
  popup('Guesthouse · '+p.name,
-  '<p class="sub">Choose the two PublicOrder VMs. Start and sign in to each guest, then enable Allow MCP control in Guesthouse.</p>'+
-  ['A','B'].map(slot=>'<label>Guest '+slot+'<select required id="guest'+slot+'">'+opts(choices,pair[slot])+'</select></label>').join('')+
-  '<label>FiveM server (optional)<input id="guestServer" placeholder="Private IPv4:port" value="'+esc(pair.server||'')+'"></label>'+
-  '<p class="sub">Leave blank to open FiveM Enhanced without joining. Each guest needs its own route to the server.</p>'+
-  checkbox('guestAgents','Allow this project’s agents to launch and test on these guests and receive guest screenshots',pair.agents),
-  'Guest images are stored locally. Agent requests also send the images to the requesting chat. Use dedicated test desktops.','Save pair','guestBind');
+  '<p class="sub">Only these guests are available to assignments. Enable local MCP on dedicated VMs. A guest viewer pauses input and capture.</p>'+
+  ['A','B'].map((slot,i)=>'<label>Guest '+slot+'<select required id="guest'+slot+'">'+opts(choices,pair[slot]||(po?'FiveM-Tiny11-0'+(i+1):''))+'</select></label>').join('')+
+  '<label>Approved procedure<select id="guestProfile">'+opts([['observe','Observation only'],['guest','Guest controls · optional pinned app'],['publicorder','PublicOrder · Agent and FiveM Enhanced']],pair.profile||(po?'publicorder':'observe'))+'</select></label>'+
+  '<label>Guest controls only · same pinned app on both test taskbars<select id="guestPin">'+opts([['0','No launcher'],...Array.from({length:9},(_,i)=>[String(i+1),'Windows + '+(i+1)])],String(pair.pin||0))+'</select></label>'+
+  Object.entries(guestOptions).map(([key,title])=>checkbox('guest_'+key,title,pair[key])).join('')+
+  '<div class="row">'+num('guestLimit','Client limit',pair.limit||4,1,4)+num('guestTimeout','Timeout (s)',pair.timeout||180,30,240)+num('guestDays','Evidence (days)',pair.retention||7,1,30)+'</div>'+
+  '<label>Missing target<select id="guestRecovery">'+opts([['pause','Pause'],['recheck','Recheck once without replaying input']],pair.recovery)+'</select></label>',
+  'These grants are independent of file edits and shell access. They do not enable general internet access or publishing. Chat history and private kit reports have separate retention.','Save and enable','guestBind');
+ const profile=$('guestProfile');
+ const showOptions=()=>{
+  for(const id of ['guest_workers','guest_privateServer','guest_savedLogin','guestLimit'])$(id).closest('label').style.display=profile.value==='publicorder'?'':'none';
+  $('guestPin').closest('label').style.display=profile.value==='guest'?'':'none';
+  $('guest_automate').closest('label').style.display=profile.value==='observe'?'none':'';
+ };
+ profile.onchange=showOptions;
+ showOptions();
 }
 function guestPanel(p){
- const pair=data.guesthouse;
+ const pair=guestPair(p.id);
  if(!pair)return '<div class="guestSetup">'+btn('guestsetup',p.id,'Connect Guesthouse VMs','link')+'</div>';
- if(pair.pid!==p.id)return '';
- return '<section class="guestSetup"><div class="between wrap"><strong>Guesthouse · PublicOrder</strong><div>'+
-  btn('guestsetup',p.id,'Manage pair','link')+btn('guestremove',p.id,'Disconnect','link')+'</div></div>'+
-  '<p class="sub">'+(pair.agents?'Agent control enabled':'Manual controls only')+' · '+esc(pair.server||'Launch without joining')+'</p>'+
+ return '<section class="guestSetup"><div class="between wrap"><strong>Guesthouse · '+esc(pair.profile)+'</strong><div>'+
+  (pair.paused?'':btn('gueststop',p.id,'Stop control','danger'))+btn('guestsetup',p.id,'Manage pair','link')+btn('guestremove',p.id,'Disconnect','link')+'</div></div>'+
+  '<p class="sub">'+(pair.paused?'Paused · save the pair to resume':pair.agents?'Agent tools enabled':'Manual only')+' · '+(pair.profile==='publicorder'?(pair.privateServer?'Private relay enabled':'Private relay disabled')+' · '+pair.limit+' client limit':pair.pin?'Pinned app '+pair.pin:'No launcher')+'</p>'+
+  (pair.profile==='publicorder'&&!pair.paused? '<div class="row">'+btn('guestacceptance',p.id,'Run four-client test','primary')+'<small>Delegates one QA assignment · up to 30 min per turn · uses Codex allowance</small></div>':'')+
   '<div class="guestGrid">'+['A','B'].map(slot=>{
-   const rows=pair.runs.filter(r=>r.slot===slot&&r.grantId===pair.id),r=rows[0];
-   const busy=r&&['queued','running'].includes(r.status);
-   return '<div><strong>'+slot+' · '+esc(pair[slot])+'</strong><p class="'+(r?.status==='blocked'?'warning':'sub')+'">'+esc(r?r.detail:'Ready to check')+'</p>'+
-    (busy?'':[['capture','Capture'],['launch','Launch FiveM'],['smoke','Test display'],['interact','Tap E']].map(([op,title])=>btn('guestaction',slot+'/'+op,title,op==='launch'?'primary':'clickable')).join(' '))+'</div>';
+   const r=pair.runs.find(r=>r.slot===slot&&r.grantId===pair.id);
+   const lease=pair.leases.find(l=>l.guest===pair[slot]);
+   const controls=[...(pair.observe?[['capture','Capture'],['smoke','Test display']]:[]),...(pair.power?[['start','Start'],['stop','Shut down']]:[])];
+   return '<div><strong>'+slot+' · '+esc(pair[slot])+'</strong><p class="'+(r?.status==='blocked'?'warning':'sub')+'">'+esc(lease?'Controlled by '+(jby(lease.job)?.role||'operator'):r?r.detail:'Ready to check')+'</p>'+
+    (pair.paused||lease?'':controls.map(([op,title])=>btn('guestaction',p.id+'/'+slot+'/'+op,title)).join(' '))+'</div>';
   }).join('')+'</div>'+
-  (pair.runs.length?'<details open><summary>Recent guest evidence</summary>'+pair.runs.map(r=>'<div class="between wrap guestLog"><span>'+esc(new Date(r.created).toLocaleTimeString()+' · '+r.guest+' · '+r.action+' · '+r.detail)+'</span>'+
+  (pair.runs.length?'<details><summary>Recent guest evidence</summary>'+pair.runs.map(r=>'<div class="between wrap guestLog"><span>'+esc(new Date(r.created).toLocaleTimeString()+' · '+r.guest+' · '+r.action+' · '+r.detail)+'</span>'+
     (r.frames?btn('guestevidence',r.id,'Open evidence','link'):'')+'</div>').join('')+'</details>':'')+'</section>';
 }
 function testProject(p){
@@ -960,7 +989,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.18 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.19 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -1022,9 +1051,10 @@ function search(){
 }
 function submitEditor(e){
  e.preventDefault();$('submit').disabled=true;
+ if(mode==='gitPermissions')return rpc('gitPermissions',{...gitDialog,save:true,branches:$('gitBranches').checked,commits:$('gitCommits').checked,push:!!$('gitPush')?.checked,account:$('gitAccount')?.value.trim()||''});
  if(mode==='guestBind'){
   if(val('guestA')===val('guestB'))return notify('Choose two different VMs.');
-  return rpc('guestBind',{pid:guestProject,A:val('guestA'),B:val('guestB'),server:val('guestServer').trim(),agents:$('guestAgents').checked});
+  return rpc('guestBind',{pid:guestProject,A:val('guestA'),B:val('guestB'),profile:val('guestProfile'),pin:+val('guestPin'),limit:+val('guestLimit'),timeout:+val('guestTimeout'),retention:+val('guestDays'),recovery:val('guestRecovery'),...Object.fromEntries(Object.keys(guestOptions).map(k=>[k,$('guest_'+k).checked]))});
  }
  if(mode==='modelLearning')return submitLearning();
  if(mode==='workOutcome')return rpc('workOutcome',{id:editing,pid:jby(editing).origin,extraFixes:+val('manualFixes'),outcome:val('workResult')});
@@ -1191,12 +1221,15 @@ document.addEventListener('click',e=>{
    return settings(a.configure);
   }
  for(const vmMode of ['workers','simulate','dispatch'])if(a[vmMode])return rpc('check',{pid:a[vmMode],vmMode});
+ if(a.gitsettings)return rpc('gitPermissions',{pid:a.gitsettings});
  if(a.guestsetup)return rpc('guestList',{pid:a.guestsetup});
+ if(a.guestacceptance)return rpc('guestAcceptance',{pid:a.guestacceptance,grantId:guestPair(a.guestacceptance).id});
+ if(a.gueststop)return rpc('guestBind',{pid:a.gueststop,stop:true});
  if(a.guestremove)return rpc('guestBind',{pid:a.guestremove,remove:true});
  if(a.guestevidence)return rpc('guestEvidence',{id:a.guestevidence});
  if(a.guestaction&&data.guesthouse){
-  const [slot,action]=a.guestaction.split('/');
-  return rpc('guestAction',{pid:data.guesthouse.pid,grantId:data.guesthouse.id,slot,action});
+  const [pid,slot,action]=a.guestaction.split('/');
+  return rpc('guestAction',{pid,grantId:guestPair(pid).id,slot,action});
  }
  if(a.check)return rpc('check',{pid:a.check});
  if(a.stoptest||a.runtest)return rpc('testAction',{id:a.stoptest||a.runtest,action:a.stoptest?'cancel':'run'});
@@ -1252,6 +1285,7 @@ for(const b of document.querySelectorAll('[data-tab]'))b.innerHTML=icon(b.datase
 window.chrome.webview.addEventListener('message',({data:m})=>{
  try{
   if(m.type==='guestList')return chooseGuests(m);
+  if(m.type==='gitPermissions')return showGitAccess(m);
   if(m.type==='guestBind'){if(mode==='guestBind')$('modal').close();render();return}
   if(m.type==='projectAccessFolder'&&changingAccess?.id===m.pid){
    if(m.folder)return rpc('projectAccess',{pid:m.pid,enabled:true,folder:m.folder});

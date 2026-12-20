@@ -1,157 +1,189 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Duplex} from 'node:stream';
-import {createServer,createConnection} from 'node:net';
-import {once} from 'node:events';
-import {randomUUID} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {open} from './store.mjs';
-import {guesthouse,servicePipe,validatePair} from './guesthouse.mjs';
-import {agentGuests,registerGuestTool,guestWorker} from './guest-queue.mjs';
+import {guesthouse,validatePair} from './guesthouse.mjs';
+import {agentGuests,registerGuestTool,guestWorker,pair} from './guest-queue.mjs';
+import {names,validateWorkers,powershell,summarize} from './publicorder.mjs';
+import {classify} from './guest-screen.mjs';
 
-const binding={A:'Public A',B:'Public B',server:'192.168.7.1:30120'};
-const guests=['Public A','Public B','Other'].map(name=>({name,system:'windows',set_up:true,allow_mcp:true,state:'running'}));
-const pipe=n=>servicePipe+'-mcp-'+String(n).padStart(16,'0');
-function fake(options={}){
- const requests=[];
- let frame=0;
- function handle(path,r){
-  requests.push({path,...r});
-  if(path===servicePipe){
-   assert.equal(r.protocol,2);
-   if(r.ask==='status')return {answer:'status',protocol:options.version??2,machines:options.guests||guests};
-   assert.equal(r.ask,'mcp_screen');
-   if(options.deny)return {answer:'refused',reason:'Access denied'};
-   return {answer:'mcp_screen',pipe:options.pipe??pipe(r.name==='Public A'?1:2)};
-  }
-  const reply={id:r.id,ok:true};
-  if(r.op==='status')return {...reply,connected:true,linux:false,has_helper:!options.noHelper,width:800,height:600};
-  if(r.op==='screenshot')return {...reply,width:800,height:600,frame_number:options.frozen?1:++frame,data:Buffer.from([255,216,1,2,255,217]).toString('base64')};
-  assert.equal(r.op,'input');
-  return {...reply,dispatched:r.actions.length};
- }
- async function dial(path){
-  return new Duplex({read(){},write(buf,enc,cb){
-   const line=JSON.stringify(handle(path,JSON.parse(buf.toString())))+'\n';
-   setImmediate(()=>{this.push(line.slice(0,10));this.push(line.slice(10))});
-   cb();
-  }});
- }
- return {requests,handle,client:guesthouse(dial,async()=>{})};
+const binding={A:names[0],B:names[1],agents:true,observe:true,automate:true,profile:'publicorder',workers:true,privateServer:true,power:true,limit:4};
+const frame={width:800,height:600,lines:[{x:10,y:20,text:'Join PublicOrder'}]};
+function fake(){
+ const state={requests:[],viewer:false,frame,targets:[...names,'Other'].map(name=>({name,id:name,kind:'windows',os:'windows',state:'running',capabilities:['observe','input','lifecycle']}))};
+ const client=guesthouse(async work=>work(async(name,args)=>{
+  state.requests.push({name,...args});
+  if(state.down)throw Error('Guesthouse unavailable');
+  if(name==='list_targets')return [{type:'text',text:JSON.stringify({targets:state.targets})}];
+  if(name==='screenshot')return [{type:'image',data:Buffer.from([255,216,1,2,255,217]).toString('base64')}];
+  return [];
+ }),()=>{if(state.viewer)throw Error('takeover')},async()=>state.frame);
+ return {client,state};
 }
-
-test('Guesthouse Windows v2 uses guest-only pipes and fixed launch input',async()=>{
- const {requests,client}=fake();
- const frames=[];
- const result=await client.execute(binding,'B','launch',()=>{},label=>frames.push(label));
- assert.match(result,/requested/);assert.deepEqual(frames,['before','after']);
- assert.ok(requests.every(x=>x.path===servicePipe||x.path===pipe(2)));
- assert.ok(requests.every(x=>!x.out_path&&x.op!=='clipboard'&&x.ask!=='set_allow_mcp'));
- const inputs=requests.find(x=>x.op==='input').actions;
- assert.deepEqual(inputs[0].keys,['win','r']);
- assert.equal(inputs.filter(x=>x.type==='text').map(x=>x.text).join(''),'"%LOCALAPPDATA%\\FiveM for GTAV Enhanced\\FiveM.exe" cfx://connect/192.168.7.1:30120');
- assert.equal(inputs.at(-1).key,'enter');
+test('only fixed guest actions and approved Windows VMs reach Guesthouse',async()=>{
+ const {client,state}=fake();
+ assert.throws(()=>validatePair('A','a'));
+ assert.throws(()=>validatePair('A','../B'));
+ const run=(action,slot='A',args={})=>client.execute(binding,slot,action,()=>{},()=>{},args);
+ await run('primary');
+ assert.deepEqual(state.requests.at(-1).actions,[{type:'click',x:10,y:20}]);
+ await assert.rejects(run('click','A',{x:800,y:0}));
+ await assert.rejects(run('drag','A',{x:30,y:1,toX:800,toY:10}));
+ await run('drag','A',{x:30,y:1,toX:350,toY:15});
+ assert.deepEqual(state.requests.at(-1).actions,[{type:'drag',from_x:30,from_y:1,to_x:350,to_y:15,steps:20}]);
+ await assert.rejects(run('shell'));
+ await assert.rejects(run('capture','Other'));
+ state.viewer=true;await assert.rejects(run('interact'),/takeover/);
+ state.viewer=false;state.targets[0].kind='physical';await assert.rejects(run('capture'));
+ state.targets[0].kind='windows';state.targets[0].state='off';await assert.rejects(run('capture'));
+ await run('start');assert.equal(state.requests.at(-1).action,'start');
+ state.targets[0].state='running';await run('capture');await run('stop');
+ assert.equal(state.requests.at(-1).action,'stop');
+ assert.equal(state.requests.filter(r=>r.name==='act').length,2);
+ assert.ok(state.requests.every(r=>!r.target_id||r.target_id===names[0]));
+ state.down=true;await assert.rejects(client.list(),/unavailable/);
 });
-test('Guesthouse rejects unwanted targets, stale displays and permission failures',async()=>{
- assert.throws(()=>validatePair('A','a',''));
- for(const addr of ['localhost:80','1.2.3.4:1','192.168.1.2:123&calc','10.0.0.1:65536'])assert.throws(()=>validatePair('A','B',addr));
- for(const options of [{version:1},{deny:true},{pipe:servicePipe},{pipe:'\\\\other\\pipe\\guesthouse-mcp-0123456789abcdef'},
-   {guests:[{...guests[0],allow_mcp:false}]},{guests:[{...guests[0],state:'off'}]},{noHelper:true}]){
-  const {client,requests}=fake(options);
-  await assert.rejects(client.execute(binding,'A','launch',()=>{},()=>{}));
-  assert.ok(requests.every(x=>x.op!=='input'));
+test('sensitive screens never reach evidence or guest input',async()=>{
+ const {client,state}=fake();
+ for(const text of ['Password','User Account Control','Rockstar Sign in Password Verification code','Cfx Welcome back','account@example.com']){
+  state.frame={lines:[{text}]};assert.ok(classify(state.frame).sensitive);
+  await assert.rejects(client.execute(binding,'B','forward',()=>{},()=>assert.fail('private image')),/Private/);
  }
- const {client}=fake({frozen:true});
- await assert.rejects(client.execute(binding,'A','smoke',()=>{},()=>{}),/fresh/);
- await assert.rejects(client.execute(binding,'Other','capture'),/Invalid/);
- await assert.rejects(client.execute(binding,'A','type'),/Invalid/);
+ assert.ok(!state.requests.some(r=>r.name==='act'));
 });
-test('Guesthouse exchange over real local pipes with a simulated display',async t=>{
- const {handle}=fake();
- const sockets=new Set(),mapping=new Map();
- for(const path of [servicePipe,pipe(1)]){
-  const local=process.platform==='win32'?'\\\\.\\pipe\\studio-test-'+randomUUID():join(tmpdir(),randomUUID()+'.sock');
-  const server=createServer(sock=>{
-   sockets.add(sock);sock.on('close',()=>sockets.delete(sock));sock.on('error',()=>{});
-   let buffer='';
-   sock.on('data',chunk=>{
-    buffer+=chunk;
-    if(buffer.endsWith('\n')){const r=JSON.parse(buffer);buffer='';sock.write(JSON.stringify(handle(path,r))+'\n')}
-   });
-  });
-  server.listen(local);await once(server,'listening');mapping.set(path,local);
-  t.after(()=>{for(const socket of sockets)socket.destroy();server.close()});
+test('worker receipt validation detects stale, crashed, duplicate and mismatched guests',()=>{
+ const rows=names.map((vm,i)=>{
+  const setup={vm,machine:'m'+i,version:'1',status:'Installed',localDrive:'C:\\'};
+  return {setup,status:{...setup,at:new Date().toISOString(),workerPid:1,relayPid:2,auth:'Signed in',live:'publicorder_core live'}};
+ });
+ assert.equal(validateWorkers(rows).length,2);
+ for(const change of [{at:'invalid'},{at:'2000-01-01'},{version:'old'},{machine:'m0'},{vm:names[0]},{workerPid:0}]){
+  const copy=structuredClone(rows);Object.assign(copy[1].status,change);assert.throws(()=>validateWorkers(copy));
  }
- const client=guesthouse(async path=>{
-  assert.ok(mapping.has(path));const socket=createConnection(mapping.get(path));await once(socket,'connect');return socket;
- },async()=>{});
- assert.match(await client.execute(binding,'A','smoke',()=>{},()=>{}),/passed/);
+ assert.throws(()=>powershell({}),/PowerShell/);
+ const receipt={vm:names[1],role:'compare',exitCode:0,answer:'moved left, private account',live:'publicorder_core live'};
+ assert.equal(summarize([receipt],'Compare',2)[0].judgment,'left');
+ assert.ok(!JSON.stringify(summarize([receipt],'Compare',2)).includes('private'));
+ assert.throws(()=>summarize([{...receipt,exitCode:1}],'Compare',2));
+ assert.throws(()=>summarize([],'Network',2));
 });
-function fixture(t){
+function fixture(t,secretFor){
  const root=mkdtempSync(join(tmpdir(),'guest-test-')),s=open(root);
  const pid=s.addProject('PublicOrder',root);
- const id=s.create(pid,'QA','Verify','Check guests',null,'worker',null,{policy:'{"access":"read"}'});
- s.q("UPDATE jobs SET status='running' WHERE id=?",id);
- const {client,requests}=fake();
- const worker=guestWorker(s,root,job=>job===id,client);
- const tools={registerTool(name,details,call){this[name]=call}};
- const bind=agents=>worker.bind({...binding,pid,agents});
- const register=()=>registerGuestTool(tools,s,s.job(id),root);
+ function create(phase='worker'){
+  const id=s.create(pid,'QA','Verify','Check guests',null,phase,null,{cap:2,policy:'{"access":"read"}'});
+  s.q("UPDATE jobs SET status='running' WHERE id=?",id);return id;
+ }
+ const id=create(),{client,state}=fake();
+ const worker=guestWorker(s,root,j=>s.job(j)?.status==='running',client,{workers:()=>[],server:async()=>({Connected:4})},secretFor);
+ const bind=(changes={})=>worker.bind({...binding,pid,...changes});
+ function register(job=id,secret){
+  const tools={};
+  registerGuestTool({registerTool(name,details,call){tools[name.slice(11)]=call}},s,s.job(job),root,secret);
+  return tools;
+ }
  t.after(()=>{worker.close();s.db.close();rmSync(root,{recursive:true,force:true})});
- return {s,root,pid,id,worker,bind,register,tools,requests};
+ return {s,root,pid,id,worker,bind,register,state,create};
 }
-test('Studio host brokers isolated A and B requests for active opted-in agents and archives evidence',async t=>{
- const {s,root,id,worker,bind,register,tools,requests}=fixture(t);
- await bind(false);register();assert.equal(tools.publicorder_vm,undefined);
- await bind(true);register();
- assert.ok(!agentGuests(s,{...s.job(id),pid:'other'}));
+const body=r=>JSON.parse(r.content[0].text);
+test('grants are project-specific, persist across restarts, and never follow a moved checkout',async t=>{
+ const f=fixture(t),{s,pid,id,register,bind}=f;
+ await bind({agents:false});assert.equal(Object.keys(register()).length,0);
+ await bind();assert.equal(Object.keys(register()).length,12);
+ const other=s.addProject('Other',f.root);
+ assert.ok(!agentGuests(s,{...s.job(id),pid:other}));
  assert.ok(!agentGuests(s,{...s.job(id),policy:'{"access":"chat"}'}));
- const a=tools.publicorder_vm({slot:'A',action:'interact'});
- const b=tools.publicorder_vm({slot:'B',action:'capture'});
- const duplicate=await tools.publicorder_vm({slot:'A',action:'launch'});
- assert.match(duplicate.content[0].text,/busy/);
- assert.deepEqual(requests.map(x=>x.ask),['status','status']);
- worker.tick();
- const [ra,rb]=await Promise.all([a,b]);
- assert.equal(ra.content.length,3);assert.equal(rb.content.length,2);
- assert.equal(rb.content[1].mimeType,'image/jpeg');
- const dir=join(root,'GuesthouseEvidence',JSON.parse(ra.content[0].text).evidence);
- const manifest=JSON.parse(readFileSync(join(dir,'run.json')));
- assert.equal(manifest.guest,binding.A);assert.equal(manifest.frames.length,2);
- assert.deepEqual(requests.filter(x=>x.op==='input').map(x=>[x.path,x.actions]),[[pipe(1),[{type:'key',key:'e'}]]]);
- assert.ok(!requests.some(x=>x.name==='Other'));
- s.q("UPDATE jobs SET status='completed' WHERE id=?",id);
- assert.ok((await tools.publicorder_vm({slot:'A',action:'launch'})).isError);
+ const second=open(f.root);assert.equal(pair(second,pid).profile,'publicorder');second.db.close();
+ s.q("UPDATE projects SET path='elsewhere' WHERE id=?",pid);assert.equal(Object.keys(register()).length,0);
 });
-test('Guesthouse queued actions expire on disconnect or restart without replay',async t=>{
- const {s,root,pid,worker,bind,register,tools,requests}=fixture(t);
- await bind(true);register();
- const pending=tools.publicorder_vm({slot:'A',action:'launch'});
- await worker.bind({pid,remove:true});worker.tick();
- assert.ok((await pending).isError);assert.deepEqual(requests.map(x=>x.ask),['status']);
- await bind(true);register();
- const next=tools.publicorder_vm({slot:'A',action:'launch'});
- guestWorker(s,root,()=>true).close();
- assert.ok((await next).isError);worker.tick();assert.deepEqual(requests.map(x=>x.ask),['status','status']);
+test('a separate guest profile can use only its owner-selected app without the PublicOrder kit',async t=>{
+ const {register,bind,worker,state}=fixture(t);
+ state.targets[0].name=state.targets[0].id='Editor test';
+ state.targets[1].name=state.targets[1].id='Browser test';
+ await bind({A:'Editor test',B:'Browser test',profile:'guest',pin:3});
+ const tools=register();
+ assert.ok((await tools.launch_client({slot:'A',procedure:'account'})).isError);
+ assert.ok((await tools.launch_client({slot:'B',procedure:'pinned',pin:9})).isError);
+ const pending=tools.launch_client({slot:'B',procedure:'pinned'});worker.tick();
+ assert.equal(body(await pending).status,'recorded');
+ assert.equal(state.requests.at(-1).target_id,'Browser test');
+ assert.deepEqual(state.requests.at(-1).actions,[{type:'hotkey',keys:['win','3']}]);
 });
-
-test('Guesthouse MCP crosses the agent process boundary and returns only the requested guest evidence',{timeout:25000},async t=>{
- const {root,id,worker,bind,requests}=fixture(t);
- await bind(true);
- const agent=new Client({name:'studio-guest-test',version:'1'});
- const transport=new StdioClientTransport({command:process.execPath,args:['engine.cjs','--mcp',id],env:{...process.env,STUDIO_BOARD_DATA:root}});
- const timer=setInterval(()=>worker.tick(),60);
- try{
-  await agent.connect(transport);
-  const {tools}=await agent.listTools();
-  assert.ok(tools.some(x=>x.name==='publicorder_vm'));
-  const answer=await agent.callTool({name:'publicorder_vm',arguments:{slot:'B',action:'capture'}});
-  assert.equal(answer.content[1]?.type,'image',JSON.stringify(answer.content[0]));
-  assert.equal(JSON.parse(answer.content[0].text).slot,'B');
-  assert.ok(!requests.some(x=>x.path===pipe(1)));
- }finally{clearInterval(timer);await agent.close()}
+test('exclusive assignment leases, simultaneous guests, cancellation, and emergency stop',async t=>{
+ const {id,create,register,worker,bind,state,pid,root}=fixture(t);
+ await bind();
+ const a=register(),b=register(create());
+ const first=a.get_view({slot:'A'}),second=b.get_view({slot:'B'});
+ assert.ok((await b.get_view({slot:'A'})).isError);
+ worker.tick();const [ra,rb]=await Promise.all([first,second]);
+ assert.equal(ra.content[1].type,'image');assert.equal(body(rb).slot,'B');
+ const evidence=body(ra).evidence;
+ assert.equal(JSON.parse(readFileSync(join(root,'GuesthouseEvidence',evidence,'run.json'))).frames.length,1);
+ assert.ok((await b.test_results({evidence})).isError);
+ assert.ok((await a.action({slot:'A',action:'forward',view:evidence,command:'calc.exe'})).isError);
+ assert.ok((await b.get_view({slot:'A'})).isError);
+ const pending=a.action({slot:'A',action:'forward',view:evidence});
+ worker.release(id);worker.tick();assert.ok((await pending).isError);
+ const next=b.get_view({slot:'A'});await worker.bind({pid,stop:true});worker.tick();assert.ok((await next).isError);
+ assert.equal(worker.state()[0].leases.length,0);assert.ok(!state.requests.some(x=>x.name==='act'));
+});
+test('stale actions never replay, denied private server and observation do not fall through',async t=>{
+ const {s,register,worker,bind,state}=fixture(t);
+ await bind({privateServer:false,observe:false});
+ const restricted=register();
+ assert.ok((await restricted.client_status({})).isError);
+ assert.ok((await restricted.get_view({slot:'A'})).isError);
+ await bind();
+ const tools=register();
+ const stale=tools.get_view({slot:'A'});
+ s.q("UPDATE guest_runs SET created=0");worker.tick();assert.ok((await stale).isError);
+ const controller=new AbortController(),pending=tools.get_view({slot:'B'},{signal:controller.signal});
+ controller.abort();assert.ok((await pending).isError);worker.tick();
+ assert.ok(!state.requests.some(x=>x.name==='screenshot'));
+});
+test('host rejects a forged session before opening the controller',async t=>{
+ const {bind,id,register,worker,state}=fixture(t,()=> 'correct-session');
+ await bind();
+ const bad=register(id,'wrong-session').get_view({slot:'A'});worker.tick();
+ assert.match((await bad).content[0].text,/session expired/);
+ assert.equal(state.requests.filter(r=>r.name==='screenshot').length,0);
+ const ok=register(id,'correct-session').get_view({slot:'A'});worker.tick();
+ assert.equal((await ok).content[1].type,'image');
+});
+test('launch limits, grant changes and host restart invalidate pending requests',async t=>{
+ const {s,root,bind,register,worker,state}=fixture(t);
+ await bind();
+ const tools=register();
+ const launch=tools.launch_client({slot:'A',procedure:'primary'});worker.tick();
+ assert.match((await launch).content[0].text,/limit/);
+ const pending=tools.start_vm({slot:'A'});await bind({power:false});worker.tick();
+ assert.ok((await pending).isError);
+ const next=register().get_view({slot:'A'});
+ const restart=guestWorker(s,root,()=>true);
+ restart.tick();assert.ok((await next).isError);restart.close();
+ assert.ok(!state.requests.some(r=>r.name!=='list_targets'));
+});
+test('Director and specialist discover and call the bundled MCP across processes',{timeout:25000},async t=>{
+ const {root,id,create,worker,bind,state}=fixture(t);
+ await bind();
+ const timer=setInterval(()=>worker.tick(),40);
+ t.after(()=>clearInterval(timer));
+ for(const job of [create('director'),id]){
+  const agent=new Client({name:'studio-guest-test',version:'1'});
+  try{
+   await agent.connect(new StdioClientTransport({command:process.execPath,args:['engine.cjs','--mcp',job],env:{...process.env,STUDIO_BOARD_DATA:root}}));
+   const {tools}=await agent.listTools();
+   assert.equal(tools.filter(t=>t.name.startsWith('guesthouse_')).length,12);
+   const inventory=await agent.callTool({name:'guesthouse_list_vms',arguments:{}});
+   assert.deepEqual(body(inventory).observations.guests.map(g=>g.name),names);
+   const answer=await agent.callTool({name:'guesthouse_get_view',arguments:{slot:'B'}});
+   assert.equal(answer.content[1]?.type,'image',JSON.stringify(answer.content[0]));
+   assert.equal(body(answer).slot,'B');
+   assert.ok(!state.requests.some(x=>x.target_id===names[0]));
+  }finally{worker.release(job);await agent.close()}
+ }
 });

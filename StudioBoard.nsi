@@ -11,7 +11,11 @@ ManifestDPIAware true
 !define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 Name "Studio Board"
 OutFile "${OUTPUT}"
+!ifdef ISOLATED_TEST
+InstallDir "$TEMP\StudioBoard-Isolated"
+!else
 InstallDir "$LOCALAPPDATA\Programs\Studio Board"
+!endif
 SetCompressor zlib
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Studio Board"
@@ -33,6 +37,7 @@ VIAddVersionKey "LegalCopyright" "AydheDev"
 !insertmacro MUI_LANGUAGE "English"
 
 !macro checkClosed
+!ifndef ISOLATED_TEST
     System::Call 'kernel32::OpenMutexW(i 0x100000, i 0, w "Local\StudioBoard.Desktop.v2") p.r0'
     ${If} $0 != 0
         System::Call 'kernel32::CloseHandle(p r0)'
@@ -40,6 +45,7 @@ VIAddVersionKey "LegalCopyright" "AydheDev"
         SetErrorLevel 2
         Abort
     ${EndIf}
+!endif
 !macroend
 Function .onInit
     ${IfNot} ${RunningX64}
@@ -75,6 +81,12 @@ Section "Studio Board"
     SetOutPath "$INSTDIR"
     File "Guide.md"
     File "/oname=Studio Board.exe" "${EXE}"
+!ifdef ISOLATED_TEST
+    FileOpen $0 "$INSTDIR\isolated-test.marker" w
+    FileClose $0
+!else
+    Delete "$INSTDIR\isolated-test.marker"
+!endif
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 !ifndef ISOLATED_TEST
     CreateShortcut "$SMPROGRAMS\Studio Board.lnk" "$INSTDIR\Studio Board.exe"
@@ -105,6 +117,7 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\Studio Board.lnk"
     Delete "$DESKTOP\Studio Board.lnk"
 !endif
+    Delete "$INSTDIR\isolated-test.marker"
     Delete "$INSTDIR\Studio Board.exe"
     Delete "$INSTDIR\Studio Board.exe.previous"
     Delete "$INSTDIR\Guide.md"

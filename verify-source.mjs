@@ -20,7 +20,7 @@ try{
  for(const name of ['live.js','studio.js'])run(process.execPath,['--check',name]);
  await build({absWorkingDir:cwd,entryPoints:['engine.mjs'],bundle:true,platform:'node',format:'cjs',target:'node24',outfile:'engine.cjs'});
  await build({absWorkingDir:cwd,entryPoints:['view.mjs'],bundle:true,platform:'browser',format:'iife',globalName:'StudioUI',outfile:'answers.cjs'});
- run(process.execPath,['--test','tests.mjs','tracking.test.mjs','director.test.mjs','integration.test.mjs','conversations.test.mjs','answers.test.mjs','agent-api.test.mjs','network.test.mjs']);
+ run(process.execPath,['--test','project-git.test.mjs','guesthouse.test.mjs','tests.mjs','tracking.test.mjs','director.test.mjs','integration.test.mjs','conversations.test.mjs','answers.test.mjs','agent-api.test.mjs','network.test.mjs']);
  run('dotnet',['build','-c','Release','--nologo','-v','quiet']);
  run('dotnet',['run','--project','Verification/Verify.csproj','-c','Release']);
 }finally{

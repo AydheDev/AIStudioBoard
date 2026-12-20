@@ -4,6 +4,12 @@ Studio Board is a Windows desktop dashboard for Codex projects, agent assignment
 
 [Download the Windows x64 online installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Online-Setup.exe) · [Offline installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Setup.exe) · [Guide](Guide.md)
 
+## 0.6.19 candidate
+
+- In **Settings**, each Full access project can separately allow branch creation, selected-file commits and normal pushes to a confirmed GitHub origin. A saved username avoids interactive account selection.
+- In **Tests**, bind a dedicated Guesthouse pair for observations or approved input. The PublicOrder procedure adds guest worker and private server checks and a four-client assignment. Review live results separately from the automated checks.
+- Existing projects keep their permissions. See the [setup guide](Guide.md) before enabling new capabilities. The download links above follow the stable channel.
+
 ## Install
 
 1. If Studio Board is running, finish active work and choose **Exit** from its system tray menu.

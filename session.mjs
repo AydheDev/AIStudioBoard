@@ -21,6 +21,7 @@ export function failureDetail(error,stderr,code,started){
  if(/thread.+not found|no rollout|thread.+missing/i.test(msg))return 'This saved chat is unavailable. Your message is saved here. No new conversation was created.';
  if(/usage limit|rate limit|quota|too many requests|429/i.test(msg))return 'Codex usage limit reached. Try again once your allowance resets.';
  if(/login|sign in|unauthorized|authentication|401\b/i.test(msg+' '+stderr))return 'Sign in to Codex again, then retry your message.';
+ if(msg.startsWith('Guesthouse MCP'))return msg;
  if(/mcp.*fail|failed.*mcp|mcp server|mcpServerStatus/i.test(msg+' '+stderr))return 'Studio Board could not connect to its project tools. Restart Studio Board and retry.';
  if(msg==='Project write access unavailable')return 'Codex could not enable project writes. Check Windows sandbox settings or switch to Edit with approval.';
  if(/permissions|identity/i.test(msg))return 'Studio Board could not verify the chat or its permissions. The request stopped.';
@@ -114,11 +115,14 @@ export function session(child,j,cwd,brief,emit){
   try{handle(m)}catch(e){finish(e.message)}
  });
  async function open(){
-  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.18'},capabilities:{experimentalApi:true}});
+  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.19'},capabilities:{experimentalApi:true}});
   write({method:'initialized',params:{}});
   const {config}=await request('config/read',{cwd,includeLayers:false});
   const {command,args,env}=config.mcp_servers.studio;
-  const restrictions={studio:{command,args,env,required:true}};
+  const restrictions={studio:{command,args,env:j.hostSession?{...env,STUDIO_HOST_SESSION:j.hostSession}:env,required:true,tool_timeout_sec:255}};
+  // Only a saved owner grant can authorize this one outbound operation.
+  // Keep normal approval and network restrictions for all other tools.
+  if(j.allowGitPush)restrictions.studio.tools={git_push_branch:{approval_mode:'approve'}};
   const full=directWriter(j);
   const sandboxPolicy=full?{type:'workspaceWrite',writableRoots:[cwd],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}:{type:'readOnly',networkAccess:false};
   const options={model:j.model,cwd,approvalPolicy:'never',sandbox:full?'workspace-write':'read-only',config:{...windowsDefaults(config,full),mcp_servers:restrictions,model_reasoning_effort:j.effort}};
@@ -139,6 +143,7 @@ export function session(child,j,cwd,brief,emit){
   emit({type:'thread.started',thread_id:threadId});
   const inventory=await request('mcpServerStatus/list',{threadId,serverName:'studio',limit:10});
   if(!inventory.data?.some(t=>t.name==='studio'&&t.tools?.inbox))throw Error('Studio MCP server failed to register tools.');
+  if(j.expectGuests&&!inventory.data.some(t=>t.name==='studio'&&t.tools?.guesthouse_list_vms&&t.tools?.guesthouse_release_control))throw Error('Guesthouse MCP tools did not register for this assignment.');
   const reference=j.reference?await j.reference():'';
   if(closed)return;
   const result=await request('turn/start',{threadId,input:[...input(brief+reference),...(j.attachmentInput||[])],model:j.model,effort:j.effort,cwd,approvalPolicy:'never',sandboxPolicy});
