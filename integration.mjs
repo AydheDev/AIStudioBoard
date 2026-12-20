@@ -1,3 +1,4 @@
+import {vmBinding} from './vm-tests.mjs';
 import {join,basename,resolve,dirname} from 'node:path';
 import {homedir} from 'node:os';
 import {existsSync,lstatSync,realpathSync} from 'node:fs';
@@ -55,10 +56,10 @@ export function authorize(repo,cfg,kind,base){
    check(entry.startsWith('040000 tree '),'Choose a regular folder for '+path);
   }
  }
- return {delivery:kind,target:cfg.target,sparse:cfg.sparse,fullTest:cfg.fullTest,test:cfg.test,writes:true};
+ return {delivery:kind,target:cfg.target,sparse:cfg.sparse,fullTest:cfg.fullTest,test:cfg.test,vmBinding:vmBinding(cfg),writes:true};
 }
 export function validateBinding(cfg,policy){
- check(cfg.writes&&['target','sparse','test','fullTest'].every(k=>cfg[k]===policy[k]),'Project permissions, test or scope changed. Start a new task after review.');
+ check(cfg.writes&&vmBinding(cfg)===(policy.vmBinding||'')&&['target','sparse','test','fullTest'].every(k=>cfg[k]===policy[k]),'Project permissions, test or scope changed. Start a new task after review.');
 }
 // A returned candidate stays on its original isolated branch. Only the exact
 // previously reviewed commits may sit between a new revision and its base.

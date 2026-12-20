@@ -1,3 +1,4 @@
+import {initGuests,registerGuestTool} from './guest-queue.mjs';
 import {initAttachments,readAttachment} from './attachments.mjs';
 import {member,roster} from './team.mjs';
 import {DatabaseSync} from 'node:sqlite';
@@ -34,6 +35,7 @@ export function open(dir=root){
     'CREATE TABLE IF NOT EXISTS deps (child TEXT REFERENCES jobs, parent TEXT REFERENCES jobs, PRIMARY KEY(child,parent));'+
     'CREATE INDEX IF NOT EXISTS ixjob ON events(job); CREATE INDEX IF NOT EXISTS ixtarget ON events(target);');
   initAttachments(db);
+  initGuests(db);
   const q=(s,...p)=>db.prepare(s).run(...p),one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p);
   db.exec('CREATE TABLE IF NOT EXISTS hidden_sessions(key TEXT PRIMARY KEY,pid TEXT,title TEXT,at INTEGER,hidden INTEGER)');
   const columns=new Set(all('PRAGMA table_info(jobs)').map(c=>c.name));
@@ -191,7 +193,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.6.17'});
+  const server=new McpServer({name:'studio-link',version:'0.6.18'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
@@ -207,6 +209,7 @@ export async function serve(id){
     registerAgentTools(server,{store,source:id});
   }
   if(!chatOnly&&me?.status==='running'&&store.project(me.pid)?.path){
+    registerGuestTool(server,store,me,root);
     const {fileTools,editInTree}=await import('./files.mjs');
     for(const [name,[description,inputSchema,readOnlyHint]] of Object.entries(fileTools)){
       if(!readOnlyHint&&!me.changes)continue;

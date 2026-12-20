@@ -1,4 +1,35 @@
-# Studio Board 0.6.17 for Windows x64
+# Studio Board 0.6.18 for Windows x64
+
+## Guesthouse for PublicOrder
+
+Studio Board runs the Guesthouse connection in the Windows desktop engine. The agent sends a named action through Studio MCP and receives guest images. This feature uses Guesthouse Windows service protocol 2 with per-machine MCP screen support. It requires no PowerShell runner or agent access to the host desktop.
+
+1. Start the two dedicated Windows guests in Guesthouse and sign in. Enable **Allow MCP control** separately for each VM. Keep other desktops and credentials out of view. Prepare FiveM Enhanced and its signed-in accounts in each VM first.
+2. In the linked PublicOrder project, open **Tests → Connect Guesthouse VMs**. Pick different machines for A and B. Optionally enter the server’s private IPv4 and port. A loopback-only host server is unreachable from the guests. This feature changes no network rules.
+3. To delegate testing, enable agent control for this project and save. **Capture** and **Test display** check the selected guest. **Launch FiveM** uses the guest Run dialog with the standard Enhanced path under LocalAppData. It assumes an unlocked guest desktop with a compatible keyboard layout. Check the result before trying again.
+4. Start a new Studio assignment so its tool list includes **publicorder_vm**. Ask it to capture both guests, launch the clients, verify spawn visually, and test requested interactions. A and B can run concurrently. The tool accepts capture, launch, smoke, interact (E), forward, back, left, right, jump and cancel (Escape). Direction actions tap WASD. Give each agent its own slot for a multiplayer test.
+5. **Open evidence** shows the JPEGs and run.json in the local GuesthouseEvidence directory under Studio Board’s data folder. Files remain there until you remove them. Agent-requested images are also sent to the requesting chat. A display check verifies frame updates only. Inspect guest state and gameplay evidence before accepting a milestone.
+6. **Disconnect** revokes the pair and prevents future dispatch. It cannot undo inputs already delivered. Pause at sign-in and permission prompts. If the service or viewer denies access, check the Windows user, Guesthouse version, guest screen helper and machine consent. There is no host desktop fallback.
+
+The pair is local to one project. Agent access is opt-in, unavailable to chat-only turns, and scoped to running Studio assignments. Guesthouse requests cannot pass scripts, addresses, executable paths, clipboard text or host input. The separate optional PowerShell test runner below runs trusted scripts with your account and is never used as a fallback for Guesthouse.
+
+## VM testing on Windows
+
+In **Tests → Set up tests & VMs → Repository and tests → VM testing**, enter the full path to a trusted local PowerShell 7 host script. Studio looks for stable PowerShell 7 installations, including **7.7**, under Program Files and the per-user Programs folder, then checks PATH for pwsh.exe. The script supplies your guest connection and test logic. No guest credentials or desktop control are built into Studio.
+
+Configure arguments to match your script. These lists are examples for an adapter with positional arguments. No switch names are assumed.
+
+| Field | Example | Behaviour |
+| --- | --- | --- |
+| Worker check | `[["check","guest A"],["check","guest B"]]` | Each invocation must succeed. Use a single list if the script checks both guests at once. |
+| Simulation | `["simulate"]` | Optional. The script must implement a dry run. Studio calls this action only when you select Simulate dispatch. |
+| Live test | `["run"]` | Optional. The script must run the test, wait for completion and return a nonzero exit code on blocked or failed tests. |
+
+Studio passes each list as literal arguments after **pwsh -NoLogo -NoProfile -NonInteractive -File**. The current directory and STUDIO_TEST_ROOT point at the checkout or candidate worktree. STUDIO_TEST_REVISION is the exact Git commit and STUDIO_TEST_ID identifies the queue entry. The adapter must ensure each guest actually tests that revision. Arguments and test output can be saved in local history. Keep credentials outside the configuration and logs.
+
+Start with **Check workers**, then **Simulate dispatch**. A successful check or simulation says nothing about live game availability. If the VM reports a desktop access denial, investigate the guest session before trying a live launch. Studio does not change guest permissions or start FiveM on its own.
+
+**Queue live VM test** runs the checks and then the live action. With automatic VM testing enabled, regular project and candidate tests must pass first, followed by all worker checks and the live action. Use this option only with a runner that reports final results. Test scheduling, approval and workspace checks still apply. VM jobs are never retried automatically. Inspect remote state before repeating a cancelled, interrupted or failed dispatch.
 
 ## 0.6.17 • Agent controls
 

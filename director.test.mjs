@@ -14,6 +14,7 @@ import {accessSetup} from './access.mjs';
 import {sessionArgs} from './session.mjs';
 import {mayRelay} from './shared.mjs';
 import {launcher} from './checks.mjs';
+import {findPowerShell,validateVM,vmArguments} from './vm-tests.mjs';
 import {cliPath} from './models.mjs';
 import {localPath,folderProject} from './monitor.mjs';
 
@@ -518,4 +519,74 @@ test('agent overrides survive plan expansion, isolate siblings and reject stale 
  assert.deepEqual([s.job(a).model,s.job(a).effort,cfg(a).access],['lite','medium','read']);
  const ask=agentPolicy(policy,{phase:'ask'},manual);
  assert.deepEqual([ask.askModel,ask.askEffort,ask.access],['lite','medium','read']);
+});
+
+test('PowerShell 7.7 discovery works without PATH and VM arguments stay literal',t=>{
+ const {dir}=fixture(t);
+ const home=join(dir,'PowerShell','7.7');mkdirSync(home,{recursive:true});
+ const exe=join(home,'pwsh.exe');writeFileSync(exe,'');
+ assert.equal(findPowerShell({ProgramFiles:dir}),realpathSync(exe));
+ assert.equal(findPowerShell({PATH:home}),realpathSync(exe));
+ assert.throws(()=>findPowerShell({PATH:'.'}),/PowerShell 7/);
+ assert.deepEqual(vmArguments('["one guest","a;b"]'),[['one guest','a;b']]);
+ for(const raw of ['bad','[1]','{"command":"x"}','["oops\\n"]','[["nested"]]'])assert.throws(()=>vmArguments(raw));
+ const cfg={vmScript:'C:\\QA\\test.ps1',vmCheck:'[]',vmRun:'["run"]'};
+ assert.throws(()=>validateVM({...cfg,vmScript:'relative.ps1'}));
+ assert.throws(()=>validateVM({...cfg,vmSimulate:cfg.vmRun}),/distinct/);
+ assert.throws(()=>validateVM({...cfg,vmAuto:true}),/regular/);
+});
+function vmFixture(t){
+ const f=fixture(t,true);
+ const vmScript=join(dirname(f.path),'Example runner.ps1');
+ writeFileSync(vmScript,[
+  'param([string]$Mode,[string]$Guest)',
+  'if (!$env:STUDIO_TEST_ID -or $env:STUDIO_TEST_REVISION -ne (git rev-parse HEAD) -or $env:STUDIO_TEST_ROOT -ne (Get-Location).Path) { exit 12 }',
+  'Write-Output "fake $Mode $Guest"',
+  'if ($Guest -eq "unavailable") { Write-Output "Access denied"; exit 4 }',
+  'if ($Mode -eq "blocked") { Write-Output "Launch blocked"; exit 5 }',
+  'exit 0'
+ ].join('\r\n'));
+ const cfg={vmScript,vmCheck:'[["check","guest A"],["check","guest B"]]',vmSimulate:'["simulate"]',vmRun:'["dispatch"]',
+  availability:'available',test:cmd('console.log("regular tests")')};
+ f.prefs.put(f.pid,cfg);
+ return {...f,cfg};
+}
+test('VM checks use two fake guests and separate simulation from automatic dispatch',{skip:process.platform!=='win32'},async t=>{
+ const {pid,prefs,cfg,queue,done,get}=vmFixture(t);
+ const simulate=await done(queue.enqueue(pid,null,null,'simulate'));
+ assert.equal(simulate.status,'passed',simulate.details);
+ assert.match(simulate.details,/fake check guest A[\s\S]*fake check guest B[\s\S]*fake simulate/);
+ assert.doesNotMatch(simulate.details,/fake dispatch|regular tests/);
+ const normal=await done(queue.enqueue(pid));
+ assert.equal(normal.status,'passed');assert.doesNotMatch(normal.details,/fake/);
+ prefs.put(pid,{...cfg,vmAuto:true});
+ const live=await done(queue.enqueue(pid));
+ assert.equal(live.status,'passed',live.details);
+ assert.match(live.details,/regular tests[\s\S]*fake check guest B[\s\S]*fake dispatch/);
+ prefs.put(pid,{...cfg,vmAuto:true,test:cmd('process.exit(2)')});
+ const failed=await done(queue.enqueue(pid));
+ assert.equal(failed.status,'failed');assert.doesNotMatch(failed.details,/fake/);
+ prefs.put(pid,{...cfg,availability:'request'});
+ const id=queue.enqueue(pid,null,null,'workers');
+ assert.equal(get(id).status,'approval');
+ queue.action(id,'run');
+ const workers=await done(id);assert.equal(workers.status,'passed',workers.details);
+ assert.doesNotMatch(workers.details,/fake dispatch|fake simulate/);
+});
+test('VM dispatch stops on blocked workers, changed scripts or interrupted runs without retrying',{skip:process.platform!=='win32'},async t=>{
+ const {pid,prefs,cfg,queue,done,get,s}=vmFixture(t);
+ prefs.put(pid,{...cfg,vmCheck:'[["check","guest A"],["check","unavailable"]]'});
+ const offline=await done(queue.enqueue(pid,null,null,'dispatch'));
+ assert.equal(offline.status,'failed');assert.match(offline.details,/Access denied/);assert.doesNotMatch(offline.details,/fake dispatch/);
+ prefs.put(pid,{...cfg,vmRun:'["blocked"]'});
+ const blocked=await done(queue.enqueue(pid,null,null,'dispatch'));
+ assert.equal(blocked.status,'failed');assert.match(blocked.details,/Launch blocked/);assert.equal(blocked.attempt,1);
+ s.q("UPDATE checks SET status='running' WHERE id=?",blocked.id);
+ launcher(s,prefs).tick();assert.equal(get(blocked.id).status,'review');
+ prefs.put(pid,{...cfg,availability:'reserved'});
+ const id=queue.enqueue(pid,null,null,'dispatch');
+ assert.equal(get(id).status,'queued');
+ writeFileSync(cfg.vmScript,'exit 0');
+ prefs.put(pid,cfg);queue.tick();
+ assert.equal(get(id).status,'review');assert.equal(get(id).attempt,0);
 });

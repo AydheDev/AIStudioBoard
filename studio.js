@@ -538,7 +538,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.17';
+ $('notice').textContent='Studio Board  0.6.18';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -670,9 +670,66 @@ function knowledge(){
  const notes=data.memory.filter(n=>n.pid===p.id);
  return '<div class="between wrap"><select id="memoryProject">'+projectOptions(p.id)+'</select><div class="row">'+action('note','New note','primary')+action('backups','Backups')+'</div></div><p class="hint">Approved results and owner notes are available to this project’s agents.</p>'+ (notes.map(n=>'<article class="message panel"><div class="between"><b>'+esc(n.source.split(' · ')[0])+'</b><time>'+date(n.created)+'</time></div><p class="text">'+esc(n.body)+'</p></article>').join('')||empty('No notes yet','Add a project rule or accept a completed goal.'));
 }
+function vmSettings(v){
+ const field=(key,name,example)=>'<label>'+name+'<input autocomplete="off" id="'+key+'" placeholder="'+esc(example)+'" value="'+esc(v[key]||'')+'"></label>';
+ return '<details id="vmSettings"><summary>VM testing · PowerShell 7</summary>'+
+  '<p class="sub">Use a trusted local script. It runs as your Windows account in the checkout being tested. Keep passwords and tokens out of these fields.</p>'+
+  field('vmScript','Runner script','C:\\Tools\\Runner.ps1')+
+  field('vmCheck','Worker check arguments','[["-Check","guest1"],["-Check","guest2"]]')+
+  '<p class="sub">Use a JSON list of arguments for each action. For a single check covering all guests, enter one list.</p>'+
+  field('vmSimulate','Simulation arguments (optional)','["-Simulate"]')+
+  field('vmRun','Live test arguments (optional)','["-Run"]')+
+  checkbox('vmAuto','Run live VM tests after successful project tests, including candidates',v.vmAuto)+
+  '<p class="sub">Check workers and simulate from Tests first. Only enable automatic runs when the runner waits for completion and fails on blocked or failed tests.</p></details>';
+}
+let guestProject='';
+function chooseGuests(m){
+ const p=pby(m.pid);
+ if(!p||!m.machines)return;
+ const pair=data.guesthouse?.pid===p.id?data.guesthouse:{};
+ guestProject=p.id;
+ const choices=[['','Select a Windows guest'],...m.machines.map(g=>[g.name,g.name+' · '+(g.running?'running':'offline')+(g.allowed?'':' · MCP off')])];
+ popup('Guesthouse · '+p.name,
+  '<p class="sub">Choose the two PublicOrder VMs. Start and sign in to each guest, then enable Allow MCP control in Guesthouse.</p>'+
+  ['A','B'].map(slot=>'<label>Guest '+slot+'<select required id="guest'+slot+'">'+opts(choices,pair[slot])+'</select></label>').join('')+
+  '<label>FiveM server (optional)<input id="guestServer" placeholder="Private IPv4:port" value="'+esc(pair.server||'')+'"></label>'+
+  '<p class="sub">Leave blank to open FiveM Enhanced without joining. Each guest needs its own route to the server.</p>'+
+  checkbox('guestAgents','Allow this project’s agents to launch and test on these guests and receive guest screenshots',pair.agents),
+  'Guest images are stored locally. Agent requests also send the images to the requesting chat. Use dedicated test desktops.','Save pair','guestBind');
+}
+function guestPanel(p){
+ const pair=data.guesthouse;
+ if(!pair)return '<div class="guestSetup">'+btn('guestsetup',p.id,'Connect Guesthouse VMs','link')+'</div>';
+ if(pair.pid!==p.id)return '';
+ return '<section class="guestSetup"><div class="between wrap"><strong>Guesthouse · PublicOrder</strong><div>'+
+  btn('guestsetup',p.id,'Manage pair','link')+btn('guestremove',p.id,'Disconnect','link')+'</div></div>'+
+  '<p class="sub">'+(pair.agents?'Agent control enabled':'Manual controls only')+' · '+esc(pair.server||'Launch without joining')+'</p>'+
+  '<div class="guestGrid">'+['A','B'].map(slot=>{
+   const rows=pair.runs.filter(r=>r.slot===slot&&r.grantId===pair.id),r=rows[0];
+   const busy=r&&['queued','running'].includes(r.status);
+   return '<div><strong>'+slot+' · '+esc(pair[slot])+'</strong><p class="'+(r?.status==='blocked'?'warning':'sub')+'">'+esc(r?r.detail:'Ready to check')+'</p>'+
+    (busy?'':[['capture','Capture'],['launch','Launch FiveM'],['smoke','Test display'],['interact','Tap E']].map(([op,title])=>btn('guestaction',slot+'/'+op,title,op==='launch'?'primary':'clickable')).join(' '))+'</div>';
+  }).join('')+'</div>'+
+  (pair.runs.length?'<details open><summary>Recent guest evidence</summary>'+pair.runs.map(r=>'<div class="between wrap guestLog"><span>'+esc(new Date(r.created).toLocaleTimeString()+' · '+r.guest+' · '+r.action+' · '+r.detail)+'</span>'+
+    (r.frames?btn('guestevidence',r.id,'Open evidence','link'):'')+'</div>').join('')+'</details>':'')+'</section>';
+}
+function testProject(p){
+ const v=p.settings;
+ const actions=(v.test?btn('check',p.id,'Queue test'):'')+
+  (v.vmScript?btn('workers',p.id,'Check workers')+(v.vmSimulate?btn('simulate',p.id,'Simulate dispatch'):'')+
+    (v.vmRun?btn('dispatch',p.id,'Queue live VM test'):''):'')+
+  btn('configure',p.id,v.vmScript?'Test settings':'Set up tests & VMs','link');
+ return '<div class="message panel"><b>'+esc(p.name)+'</b><p class="sub">'+esc(v.availability)+' · '+esc(v.test||'No project test command')+
+  (v.vmAuto?' · Includes live VM tests':'')+'</p><div class="row wrap">'+actions+'</div>'+guestPanel(p)+'</div>';
+}
+function testKind(c){
+ if(!c.command?.startsWith('{'))return '';
+ const name=({workers:'Worker checks',simulate:'Simulation only',dispatch:'Live VM test',automatic:'Project + live VM tests'})[JSON.parse(c.command).mode];
+ return name?' · '+name:'';
+}
 function tests(){
  const connected=chosen().some(p=>p.path);
- return (connected?'':'<p class="hint">Connect a Git repository in project Settings to run local tests.</p>')+'<div class="between"><h2>Test queue</h2>'+action('pilot','Test MCP handoff')+'</div><p class="hint">One validation at a time. Configure availability and a test command in Settings.</p>'+chosen().filter(p=>p.path).map(p=>'<div class="message panel between"><div><b>'+esc(p.name)+'</b><p class="sub">'+esc(p.settings.availability)+' · '+esc(p.settings.test||'No command configured')+'</p></div>'+(p.settings.test?btn('check',p.id,'Queue test'):btn('configure',p.id,'Set up'))+'</div>').join('')+data.checks.filter(c=>pid==='all'||c.pid===pid).map(c=>'<div class="message panel"><div class="between"><b>'+esc(pby(c.pid)?.name)+'</b>'+label(c.status)+'</div>'+(c.task?jobTag(jby(c.task),'Candidate · '+jby(c.task).title):'')+'<p class="text">'+esc(c.details)+'</p>'+(['queued','approval','running'].includes(c.status)?btn('stoptest',c.id,'Cancel'):'')+(c.status==='approval'?btn('runtest',c.id,'Run once'):'')+(['failed','passed','review'].includes(c.status)?btn('analyse',c.id,'Ask a tester'):'')+'</div>').join('');
+ return (connected?'':'<p class="hint">Connect a Git repository in project Settings to run local tests.</p>')+'<div class="between"><h2>Test queue</h2>'+action('pilot','Test MCP handoff')+'</div><p class="hint">One validation at a time. Configure availability and a test command in Settings.</p>'+chosen().filter(p=>p.path).map(testProject).join('')+data.checks.filter(c=>pid==='all'||c.pid===pid).map(c=>'<div class="message panel"><div class="between"><b>'+esc(pby(c.pid)?.name)+testKind(c)+'</b>'+label(c.status)+'</div>'+(c.task?jobTag(jby(c.task),'Candidate · '+jby(c.task).title):'')+'<p class="text">'+esc(c.details)+'</p>'+(['queued','approval','running'].includes(c.status)?btn('stoptest',c.id,'Cancel'):'')+(c.status==='approval'?btn('runtest',c.id,'Run once'):'')+(['failed','passed','review'].includes(c.status)?btn('analyse',c.id,'Ask a tester'):'')+'</div>').join('');
 }
 
 // Reuse rendered Markdown across monitor ticks. Bound both entry count and size.
@@ -719,7 +776,7 @@ function agentFooter(j,c){
  const test=pendingCheck(j);
  if(test){
   const prefs=pby(j.origin).settings;
-  return '<div class="decision"><strong>Run this test on your PC?</strong><p>'+esc(prefs.test||test.details)+'</p><div class="row wrap">'+
+  return '<div class="decision"><strong>Run this test on your PC?</strong><p>'+esc(prefs.test||test.details)+testKind(test)+'</p><div class="row wrap">'+
    (prefs.availability==='reserved'?btn('configure',j.origin,'Change test availability','primary'):btn('runtest',test.id,'Approve & run tests','primary'))+
    btn('seecheck',j.origin,'Open Tests','link')+btn('stoptest',test.id,'Cancel test','link')+'</div></div>';
  }
@@ -903,11 +960,11 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.17 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.18 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
- '<details open><summary>Repository and tests</summary><p class="sub">'+esc(p.path||'Brief-only project')+'</p>'+(p.path?checkbox('writes','Enable implementation in sparse worktrees',v.writes)+'<div class="row"><label>Target branch<input id="gitTarget" placeholder="main" value="'+esc(v.target)+'"></label><label>Editable folders<input id="sparse" placeholder="src, tests" value="'+esc(v.sparse)+'"></label></div><p class="sub">Use @root for top-level files. Separate folders with commas. Edit with approval holds every merge. Review risky changes holds flagged edits. Single specialists can still use automatic merge.</p>'+checkbox('fullTest','Expand to a full checkout for tests (uses extra disk)',v.fullTest)+'<label>Test executable and arguments as a JSON array<input id="test" placeholder=\'["node","--test"]\' value="'+esc(v.test)+'"></label><label>Availability<select id="availability">'+options(['reserved','available','scheduled','request'],v.availability)+'</select></label><div class="row"><label>From<input type="time" required id="start" value="'+v.start+'"></label><label>Until<input type="time" required id="end" value="'+v.end+'"></label>'+num('retries','Retries',v.retries,0,3)+'</div><div class="row days">'+['Su','Mo','Tu','We','Th','Fr','Sa'].map((s,i)=>checkbox('day'+i,s,v.days.includes(i))).join('')+'</div><p class="sub">Tests run as your Windows user, including code changed by the agent. Use trusted projects only.</p>':p.id!=='lab'?action('connect','Connect Git repository','link'):'')+'</details>'+action('reset','Reset project overrides','link'))+
+ '<details open><summary>Repository and tests</summary><p class="sub">'+esc(p.path||'Brief-only project')+'</p>'+(p.path?checkbox('writes','Enable implementation in sparse worktrees',v.writes)+'<div class="row"><label>Target branch<input id="gitTarget" placeholder="main" value="'+esc(v.target)+'"></label><label>Editable folders<input id="sparse" placeholder="src, tests" value="'+esc(v.sparse)+'"></label></div><p class="sub">Use @root for top-level files. Separate folders with commas. Edit with approval holds every merge. Review risky changes holds flagged edits. Single specialists can still use automatic merge.</p>'+checkbox('fullTest','Expand to a full checkout for tests (uses extra disk)',v.fullTest)+'<label>Test executable and arguments as a JSON array<input id="test" placeholder=\'["node","--test"]\' value="'+esc(v.test)+'"></label><label>Availability<select id="availability">'+options(['reserved','available','scheduled','request'],v.availability)+'</select></label><div class="row"><label>From<input type="time" required id="start" value="'+v.start+'"></label><label>Until<input type="time" required id="end" value="'+v.end+'"></label>'+num('retries','Retries',v.retries,0,3)+'</div><div class="row days">'+['Su','Mo','Tu','We','Th','Fr','Sa'].map((s,i)=>checkbox('day'+i,s,v.days.includes(i))).join('')+'</div><p class="sub">Tests run as your Windows user, including code changed by the agent. Use trusted projects only.</p>'+vmSettings(v):p.id!=='lab'?action('connect','Connect Git repository','link'):'')+'</details>'+action('reset','Reset project overrides','link'))+
  '<details><summary>Task and agent overrides</summary>'+data.jobs.filter(j=>(!p||j.origin===p.id)&&['paused','queued','waiting'].includes(j.status)).map(j=>btn('adjust',j.id,esc(j.role+' · '+j.title),'link')).join('')+'<p class="sub">Pause a running task before changing its model.</p></details>',
  'Supervised mode asks before specialists start. All delegated goals need final acceptance. Only implementation tasks may edit files.','Save settings','settings');
  $('scope').onchange=()=>settings(val('scope'));
@@ -965,6 +1022,10 @@ function search(){
 }
 function submitEditor(e){
  e.preventDefault();$('submit').disabled=true;
+ if(mode==='guestBind'){
+  if(val('guestA')===val('guestB'))return notify('Choose two different VMs.');
+  return rpc('guestBind',{pid:guestProject,A:val('guestA'),B:val('guestB'),server:val('guestServer').trim(),agents:$('guestAgents').checked});
+ }
  if(mode==='modelLearning')return submitLearning();
  if(mode==='workOutcome')return rpc('workOutcome',{id:editing,pid:jby(editing).origin,extraFixes:+val('manualFixes'),outcome:val('workResult')});
  if(mode==='handoffWriter')return rpc(mode,reviewVersion);
@@ -980,7 +1041,7 @@ function submitEditor(e){
      Object.assign(v,{background:$('background').checked,notifications:$('notify').checked,columns:val('columns').split(',').map(x=>x.trim())});
      if(startup!==$('startup').checked)rpc('startup',{enabled:$('startup').checked});
    }else{
-     if($('test'))Object.assign(v,{writes:$('writes').checked,target:val('gitTarget').trim(),sparse:val('sparse').trim(),fullTest:$('fullTest').checked,test:val('test').trim(),availability:val('availability'),start:val('start'),end:val('end'),retries:+val('retries'),days:[0,1,2,3,4,5,6].filter(i=>$('day'+i).checked)});
+     if($('test'))Object.assign(v,{vmScript:val('vmScript').trim(),vmCheck:val('vmCheck').trim(),vmRun:val('vmRun').trim(),vmSimulate:val('vmSimulate').trim(),vmAuto:$('vmAuto').checked,writes:$('writes').checked,target:val('gitTarget').trim(),sparse:val('sparse').trim(),fullTest:$('fullTest').checked,test:val('test').trim(),availability:val('availability'),start:val('start'),end:val('end'),retries:+val('retries'),days:[0,1,2,3,4,5,6].filter(i=>$('day'+i).checked)});
      for(const k in v)if(k!=='autonomy'&&JSON.stringify(v[k])===JSON.stringify(data.preferences[k]))delete v[k];
    }
    return rpc('settings',{pid:settingScope,values:v});
@@ -1129,6 +1190,14 @@ document.addEventListener('click',e=>{
    if(b.closest('#fields')&&mode==='new')return startSetup(a.configure,'form');
    return settings(a.configure);
   }
+ for(const vmMode of ['workers','simulate','dispatch'])if(a[vmMode])return rpc('check',{pid:a[vmMode],vmMode});
+ if(a.guestsetup)return rpc('guestList',{pid:a.guestsetup});
+ if(a.guestremove)return rpc('guestBind',{pid:a.guestremove,remove:true});
+ if(a.guestevidence)return rpc('guestEvidence',{id:a.guestevidence});
+ if(a.guestaction&&data.guesthouse){
+  const [slot,action]=a.guestaction.split('/');
+  return rpc('guestAction',{pid:data.guesthouse.pid,grantId:data.guesthouse.id,slot,action});
+ }
  if(a.check)return rpc('check',{pid:a.check});
  if(a.stoptest||a.runtest)return rpc('testAction',{id:a.stoptest||a.runtest,action:a.stoptest?'cancel':'run'});
  if(a.relay){
@@ -1182,6 +1251,8 @@ $('prefs').innerHTML=icon('settings')+'Settings';$('directorTitle').innerHTML=av
 for(const b of document.querySelectorAll('[data-tab]'))b.innerHTML=icon(b.dataset.tab)+b.textContent;
 window.chrome.webview.addEventListener('message',({data:m})=>{
  try{
+  if(m.type==='guestList')return chooseGuests(m);
+  if(m.type==='guestBind'){if(mode==='guestBind')$('modal').close();render();return}
   if(m.type==='projectAccessFolder'&&changingAccess?.id===m.pid){
    if(m.folder)return rpc('projectAccess',{pid:m.pid,enabled:true,folder:m.folder});
    changingAccess=null;delete $('requestBudget').dataset.key;return render();
