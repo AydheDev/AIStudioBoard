@@ -35,7 +35,14 @@ export function roster(s,pid){
 }
 export function occupied(s,j){
  if(!member(j))return false;
- return s.all("SELECT pid,phase,role,apiMember FROM jobs WHERE pid=? AND id<>? AND (status='running' OR bridge IN ('sending','queued','responding'))",j.pid,j.id).some(other=>sameMember(j,other));
+ return s.all("SELECT pid,phase,role,apiMember,status,thread FROM jobs WHERE pid=? AND id<>? AND (status='running' OR bridge IN ('sending','queued','responding'))",j.pid,j.id).some(other=>{
+  if(!sameMember(j,other))return false;
+  // A Desktop queue belongs to its thread. It cannot own a new Director.
+  if(member(j)!=='director'||other.status==='running')return true;
+  if(j.freshChat)return false;
+  const thread=j.thread||currentThread(s,j.pid);
+  return !thread||thread===other.thread;
+ });
 }
 const spent=(s,pid,thread)=>!!thread&&!!s.one('SELECT 1 FROM exhausted WHERE pid=? AND thread=?',pid,thread);
 export function bindMember(s,j){

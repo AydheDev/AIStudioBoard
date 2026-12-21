@@ -11,7 +11,7 @@ const meta=t=>'<small class="model">'+esc([t.model,t.effort].filter(Boolean).joi
 const closed=j=>!live(j);
 const jobTag=(j,txt)=>btn('task',j.id,esc(txt||j.title),'tasklink');
 const direct=j=>j.bridge==='goalReview'||['route','wrap','ask'].includes(j.phase);
-const waiting=j=>!j.superseded&&(['approval','review','failed','paused','interrupted'].includes(j.status)||j.wait?.who==='you'&&!j.wait.ids);
+const waiting=j=>!j.superseded&&(j.canRecover&&j.bridge==='queued'||['approval','review','failed','paused','interrupted'].includes(j.status)||j.wait?.who==='you'&&!j.wait.ids);
 const empty=(title,msg)=>'<div class="panel help"><h2>'+title+'</h2><p>'+msg+'</p></div>';
 const chosen=()=>data.projects.filter(p=>pid==='all'||p.id===pid);
 let archivedView=false,steering=null,pendingSteer=null,dockPid='',hints=[],steerTarget=null;
@@ -46,6 +46,11 @@ function waitInfo(j){
   (w.ids||[]).map(id=>jobTag(jby(id),jby(id).role)).join(' ')+'</div>':'';
 }
 const desktopPending=j=>['sending','queued','responding'].includes(j?.bridge);
+const recoverButton=j=>j?.canRecover?btn('recover-goal',j.id,'Recover &amp; delegate','primary'):'';
+function pendingMessage(project){
+ const thread=latestAsk(project)?.thread||pby(project)?.directorThread;
+ return thread&&data.jobs.find(j=>j.origin===project&&j.thread===thread&&!j.archived&&j.phase==='ask'&&desktopPending(j));
+}
 const latestAsk=k=>{
  const override=jby(retryTargets.get(k));
  if(override?.origin===k&&override.saved&&override.thread&&!override.archived)return override;
@@ -109,7 +114,13 @@ function fillReply(text){
 function updateIntent(){
  const project=val('target'),mode=val('intent'),running=!['fresh','desktop'].includes(mode)?runningAsk(project):null;
  const prior=latestAsk(project);
- const pending=['desktop','ask'].includes(mode)&&data.jobs.find(j=>j.origin===project&&j.phase==='ask'&&desktopPending(j));
+ const pending=['desktop','ask'].includes(mode)&&pendingMessage(project);
+ const deliveryLabel=({queued:'Queued',sending:'Checking',responding:'Responding'})[pending?.bridge];
+ const deliveryText=pending?.bridge==='queued'?'Desktop has not started this message. Recover it to review in Delegate.':pending?.bridge==='sending'?'Checking Desktop delivery. Your message is saved.':'Desktop is working on this message.';
+ const panel=$('deliveryActions');
+ const actions=pending?recoverButton(pending)+withdrawButton(pending):'';
+ panel.hidden=!actions;
+ if(panel.dataset.actions!==actions){panel.innerHTML=actions;panel.dataset.actions=actions}
  const share=$('shareChat');
  const full=val('chatAccess')==='full'||val('chatDelivery')==='full',guarded=[val('chatAccess'),val('chatDelivery')].includes('guarded'),edit=val('chatAccess')==='edit',local=full||guarded||edit||val('chatAccess')==='chat';
  const review=mode==='ask'&&!running&&data.jobs.find(j=>j.origin===project&&j.phase==='ask'&&j.changes&&['approval','waiting'].includes(j.status));
@@ -119,9 +130,9 @@ function updateIntent(){
  const external=mode==='ask'&&prior&&fleet.tasks.find(t=>t.chat===prior.thread&&t.external&&t.status==='running');
  const blocked=mode==='ask'&&!running&&prior&&(writerBlocked(prior)||external);
  const changed=steerTarget&&mode!=='fresh'&&(!running||running.id!==steerTarget.id||steerTarget.turnId&&running.turnId!==steerTarget.turnId);
- const message=review?(review.status==='approval'?'Review the pending edits before continuing.':'Checking the proposed edits.'):pending?'Waiting for ChatGPT in this chat.':changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):full?'Full access · Direct edits and commands in this project.':guarded?'Routine edits merge after checks. Flagged changes need your approval.':edit?'Edits stay in a worktree until you approve. Tests run as you.':local?'Conversation history only · ChatGPT fallback off.':shared?'Same chat · Uses ChatGPT’s settings and permissions if busy.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Replaces the main Director chat. Previous work stays in History.':mode==='goal'?'Your Director will brief the project team.':prior?'Continuing the Director chat':'Starting a Director chat';
+ const message=review?(review.status==='approval'?'Review the pending edits before continuing.':'Checking the proposed edits.'):pending?deliveryText:changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):full?'Full access · Direct edits and commands in this project.':guarded?'Routine edits merge after checks. Flagged changes need your approval.':edit?'Edits stay in a worktree until you approve. Tests run as you.':local?'Conversation history only · ChatGPT fallback off.':shared?'Same chat · Uses ChatGPT’s settings and permissions if busy.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Replaces the main Director chat. Previous work stays in History.':mode==='goal'?'Your Director will brief the project team.':prior?'Continuing the Director chat':'Starting a Director chat';
  const bar=$('routing');bar.textContent=message;bar.classList.toggle('steering',!!running);
- $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?'Review goal':pending?'Waiting':shared?'Send':blocked?'Retry':'Send';
+ $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?'Review goal':pending?deliveryLabel:shared?'Send':blocked?'Retry':'Send';
  $('request').placeholder=running?'Add guidance to this turn…':mode==='goal'?'Describe a goal for the team…':mode==='fresh'?'Start a new conversation…':'Ask about the project…';
  $('send').disabled=!!changingAccess||!!review||!!pending||!available||(!running&&!fleet.models?.length)||!!lastSent||!!pendingSteer||!!pendingReply;
  $('request').readOnly=!!lastSent||!!pendingSteer;
@@ -131,10 +142,10 @@ function updateIntent(){
  $('intent').querySelector('[value="desktop"]').disabled=disabled;
  if(mode==='desktop'){
   $('accessButton').hidden=$('modelButton').hidden=true;
-  bar.textContent=disabled?'Select a saved Director chat with Desktop sharing available.':pending?'Waiting for Desktop to pick up the previous message.':'Same chat · Uses Desktop’s model, tools and permissions. Use Delegate for Studio Board project work.';
+  bar.textContent=disabled?'Select a saved Director chat with Desktop sharing available.':pending?deliveryText:'Same chat · Uses Desktop’s model, tools and permissions. Use Delegate for Studio Board project work.';
   $('send').disabled=disabled||!!pending||!!lastSent||!!pendingReply||!!pendingSteer||!!changingAccess||!available;
   $('request').placeholder='Message this Director in Desktop…';
-  $('send').textContent=pending?'Waiting':'Queue in Desktop';
+  $('send').textContent=pending?deliveryLabel:'Queue in Desktop';
  }
  drawHints();
 }
@@ -474,7 +485,7 @@ function drawContacts(project){
   const tail=!question&&!approval&&!responded&&j.result?j.result.slice(-340):'';
   return '<article><strong>'+esc(j.role)+'</strong><small>'+esc(j.title)+'</small>'+
     '<p class="questionLabel">'+esc((note||'').slice(0,1200))+'</p>'+(tail?'<p>'+esc(tail)+'</p>':'')+
-    '<div class="row wrap">'+(j.bridge==='goalReview'?reviewSaved(j):canContact(j)?btn('contact',j.id,question?'Answer & resume':'Reply','primary'):'')+
+    '<div class="row wrap">'+(j.bridge==='goalReview'?reviewSaved(j):j.canRecover?recoverButton(j):canContact(j)?btn('contact',j.id,question?'Answer & resume':'Reply','primary'):'')+
     btn('contactopen',j.id,contactAction(j),approval||supervisedStart(j)||pendingCheck(j)?'primary':'link')+
     (responded?btn('archive',j.id,'Archive','link'):'')+'</div></article>';
  }).join('');
@@ -522,7 +533,7 @@ function drawDock(){
  const rows=data.jobs.filter(j=>!j.archived&&!j.superseded&&direct(j)&&j.origin===p.id&&(!activeThread||!j.thread||j.thread===activeThread||live(j))).slice(0,24).reverse();
  if(remote)rows.push(...remote.turns.map(t=>({...t,desktop:true})));
  rows.sort((a,b)=>a.created-b.created);
- const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+uploads.history(j)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+(j.status==='approval'?decision(j,JSON.parse(j.changes||'null')):pendingCheck(j)?agentFooter(j,null):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&!['checked','goalReview'].includes(j.bridge)?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
+ const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+uploads.history(j)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+(j.status==='approval'?decision(j,JSON.parse(j.changes||'null')):pendingCheck(j)?agentFooter(j,null):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+recoverButton(j)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&!['checked','goalReview'].includes(j.bridge)?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
  '<div class="intro">'+avatar('Studio Director')+'<h2>What’s next?</h2><p>Ask about '+esc(p.name)+' or delegate a goal. I’ll brief the manager and bring back the team’s findings.</p><button data-act="new" class="link">Set up a goal '+icon('arrow',13)+'</button></div>';
  const content=html+(remote?.offline?'<p class="hint">Reconnecting to ChatGPT. Recent messages may be missing.</p>':'');
  if(lastChat!==content){const c=$('conversation'),bottom=c.scrollHeight-c.scrollTop-c.clientHeight<40;c.innerHTML=content;if(bottom||!lastChat)c.scrollTop=c.scrollHeight;lastChat=content}
@@ -538,7 +549,7 @@ function render(){
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
  $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.19';
+ $('notice').textContent='Studio Board  0.6.20';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -911,7 +922,7 @@ function drawInspect(){
  (candidate?.stage==='merged'?'<p class="now">Tests passed and changes merged.</p>':'')+
  '<div class="row wrap chatTools">'+chatLink(j.saved&&j.thread)+archiveButton(j)+
  (direct(j)&&j.saved&&!j.archived&&j.thread!==pby(j.origin).directorThread?btn('usemain',j.id,'Use as main Director','link'):'')+
-  (desktopPending(j)?withdrawButton(j):needsAnswer(j)||supervisedStart(j)?'':j.status==='paused'?btn('resume',j.id,'Resume','primary'):['queued','waiting','running'].includes(j.status)?btn('pause',j.id,'Pause','link'):'')+
+  recoverButton(j)+(desktopPending(j)?withdrawButton(j):needsAnswer(j)||supervisedStart(j)?'':j.status==='paused'?btn('resume',j.id,'Resume','primary'):['queued','waiting','running'].includes(j.status)?btn('pause',j.id,'Pause','link'):'')+
  (['failed','interrupted','review'].includes(j.status)&&!j.saved?btn('reuse',j.id,'Start over…','link'):'')+'</div>'+
  more+'</div>'+agentFooter(j,candidate);
  const same=box.dataset.job===opened;
@@ -989,7 +1000,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.19 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.6.20 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -1058,7 +1069,7 @@ function submitEditor(e){
  }
  if(mode==='modelLearning')return submitLearning();
  if(mode==='workOutcome')return rpc('workOutcome',{id:editing,pid:jby(editing).origin,extraFixes:+val('manualFixes'),outcome:val('workResult')});
- if(mode==='handoffWriter')return rpc(mode,reviewVersion);
+ if(mode==='handoffWriter'||mode==='recoverGoal')return rpc(mode,reviewVersion);
  if(mode==='move')return rpc('move',{key:moving,pid:val('destination')});
  if(mode==='disconnect')return rpc('unpair');
  if(mode==='joinPair'||mode==='createPair'){
@@ -1120,7 +1131,7 @@ $('compose').onsubmit=e=>{
    rpc('new',{kind:'ask',pid:k,brief:message.body,files:message.files,follow:prior.id,thread:prior.thread,share:true,desktop:true,delivery:'read',overrides:{askAccess:'read'}});
    drawDock();return;
  }
- if(intent==='ask'&&data.jobs.some(j=>j.origin===k&&j.phase==='ask'&&desktopPending(j)))return;
+ if(intent==='ask'&&pendingMessage(k))return;
  if(steerTarget&&intent!=='fresh'&&(!liveJob||steerTarget.id!==liveJob.id||steerTarget.turnId&&steerTarget.turnId!==liveJob.turnId)){
    steerTarget=null;notify('That turn has ended. Review the draft and send again to continue.');return;
  }
@@ -1162,6 +1173,15 @@ document.addEventListener('click',e=>{
   const j=jby(a.handoff);if(!j?.canHandoff)return;
   reviewVersion={id:j.id,pid:j.origin,thread:j.thread};
   return popup('Send this request via Desktop?', '<p>Send the original request, saved guidance and attachments to the same chat. This replaces local retries.</p>','Desktop will use its own model, tools and permissions.','Send via Desktop','handoffWriter');
+ }
+ if(a.recoverGoal){
+  const j=jby(a.recoverGoal);
+  if(!j?.canRecover)return notify('This request changed. Check its current status.');
+  reviewVersion={id:j.id,pid:j.origin,thread:j.thread};
+  const local=j.retryAt||j.bridge==='desktop';
+  const detail=local?'Stop the unsent request and review it as a team goal.':'Check Desktop for this message and withdraw it if it is still queued. If it has started, Studio Board will leave it alone.';
+  return popup('Recover for delegation?', '<p>'+detail+'</p><p class="sub">'+esc(j.brief.slice(0,400))+'</p>',
+   'Your brief, guidance and files stay saved. No work starts until you select Delegate to team.',local?'Save and review':'Check and recover','recoverGoal');
  }
  if(a.reviewGoal){
   const j=jby(a.reviewGoal);
@@ -1297,7 +1317,8 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.type==='problem'&&$('accessSetup').open){$('setupError').textContent=m.message;$('setupSave').disabled=$('setupFields').hidden;return}
   if(m.type==='goalDraft'){
     const j=jby(m.id);
-    if(!j||j.bridge!=='goalReview'||j.thread!==m.thread||j.origin!==m.pid||$('modal').open)return;
+    const recovering=$('modal').open&&mode==='recoverGoal'&&reviewVersion?.id===m.id;
+    if(!j||j.bridge!=='goalReview'||j.thread!==m.thread||j.origin!==m.pid||($('modal').open&&!recovering)||m.recovered&&!recovering)return;
     return reviewCommand(m.pid,{body:m.brief,files:m.files},'saved',m.id,{id:m.id,thread:m.thread});
   }
   if(m.type==='attachment'){

@@ -233,6 +233,50 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  await page.click('#send');
  const directMessage=(await messages()).filter(m=>m.type==='new').at(-1);
  assert.equal(directMessage.thread,'g');assert.equal(directMessage.desktop,true);assert.equal(directMessage.share,true);
+ assert.match(read('Program.cs'),/if\(type is [^\n]*"recoverGoal"/);
+ await page.evaluate(()=>{
+  receive({type:'accepted',action:'new',projectId:'project1',focus:'g'});
+  const s=window.snapshot;
+  s.jobs.unshift({...s.jobs[0],id:'relay',phase:'ask',brief:'Recover this task',thread:'g',status:'waiting',bridge:'queued',canRecover:true,result:null});
+  receive(s);
+ });
+ await page.selectOption('#intent','ask');
+ assert.equal(await page.textContent('#send'),'Queued');
+ assert.ok(await page.isDisabled('#send'));
+ await page.fill('#request','Unrelated draft');
+ await page.click('#deliveryActions [data-recover-goal=relay]');
+ assert.equal(await page.textContent('#submit'),'Check and recover');
+ const sentBefore=(await messages()).filter(m=>m.type==='new').length;
+ await page.click('#submit');
+ assert.ok((await messages()).some(m=>m.type==='recoverGoal'&&m.id==='relay'&&m.pid==='project1'&&m.thread==='g'));
+ await page.evaluate(()=>{
+  const s=window.snapshot;
+  Object.assign(s.jobs[0],{status:'review',bridge:'goalReview',canRecover:false});
+  receive(s);
+  receive({type:'goalDraft',recovered:true,id:'relay',pid:'project1',thread:'g',brief:'Recover this task',files:[{name:'plan.md',kind:'text',body:'notes'}]});
+ });
+ assert.equal(await page.inputValue('#brief'),'Recover this task');
+ assert.equal(await page.locator('#briefFiles .fileChip').count(),1);
+ assert.equal(await page.inputValue('#kind'),'goal');
+ assert.equal(await page.textContent('#submit'),'Delegate to team');
+ assert.equal((await messages()).filter(m=>m.type==='new').length,sentBefore);
+ await page.click('#modal [data-act=dismiss]');
+ assert.equal(await page.inputValue('#request'),'Unrelated draft');
+ await page.click('#conversation [data-review-goal=relay]');
+ await page.evaluate(()=>receive({type:'goalDraft',id:'relay',pid:'project1',thread:'g',brief:'Recover this task',files:[]}));
+ await page.click('#submit');
+ const recovered=(await messages()).filter(m=>m.type==='new').at(-1);
+ assert.equal(recovered.recovery.id,'relay');assert.equal(recovered.kind,'goal');assert.ok(!recovered.share&&!recovered.follow);
+ await page.evaluate(()=>{
+  receive({type:'accepted',action:'new',projectId:'project1'});
+  const s=window.snapshot;
+  Object.assign(s.jobs[0],{status:'waiting',bridge:'queued',thread:'thread1',canRecover:false});
+  receive(s);
+ });
+ assert.ok(await page.isEnabled('#send'));
+ assert.ok(await page.isHidden('#deliveryActions'));
+ await page.evaluate(()=>{window.snapshot.jobs.shift();receive(window.snapshot)});
+ await page.fill('#request','');
  await page.evaluate(()=>{
   receive({type:'accepted',action:'new',projectId:'project1',focus:'g'});
   const base=window.snapshot.jobs[0];

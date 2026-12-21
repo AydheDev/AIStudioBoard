@@ -159,7 +159,7 @@ function sharedFixture(t){
   throw Error('unexpected method');
  };
  const connect=(fn=rpc)=>sharedChat(s,fn,(id,status,problem,result)=>s.q('UPDATE jobs SET status=?,problem=?,result=? WHERE id=?',status,problem,result,id),()=>{},()=>false);
- return {job,connect,requests,pending,turns,rpc};
+ return {s,job,connect,requests,pending,turns,rpc};
 }
 test('queue uses the saved thread and matches only its own completed turn after restart',async t=>{
  const {job,connect,requests,pending,turns}=sharedFixture(t);
@@ -186,6 +186,123 @@ test('withdraw only deletes a pending submission matching this assignment',async
  await assert.rejects(link.withdraw(job()));
  pending.push(own);await link.withdraw(job());assert.equal(job().status,'cancelled');assert.equal(pending[0].id,'other');
 });
+import {initializeTeam,openedChat,bindMember,occupied} from './team.mjs';
+import {savedGoal,replaceSavedGoal} from './execution.mjs';
+import {saveFiles,validateFiles} from './attachments.mjs';
+import {recoverable} from './shared.mjs';
+async function recoveryFixture(t){
+ const f=sharedFixture(t);
+ initializeTeam(f.s);
+ const {id,pid,thread}=f.job();
+ const link=f.connect();
+ await link.send(f.job());
+ return {...f,link,m:{id,pid,thread}};
+}
+test('withdraw exactly one Desktop submission and preserve a normal message for explicit delegation',async t=>{
+ const {s,link,m,job,pending,requests}=await recoveryFixture(t);
+ s.event(m.id,'guidance','Include the regression case');
+ saveFiles(s,m.id,validateFiles([{kind:'text',name:'scope.md',body:'Local brief',context:'Use this note'}]));
+ pending.unshift({id:'unrelated',clientUserMessageId:'another'});
+ assert.ok(recoverable(job()));
+ await assert.rejects(link.recover({...m,thread:'wrong'}));
+ await assert.rejects(link.recover({...m,pid:'wrong'}));
+ await link.recover(m);
+ assert.deepEqual(pending.map(x=>x.id),['unrelated']);
+ assert.equal(job().bridge,'goalReview');assert.equal(job().status,'review');
+ assert.equal(s.children(m.id).length,0);
+ const draft=savedGoal(s,m.id,m.pid,m.thread);
+ assert.equal(draft.brief,'My follow-up\n\nAdditional guidance\nInclude the regression case');
+ assert.equal(draft.files[0].context,'Use this note');
+ assert.equal(draft.files[0].body,'Local brief');
+ await assert.rejects(link.recover(m));
+ assert.equal(requests.filter(x=>x==='thread/queue/delete').length,1);
+ assert.equal(requests.filter(x=>x==='thread/queue/add').length,1);
+ const goal={recovery:m,kind:'goal',pid:m.pid};
+ s.tx(()=>replaceSavedGoal(s,goal));
+ assert.throws(()=>s.tx(()=>replaceSavedGoal(s,goal)));
+});
+test('a withdrawn legacy message with a checked receipt can be recovered, with no second send',async t=>{
+ const {s,m,job,pending,requests,link}=await recoveryFixture(t);
+ pending.length=0;s.q('UPDATE jobs SET started=? WHERE id=?',Date.now()-130000,m.id);
+ await link.observe(job());
+ assert.equal(job().status,'review');assert.equal(job().bridge,'checked');
+ await link.recover(m);
+ assert.equal(savedGoal(s,m.id,m.pid,m.thread).brief,'My follow-up');
+ assert.equal(requests.filter(x=>x==='thread/queue/add').length,1);
+ assert.ok(!requests.includes('thread/queue/delete'));
+});
+test('long conversations stop scanning at turns older than the submission',async t=>{
+ const {connect,m,job,rpc}=await recoveryFixture(t);
+ let pages=0;
+ const link=connect(async(method,p)=>{
+  if(method!=='thread/turns/list')return rpc(method,p);
+  pages++;
+  return {data:[{startedAt:Math.floor(job().started/1000)-600}],nextCursor:String(pages)};
+ });
+ await link.recover(m);
+ assert.equal(pages,1);assert.equal(job().bridge,'goalReview');
+});
+test('Desktop pickup resumes observation and can never be recovered after losing history',async t=>{
+ const {link,m,job,pending,turns,s}=await recoveryFixture(t);
+ const started={status:'inProgress',items:[{type:'userMessage',clientId:m.id}]};
+ turns.push(started);
+ await assert.rejects(link.recover(m),/already picked up/);
+ assert.equal(pending.length,1);assert.equal(job().bridge,'responding');
+ pending.pop();turns.pop();
+ s.q('UPDATE jobs SET started=? WHERE id=?',Date.now()-130000,m.id);
+ await link.observe(job());
+ assert.equal(job().status,'review');assert.equal(recoverable(job()),false);
+ await assert.rejects(link.recover(m));
+});
+test('lost delete, stale UI and concurrent pickup cannot duplicate a request',async t=>{
+ const {m,job,pending,turns,connect,rpc}=await recoveryFixture(t);
+ const started={status:'inProgress',items:[{type:'userMessage',clientId:m.id}]};
+ const race=connect(async(method,p)=>{
+  if(method==='thread/queue/delete'){pending.pop();turns.push(started);return {deleted:false}}
+  return rpc(method,p);
+ });
+ await assert.rejects(race.recover(m),/not confirmed/);
+ await race.observe(job());assert.equal(job().bridge,'responding');
+ await assert.rejects(race.recover(m));assert.equal(recoverable(job()),false);
+ started.status='completed';started.items.push({type:'agentMessage',text:'Sent once'});
+ await race.observe(job());assert.equal(job().result,'Sent once');
+});
+test('a failed Desktop connection stops blocking after the delivery timeout and still requires rechecking',async t=>{
+ const {s,m,job,connect,link,pending}=await recoveryFixture(t);
+ const offline=connect(async()=>{throw Error('offline')});
+ s.q('UPDATE jobs SET started=? WHERE id=?',Date.now()-130000,m.id);
+ await offline.observe(job());assert.equal(job().status,'review');assert.equal(job().bridge,'checked');
+ await assert.rejects(offline.recover(m),/Cannot verify/);
+ assert.equal(pending.length,1);
+ await link.recover(m);assert.equal(job().bridge,'goalReview');assert.equal(pending.length,0);
+});
+test('recovery serializes against the queue monitor and concurrent clicks',async t=>{
+ const {m,job,connect,rpc,requests}=await recoveryFixture(t);
+ let unblock;
+ const wait=new Promise(resolve=>{unblock=resolve});
+ const link=connect(async(method,p)=>{await wait;return rpc(method,p)});
+ const poll=link.observe(job());
+ const results=Promise.allSettled([link.recover(m),link.recover(m)]);
+ unblock();await poll;
+ assert.equal((await results).filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(requests.filter(x=>x==='thread/queue/delete').length,1);
+ assert.equal(job().bridge,'goalReview');
+});
+test('a different Director thread and a fresh chat are not blocked by a queued Desktop request',async t=>{
+ const {s,job}=await recoveryFixture(t);
+ const next={...job(),id:'new'};
+ assert.equal(occupied(s,next),true);
+ assert.equal(occupied(s,{...next,thread:'new-thread'}),false);
+ assert.equal(occupied(s,{...next,freshChat:1,thread:null}),false);
+});
+test('recover a local writer wait without a Desktop call or another retry',async t=>{
+ const {s,job,connect,requests}=sharedFixture(t);initializeTeam(s);
+ s.q("UPDATE jobs SET bridge=NULL,status='waiting',retryAt=1,lockCount=1 WHERE id=?",job().id);
+ await connect().recover(job());
+ assert.equal(job().retryAt,null);assert.equal(job().bridge,'goalReview');
+ assert.deepEqual(requests,[]);
+});
+
 test('lost acknowledgements trigger observation only, never a second submission',async t=>{
  const {job,connect,requests,rpc}=sharedFixture(t);
  await connect(async(...args)=>{await rpc(...args);throw Error('transport stopped')}).send(job());
@@ -262,7 +379,7 @@ test('a resumed Director chat applies the current access level to the thread and
  }
 });
 
-import {initializeTeam,openedChat,bindMember} from './team.mjs';
+
 test('Ask, two delegations, collection and a return to Ask use three threads for three people',async t=>{
  const {s,id}=fixture(t);
  initializeTeam(s);

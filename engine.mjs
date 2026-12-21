@@ -13,7 +13,7 @@ import {grantFor,requireGrant,changeAccess,directWriter} from './full-access.mjs
 import {accessSetup} from './access.mjs';
 import {session,sessionArgs,failureDetail,conflictText} from './session.mjs';
 import {requestChanges,archive,archiveOutside,activeDirector,checkSteer,queueGuidance,guidance} from './conversations.mjs';
-import {mayRelay,canHandoff,relayed,sharedChat,desktopTurns} from './shared.mjs';
+import {mayRelay,canHandoff,relayed,recoverable,sharedChat,desktopTurns} from './shared.mjs';
 import {reopenCandidate,writable,workspace,commitChanges,authorize,gate,integrate,info,message,parseScope} from './integration.mjs';
 import {validateVM} from './vm-tests.mjs';
 import {launcher,killTree} from './checks.mjs';
@@ -84,7 +84,7 @@ function main(){
     const projects=all('SELECT * FROM projects ORDER BY created'),files=fileIndex(store);
     const jobs=all('SELECT * FROM jobs ORDER BY rowid DESC');
     const events=all('SELECT * FROM events ORDER BY seq DESC LIMIT 1200');
-    return {guesthouse:guests.state(),projects:projects.map(p=>({...p,gitPermissions:gitAccess(store,p),economy:history(store,p.id),directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p)&&[undefined,'full'].includes(chatPermission(store,p.id)),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,canHandoff:canHandoff(j)&&chatPermission(store,j.pid)!=='chat',attachments:files.get(j.id),turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
+    return {guesthouse:guests.state(),projects:projects.map(p=>({...p,gitPermissions:gitAccess(store,p),economy:history(store,p.id),directorAccess:chatPermission(store,p.id)||null,directorThread:currentThread(store,p.id)||null,fullAccess:!!grantFor(store,p)&&[undefined,'full'].includes(chatPermission(store,p.id)),settings:prefs.read(p.id),overrides:prefs.get(p.id),snapshots:prefs.files(p.id)})),jobs:filedJobs(store,jobs).map(j=>({...j,canRecover:recoverable(j)&&currentThread(store,j.pid)===j.thread,canHandoff:canHandoff(j)&&chatPermission(store,j.pid)!=='chat',attachments:files.get(j.id),turnId:run.get(j.id)?.session?.turnId||null})),hidden:all('SELECT * FROM hidden_sessions ORDER BY hidden DESC'),events,roles:[...new Set(jobs.map(j=>j.role))],cli:!!exe,limit:limit(),
       preferences:prefs.read('all'),memory:all('SELECT * FROM memory ORDER BY created DESC'),deps:all('SELECT * FROM deps'),receipts:all('SELECT * FROM receipts'),checks:all("SELECT * FROM checks WHERE status='approval' OR id IN (SELECT id FROM checks ORDER BY created DESC LIMIT 100) ORDER BY created DESC")};
   };
   const watcher=fleet(store,exe,send);
@@ -502,6 +502,14 @@ function main(){
       shared.send({...job(j.id),attachmentInput:parts,context:teamContext(store,j),brief:j.brief+(extra?'\n\n'+extra:'')})
         .catch(()=>{if(!closing&&job(j.id)?.status==='running'){waitForWriter(store,j);refresh()}});
       send({type:'accepted',action:m.type});return;
+    }
+    if(m.type==='recoverGoal'){
+      shared.recover(m).then(()=>{
+        if(closing)return;
+        const draft=savedGoal(store,m.id,m.pid,m.thread);
+        send({type:'goalDraft',recovered:true,id:m.id,pid:m.pid,thread:m.thread,...draft});
+      }).catch(e=>{if(!closing)send({type:'problem',message:e.message})});
+      return;
     }
     if(m.type==='withdraw'){
       shared.withdraw(j).then(()=>{if(!closing)send({type:'accepted',action:'withdraw'})}).catch(()=>send({type:'problem',message:'Could not withdraw the message. Check the original chat.'}));return;

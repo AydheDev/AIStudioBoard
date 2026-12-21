@@ -1,4 +1,12 @@
-# Studio Board 0.6.19 for Windows x64
+# Studio Board 0.6.20 for Windows x64
+
+## Recover a Director message
+
+Choose **Delegate** for new team work. **Desktop** queues a message for another app and can leave it pending until that app picks it up.
+
+If a Director message is queued, select **Recover & delegate** beside the composer or on the message. Select **Check and recover** to check for an existing turn and withdraw only the matching queued entry. If Studio Board is still retrying a local chat lock, choose **Save and review** instead. A previously withdrawn message can also be recovered from its original chat. If a delivery check times out, look under **Needs your attention**. A lost connection does not authorize another submission.
+
+Review the brief, guidance, attachments, project permissions and specialist limit, then select **Delegate to team**. Closing the review leaves the original available under **Review saved goal**. If Desktop already started the request, Studio Board leaves that turn alone.
 
 ## Project Git permissions
 
@@ -194,7 +202,7 @@ Director and task chats display Markdown in **Latest in ChatGPT** replies, inclu
 - Choose **Ask** for a Director question. When a Director turn is running in Studio Board, **Steer** adds guidance to that turn. **New chat** replaces the main Director conversation. To direct a specific agent, open its task. For a waiting team, **Queue** saves guidance until its next turn. A pending approval still needs a decision.
 - Select a suggested reply or type its first words and press Tab. Edit the draft before sending. Suggestions never send messages or approve changes. Open **Task details & settings** for reasoning, token counts, related tasks and Git information.
 - For a failed Director question, select **Edit and retry**. Review the draft. For replies to an existing saved chat, check **Use ChatGPT if locked** before sending. If the chat is available, Studio Board resumes it. If another app holds it open, the reply is queued in that exact Codex thread. Without the check mark the message stays on the board if locked. A failed resume never starts a separate conversation.
-- Queued messages use the receiving app’s model, tools and permissions. Director messages include a short routing note with the project ID and instructions to manage agents only through the Studio Board tools. Direct assignment requests can use the plugin. Testing, merges and approvals remain under Studio Board control. If you already sent the same request in ChatGPT, do not resend it. Open the chat in ChatGPT if delivery stalls. **Withdraw from queue** removes a message only while it remains queued. Steer active ChatGPT turns in ChatGPT.
+- Queued messages use the receiving app’s model, tools and permissions. Director messages include a short routing note with the project ID and instructions to manage agents only through the Studio Board tools. Direct assignment requests can use the plugin. Testing, merges and approvals remain under Studio Board control. If you already sent the same request in ChatGPT, do not resend it. Use **Recover & delegate** in Studio Board to check a stalled Director request before delegating. **Withdraw from queue** removes a message only while it remains queued. Steer active ChatGPT turns in ChatGPT.
 - Studio Board matches the reply by message ID and continues checking after a restart. It preserves the saved thread with its usual context limits. The board itself shows recent activity and the replies it tracks. It does not mirror every message from the other app.
 - **Archive** hides a finished or failed assignment locally. **Hide** is available on finished external sessions. Use **History → Archived → Restore** to bring one back. Chat history, Git branches and worktrees are preserved.
 

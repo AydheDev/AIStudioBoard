@@ -115,7 +115,7 @@ export function session(child,j,cwd,brief,emit){
   try{handle(m)}catch(e){finish(e.message)}
  });
  async function open(){
-  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.19'},capabilities:{experimentalApi:true}});
+  await request('initialize',{clientInfo:{name:'studio_runner',version:'0.6.20'},capabilities:{experimentalApi:true}});
   write({method:'initialized',params:{}});
   const {config}=await request('config/read',{cwd,includeLayers:false});
   const {command,args,env}=config.mcp_servers.studio;

@@ -6,7 +6,7 @@ export function goalCommand(text){
  return text.replace(/^\s*\/goal\s*/i,'').trim();
 }
 export function goalDraft(j,notes,files){
- const brief=goalCommand(j.brief);
+ const brief=goalCommand(j.brief)??(j.phase==='ask'&&j.bridge==='goalReview'?j.brief:null);
  if(brief===null)throw Error('This message is not a goal.');
  const combined=[brief,notes&&'Additional guidance\n'+notes].filter(Boolean).join('\n\n');
  if(combined.length<=5000)return {brief:combined,files};
