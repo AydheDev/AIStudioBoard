@@ -4,6 +4,11 @@ Studio Board is a Windows desktop dashboard for Codex projects, agent assignment
 
 [Download the Windows x64 online installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Online-Setup.exe) · [Offline installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Setup.exe) · [Guide](Guide.md)
 
+## 0.6.20
+
+- Select **Recover & delegate** to bring a stalled Director message into team review. Studio Board checks whether Desktop started the request and preserves your brief, guidance and files. Review permissions and select **Delegate to team** when ready.
+- Reopen a closed review with **Review saved goal**. A queued message in another chat no longer blocks the composer. See [Recover a Director message](Guide.md#recover-a-director-message) for details.
+
 ## 0.6.19
 
 - In **Settings**, each Full access project can separately allow branch creation, selected-file commits and normal pushes to a confirmed GitHub origin. A saved username avoids interactive account selection.
