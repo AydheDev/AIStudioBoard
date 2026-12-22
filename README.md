@@ -4,6 +4,22 @@ Studio Board is a Windows desktop dashboard for Codex projects, agent assignment
 
 [Download the Windows x64 online installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Online-Setup.exe) · [Offline installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Setup.exe) · [Guide](Guide.md)
 
+## 0.8.2
+
+Studio Board sends your full message separately from its local instructions. It retrieves project notes and team reports on demand. Mention Guesthouse or VMs when you need guest controls. See [Message context](Guide.md#message-context).
+
+## 0.8.1
+
+Use **Manage projects** in the sidebar to [archive and restore projects](Guide.md#archive-and-restore-projects). Archiving hides a project on this PC and keeps its files, conversations and settings.
+
+## 0.8.0
+
+Autonomous teams can share a checkout for independent outputs, recover interrupted sessions and verify delegated goals. The Guesthouse adapter distinguishes worker sign-in, relay availability and game state. See [Sustained work](Guide.md#sustained-work) for limits and acceptance tests.
+
+## 0.7.0
+
+Use **Project settings → Agent access** to give the whole project team autonomous Codex sessions. This grants unrestricted Windows account file and network access. **Check runtime** verifies the local CLI without sending a model turn. See [Agent access](Guide.md#agent-access) for scope, revocation and troubleshooting. The installer links above point to the published release.
+
 ## 0.6.20
 
 - Select **Recover & delegate** to bring a stalled Director message into team review. Studio Board checks whether Desktop started the request and preserves your brief, guidance and files. Review permissions and select **Delegate to team** when ready.

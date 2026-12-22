@@ -14,7 +14,7 @@ export function specialistPolicy(policy,task,tasks){
  const number=tasks.indexOf(task)+1;
  const consumers=tasks.filter(t=>t.dependsOn?.includes(number)).length;
  const assignment={
-  complexity:task.complexity||'standard',model:task.model,effort:task.effort,
+  ...(task.outputs?{outputs:task.outputs}:{}),complexity:task.complexity||'standard',model:task.model,effort:task.effort,
   inputs:task.dependsOn?.length||0,consumers,focus:task.focus,risk:task.risk
  };
  // The manager's own selection must never force the whole team onto one model.

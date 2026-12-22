@@ -44,6 +44,30 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  assert.equal(await page.inputValue('#chatAccess'),'full');
  assert.ok(await page.locator('#accessButton.fullEnabled').count());
  await page.click('[data-tab="tests"] + [data-tab="settings"]');
+ await page.click('#projectList [data-project="project1"]');
+ const archiveMock=async (button,hide)=>{
+  await page.click(button);
+  const command=(await messages()).at(-1);
+  assert.deepEqual(command,{type:'projectArchive',pid:'project1',hide});
+  await page.evaluate(m=>{
+   window.snapshot.archivedProjects=m.hide?[{id:m.pid,name:'Example',path:'C:/project'}]:[];
+   receive(window.snapshot);receive(m);
+  },command);
+  assert.equal(await page.locator('#projectList button').count(),hide?0:1);
+  assert.equal(await page.locator('#target option').count(),hide?0:1);
+  assert.equal(await page.locator('#compose').isHidden(),hide);
+ };
+ await archiveMock('#body [data-archiveproject]',true);
+ assert.match(await page.innerText('#body'),/All projects archived/);
+ assert.equal(await page.innerText('#heading'),'All projects');
+ await page.click('#manageProjects');
+ await archiveMock('#fields [data-restoreproject]',false);
+ await archiveMock('#fields [data-archiveproject]',true);
+ await archiveMock('#fields [data-restoreproject]',false);
+ await page.click('[data-act="dismiss"]');
+ assert.equal(await page.inputValue('#request'),'Preserve this draft');
+ assert.match(await page.innerText('#conversation'),/External reply/);
+ console.log('PASS project archive and restore from settings and sidebar');
  await page.click('[data-gitsettings="project1"]');
  assert.equal((await messages()).at(-1).type,'gitPermissions');
  await page.evaluate(()=>receive({type:'gitPermissions',pid:'project1',origin:'https://github.com/example/project.git'}));

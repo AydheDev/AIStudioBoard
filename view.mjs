@@ -7,3 +7,4 @@ export {filePicker,saveAttachment} from './file-picker.mjs';
 export {goalCommand} from './goals.mjs';
 
 export {choose,specialistPolicy,budgetHelp,routeSpecialist} from './allocation.mjs';
+export {projectView,projectFleet} from './project-archive.mjs';

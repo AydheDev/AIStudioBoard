@@ -1,3 +1,4 @@
+let unfilteredFleet=fleet;
 let updateStatus='Checking signed releases';
 let opened='',startup=false,drag='',settingScope='',lastSent='',lastChat='',autoFocus=false,overrideTask='',editing='',formFrom='',replyTo='';
 const opts=(items,id)=>items.map(([k,v])=>'<option value="'+esc(k)+'" '+(String(k)===String(id)?'selected':'')+'>'+esc(v)+'</option>').join('');
@@ -130,9 +131,9 @@ function updateIntent(){
  const external=mode==='ask'&&prior&&fleet.tasks.find(t=>t.chat===prior.thread&&t.external&&t.status==='running');
  const blocked=mode==='ask'&&!running&&prior&&(writerBlocked(prior)||external);
  const changed=steerTarget&&mode!=='fresh'&&(!running||running.id!==steerTarget.id||steerTarget.turnId&&running.turnId!==steerTarget.turnId);
- const message=review?(review.status==='approval'?'Review the pending edits before continuing.':'Checking the proposed edits.'):pending?deliveryText:changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):full?'Full access · Direct edits and commands in this project.':guarded?'Routine edits merge after checks. Flagged changes need your approval.':edit?'Edits stay in a worktree until you approve. Tests run as you.':local?'Conversation history only · ChatGPT fallback off.':shared?'Same chat · Uses ChatGPT’s settings and permissions if busy.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Replaces the main Director chat. Previous work stays in History.':mode==='goal'?'Your Director will brief the project team.':prior?'Continuing the Director chat':'Starting a Director chat';
+ const message=review?(review.status==='approval'?'Review the pending edits before continuing.':'Checking the proposed edits.'):pending?deliveryText:changed?'Turn ended. Review your draft before sending.':running?(running.status==='running'?'Steering · ':'Queue for next turn · ')+running.title.slice(0,42):full?(pby(project)?.runtime?.enabled?'Autonomous · Unrestricted files and network · No command approvals':'Project edits · Shell network off'):guarded?'Routine edits merge after checks. Flagged changes need your approval.':edit?'Edits stay in a worktree until you approve. Tests run as you.':local?'Conversation history only · ChatGPT fallback off.':shared?'Same chat · Uses ChatGPT’s settings and permissions if busy.':blocked?'Chat in use. Enable ChatGPT below to queue a reply here.':mode==='fresh'?'Replaces the main Director chat. Previous work stays in History.':mode==='goal'?'Your Director will brief the project team.':prior?'Continuing the Director chat':'Starting a Director chat';
  const bar=$('routing');bar.textContent=message;bar.classList.toggle('steering',!!running);
- $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?'Review goal':pending?deliveryLabel:shared?'Send':blocked?'Retry':'Send';
+ $('send').textContent=changed?'Review':running?(running.status==='running'?'Steer':'Queue'):mode==='goal'?(pby(project)?.runtime?.enabled?'Delegate':'Review goal'):pending?deliveryLabel:shared?'Send':blocked?'Retry':'Send';
  $('request').placeholder=running?'Add guidance to this turn…':mode==='goal'?'Describe a goal for the team…':mode==='fresh'?'Start a new conversation…':'Ask about the project…';
  $('send').disabled=!!changingAccess||!!review||!!pending||!available||(!running&&!fleet.models?.length)||!!lastSent||!!pendingSteer||!!pendingReply;
  $('request').readOnly=!!lastSent||!!pendingSteer;
@@ -211,16 +212,18 @@ function composeChoices(p,goal){
  const items=[['chat','Use the conversation or brief only.'],['read','Inspect files without changing them.'],[goal?'goal':'edit',blocked?'Set up edits for this project…':'Review the diff before each merge.']];
  items.push(['guarded',blocked?'Set up checks for this chat…':'Merge routine edits after checks. Hold large or sensitive changes for your review.']);
  if(goal&&!blocked)items.push(['milestone','Review milestone changes before merge.']);
- if(p.id!=='lab')items.push(['full',(p.path?'':'Choose a Git folder. ')+'Edit this project and run commands directly. Saved for this Director chat.']);
+ if(p.runtime?.enabled)items.splice(0,items.length,['full','Every role has Codex host access. Shell network is on.']);
+ else if(p.id!=='lab')items.push(['full',(p.path?'':'Choose a Git folder. ')+'Edit this project and run commands directly. Saved for this Director chat.']);
  $('accessPop').innerHTML='<strong class="popTitle">Permissions</strong><input type="hidden" id="'+id+'" value="'+esc(value)+'">'+
- items.map(([key,description])=>'<button type="button" data-permission="'+key+'"><span>'+accessNames[key]+'<small>'+esc(description)+'</small></span><b class="checkMark" aria-hidden="true"></b></button>').join('')+
- (p.fullAccess?'<p class="finePrint">Changing access stops unfinished Full access tasks. Edits already made stay on disk.</p>':blocked?'<p class="finePrint">Edit with approval · '+esc(blocked)+'</p>':btn('configure',p.id,icon('settings',14)+' Project access settings'));
+ items.map(([key,description])=>'<button type="button" data-permission="'+key+'"><span>'+(p.runtime?.enabled?'Autonomous':accessNames[key])+'<small>'+esc(description)+'</small></span><b class="checkMark" aria-hidden="true"></b></button>').join('')+
+ (p.id!=='lab'?btn('agentaccess',p.id,icon('shield',14)+' Agent access','link'):'')+
+ (p.runtime?.enabled?'':p.fullAccess?'<p class="finePrint">Changing access stops unfinished Full access tasks. Edits already made stay on disk.</p>':blocked?'<p class="finePrint">Edit with approval · '+esc(blocked)+'</p>':btn('configure',p.id,icon('settings',14)+' Project access settings'));
  if(!goal)modelSlider(v.askEffort);
 }
 function composeLabels(goal,running){
  const key=val(goal?'chatDelivery':'chatAccess')||'read';
  const title=goal?budgetNames[Number(val('chatBudget')||3)]:[val('chatModel')||'Auto',val('chatEffort')].filter(Boolean).join(' · ');
- for(const [id,name,symbol] of [['accessButton',accessNames[key],'shield'],['modelButton',title,'settings']]){
+ for(const [id,name,symbol] of [['accessButton',key==='full'&&pby(dockPid)?.runtime?.enabled?'Autonomous':accessNames[key],'shield'],['modelButton',title,'settings']]){
   const el=$(id);el.hidden=!!running&&!(id==='accessButton'&&key==='full');el.disabled=!!lastSent||!!pendingSteer||!!changingAccess;
   if(id==='accessButton')el.classList.toggle('fullEnabled',key==='full');
   if(el.title!==name){
@@ -372,6 +375,7 @@ function accessHint(p){
  return reason?'<small class="accessHint">'+esc(reason)+' '+btn('configure',p.id,'Set up edits…','link')+'</small>':'';
 }
 function accessOptions(p,selected,team=false){
+ if(p.runtime?.enabled)return opts([['full','Autonomous · Files and network']],'full');
  const disabled=editBlocker(p);
  selected=p.fullAccess?'full':selected==='full'?'read':selected;
  return opts([['chat','Chat only'],['read','Read files'],...(p.id!=='lab'?[['full','Full access · direct project edits']]:[])],selected)+
@@ -383,12 +387,13 @@ function askControls(prefix,v,p=null,modelOnly=false){
  const options=p?accessOptions(p,v.askAccess||'read'):opts([['chat','Chat only'],['read','Read files']],v.askAccess||'read');
  return '<div class="askChoices" data-ask="'+prefix+'"><label>Model<select id="'+prefix+'Model">'+modelMenu({model:id})+'</select></label>'+
  '<label>Reasoning<select id="'+prefix+'Effort">'+effortOptions(id,v.askEffort)+'</select></label>'+
- (modelOnly?'':'<label>Access<select id="'+prefix+'Access">'+options+'</select></label>')+'</div>'+(p?accessHint(p):'');
+ (modelOnly?'':'<label>Access<select id="'+prefix+'Access">'+options+'</select></label>')+'</div>'+(p&&!p.runtime?.enabled?accessHint(p):'');
 }
 const askValues=prefix=>({askModel:val(prefix+'Model'),askEffort:val(prefix+'Effort'),askAccess:val(prefix+'Access')||'read'});
 const askOverrides=prefix=>({...askValues(prefix),askAccess:val(prefix+'Access')==='chat'?'chat':'read'});
 const askDelivery=prefix=>val(prefix+'Access')==='guarded'?'guarded':val(prefix+'Access')==='full'?'full':val(prefix+'Access')==='edit'?'goal':'read';
 function accessMenu(id,p,selected='read',single=false){
+ if(p.runtime?.enabled)return '<label>Access<select id="'+id+'">'+accessOptions(p)+'</select></label>';
  const choices=single?opts([['read','Read files'],...(p.id!=='lab'?[['full','Full access · saved for project']]:[]),...(editBlocker(p)?[]:[['intermediate','Edit task · auto-merge after tests'],['goal','Edit with approval'],['milestone','Edit with approval · milestone']])],p.fullAccess?'full':selected):accessOptions(p,selected,true);
  return '<label class="accessChoice">Access<select id="'+id+'">'+choices+'</select></label>'+accessHint(p);
 }
@@ -498,7 +503,7 @@ function contactAgent(j){
  const note=question?j.question:[j.problem,j.result||j.latest].filter(Boolean).join('\n\n');
  popup((question?'Answer ':'Reply to ')+j.role,'<p class="sub">'+esc(j.title)+'</p><div class="contactBody">'+esc(note)+'</div>'+
  '<label>Your reply<textarea required maxlength="5000" id="contactReply" rows="4"></textarea></label>',
- question?'Resumes this assignment in the same chat with its existing permissions.':'Same agent chat · Read files only. The original task and its Git changes stay separate.',
+ question?'Resumes this assignment in the same chat with its existing permissions.':pby(j.origin)?.runtime?.enabled?'Autonomous follow-up in this agent’s chat.':'Same agent chat · Read files only. The original task and its Git changes stay separate.',
  question?'Answer & resume':'Send reply','contact');
  $('contactReply').focus();
 }
@@ -507,13 +512,20 @@ function sendContact(target,message){
  const j=jby(target.id);
  if(!canContact(j)||j.status!==target.status||j.origin!==target.pid||j.thread!==target.thread||j.questionSeq!==target.questionSeq)return notify('This request changed. Review your draft before sending.');
  if(target.question)return rpc('answerOwner',{id:j.id,pid:j.origin,thread:j.thread,questionSeq:j.questionSeq,...message});
- rpc('new',{contact:true,kind:'custom',role:j.role,pid:j.origin,follow:j.id,thread:j.thread,brief:message.body,files:message.files,delivery:'read',share:false,overrides:nextSettings(j)});
+ rpc('new',{contact:true,kind:'custom',role:j.role,pid:j.origin,follow:j.id,thread:j.thread,brief:message.body,files:message.files,delivery:pby(j.origin)?.runtime?.enabled?'full':'read',share:false,overrides:nextSettings(j)});
 }
 function drawDock(){
  const old=$('target').value;
- if(!$('target').matches(':focus'))$('target').innerHTML=projectOptions(pid!=='all'?pid:old);
+ if(!pby(old)||!$('target').matches(':focus'))$('target').innerHTML=projectOptions(pid!=='all'?pid:old);
  const p=pby($('target').value);
- if(!p)return;
+ $('compose').hidden=!p;
+ if(!p){
+  if(dockPid)draftTexts.set(dockPid,{text:val('request'),mode:val('intent'),steerTarget});
+  dockPid='';lastChat='';steerTarget=null;
+  $('contactHub').hidden=true;
+  $('conversation').innerHTML='<p class="hint">Add a project or restore one to use the Director.</p>'+action('manageProjects','Manage projects');
+  return;
+ }
  if(dockPid!==p.id){
   if(dockPid)draftTexts.set(dockPid,{text:val('request'),mode:val('intent'),steerTarget});
   dockPid=p.id;const draft=draftTexts.get(dockPid);
@@ -522,7 +534,7 @@ function drawDock(){
  drawContacts(p.id);
  uploads.mount($('request'),dockFiles(p.id));
  const budget=$('requestBudget'),goal=val('intent')==='goal';
- const key=JSON.stringify([p.id,goal,p.fullAccess,p.directorThread,p.directorAccess,p.settings,p.path,fleet.models]);
+ const key=JSON.stringify([p.id,goal,p.fullAccess,p.runtime,p.directorThread,p.directorAccess,p.settings,p.path,fleet.models]);
  if(budget.dataset.key!==key){
   budget.dataset.key=key;
   composeChoices(p,goal);
@@ -533,7 +545,7 @@ function drawDock(){
  const rows=data.jobs.filter(j=>!j.archived&&!j.superseded&&direct(j)&&j.origin===p.id&&(!activeThread||!j.thread||j.thread===activeThread||live(j))).slice(0,24).reverse();
  if(remote)rows.push(...remote.turns.map(t=>({...t,desktop:true})));
  rows.sort((a,b)=>a.created-b.created);
- const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+uploads.history(j)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':'')+(j.status==='approval'?decision(j,JSON.parse(j.changes||'null')):pendingCheck(j)?agentFooter(j,null):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+recoverButton(j)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&!['checked','goalReview'].includes(j.bridge)?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
+ const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+uploads.history(j)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>'+(p.id!=='lab'?btn('agentaccess',p.id,'Check agent access','link'):''):'')+(j.status==='approval'?decision(j,JSON.parse(j.changes||'null')):pendingCheck(j)?agentFooter(j,null):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+recoverButton(j)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&!['checked','goalReview'].includes(j.bridge)?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
  '<div class="intro">'+avatar('Studio Director')+'<h2>What’s next?</h2><p>Ask about '+esc(p.name)+' or delegate a goal. I’ll brief the manager and bring back the team’s findings.</p><button data-act="new" class="link">Set up a goal '+icon('arrow',13)+'</button></div>';
  const content=html+(remote?.offline?'<p class="hint">Reconnecting to ChatGPT. Recent messages may be missing.</p>':'');
  if(lastChat!==content){const c=$('conversation'),bottom=c.scrollHeight-c.scrollTop-c.clientHeight<40;c.innerHTML=content;if(bottom||!lastChat)c.scrollTop=c.scrollHeight;lastChat=content}
@@ -548,14 +560,21 @@ function render(){
  $('heading').textContent=p?.name||'All projects';
  $('subtitle').textContent=activeCount+' running · '+jobs.filter(waiting).length+' need attention · '+(p?(p.path?'Git connected':'Briefs only'):data.projects.length+' projects');
  $('cli').textContent=available?'Codex connected':'CLI unavailable';$('online').style.color=available?'var(--green)':'var(--red)';
- $('new').disabled=!available||!fleet.models?.length;
- $('notice').textContent='Studio Board  0.6.20';
+ $('new').disabled=!available||!fleet.models?.length||!data.projects.length;
+ const count=data.archivedProjects?.length||0;
+ $('manageProjects').innerHTML=icon('archive')+'<span>Manage projects</span>'+(count?'<b title="Archived projects">'+count+'</b>':'');
+ $('notice').textContent='Studio Board  0.8.2';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
  }
  drawDock();if(opened)drawInspect();
  if(drag)return;
+ if(!data.projects.length&&tab!=='live'){
+  teamMap.leave();
+  $('body').innerHTML=empty('All projects archived','Restore a project from Manage projects or add a new one.')+action('manageProjects','Manage projects');
+  return;
+ }
  if(tab==='network'){
   const external=fleet.tasks.filter(t=>!t.job),groups=chosen();
   if(pid==='all'&&external.some(t=>!t.pid))groups.push({id:'unassigned',name:'Unassigned'});
@@ -625,17 +644,29 @@ function rateWork(j){
   '<p class="sub">Studio recorded '+(j.attempt||0)+' revision rounds. Add only corrections made elsewhere. Exclude changes of scope or unrelated blockers.</p>',
   'This updates local model comparisons without restarting the assignment.','Save','workOutcome');
 }
+function manageProjects(){
+ const active=data.projects,archive=data.archivedProjects||[];
+ const list=(label,items,hidden)=>'<section class="archiveList"><h3>'+label+' · '+items.length+'</h3>'+
+  (items.map(p=>{
+   const busy=unfilteredFleet.tasks.filter(t=>(t.pid===p.id||t.origin===p.id)&&live(t)).length;
+   return '<div class="between"><div><strong>'+esc(p.name)+'</strong>'+
+    (busy?'<small>'+busy+' active</small>':'')+'<p class="sub">'+esc(p.path||p.runtime?.root||'No linked folder')+'</p></div>'+
+    btn(hidden?'restoreproject':'archiveproject',p.id,hidden?'Restore':'Archive',hidden?'primary':'clickable')+'</div>';
+  }).join('')||'<p class="sub">'+(hidden?'No archived projects.':'No visible projects.')+'</p>')+'</section>';
+ popup('Manage projects',list('Visible',active,false)+list('Archived',archive,true),
+  'Archiving hides a project on this PC. Files, conversations and settings stay intact. Existing work continues. Restore a project here at any time.','','manageProjects');
+}
 function renderProjectSettings(box){
  const projects=chosen();
- const key=JSON.stringify(projects.map(p=>[p.id,p.name,p.fullAccess,p.path,p.settings,p.economy,p.gitPermissions]));
+ const key=JSON.stringify(projects.map(p=>[p.id,p.name,p.fullAccess,p.runtime,p.path,p.settings,p.economy,p.gitPermissions]));
  if(box.querySelector('.projectSettings')?.dataset.key===key)return;
  const focused=document.activeElement?.dataset.autonomy;
  box.innerHTML='<section class="projectSettings">'+projects.map(p=>
-  '<article class="panel"><div class="between wrap"><h2>'+esc(p.name)+'</h2>'+btn('configure',p.id,'More settings '+icon('settings',15),'link')+'</div>'+
-  autonomyLine('autonomy-'+p.id,p.settings.autonomy,p.id)+
+  '<article class="panel"><div class="between wrap"><h2>'+esc(p.name)+'</h2>'+'<div class="row">'+btn('archiveproject',p.id,icon('archive',15)+' Archive','link')+btn('configure',p.id,'More settings '+icon('settings',15),'link')+'</div></div>'+
+  runtimeRow(p)+(p.runtime?.enabled?'<p class="finePrint">All roles · Windows account access · Network on · Automatic plans and completion</p>':autonomyLine('autonomy-'+p.id,p.settings.autonomy,p.id))+
   '<div class="projectDefaults"><span>Team defaults</span><strong>'+esc(budgetNames[p.settings.budget||3])+' · Up to '+p.settings.cap+' specialists</strong></div>'+
-  '<div class="projectDefaults"><span>Workspace</span><strong>'+esc(p.fullAccess?'Full access':p.path?'Git connected':'Briefs only')+'</strong></div>'+
-  (p.fullAccess?'<div class="projectDefaults"><span>Git access</span><strong>'+[p.gitPermissions?.branches?'Create branches':'',p.gitPermissions?.commits?'Commit files':'',p.gitPermissions?.push?'Push to origin':''].filter(Boolean).join(' · ')+
+  '<div class="projectDefaults"><span>Workspace</span><strong>'+esc(p.runtime?.enabled?p.runtime.root:p.fullAccess?'Project edits':p.path?'Git connected':'Briefs only')+'</strong></div>'+
+  (p.fullAccess&&p.path?'<div class="projectDefaults"><span>Git access</span><strong>'+[p.gitPermissions?.branches?'Create branches':'',p.gitPermissions?.commits?'Commit files':'',p.gitPermissions?.push?'Push to origin':''].filter(Boolean).join(' · ')+
     '</strong>'+btn('gitsettings',p.id,'Git permissions','link')+'</div>':'')+learningCard(p)+'</article>'
  ).join('')+'</section>';
  box.querySelector('.projectSettings').dataset.key=key;
@@ -841,7 +872,7 @@ function replyChoices(j){
  const p=pby(j.origin),next=nextSettings(j);
  const v=askDrafts.get('task:'+j.id)||{...p.settings,...(next?{askModel:next.model,askEffort:next.effort,budget:next.budget}:{}),askAccess:j.thread===p.directorThread?baseline(p):'read'};
  const local=pby(j.origin).fullAccess||direct(j)&&['chat','edit','guarded'].includes(v.askAccess);
- return '<div '+(local?'hidden':'')+'>'+shareLabel(j)+'</div>'+(direct(j)?askControls('task',v,pby(j.origin)):budgetLine('taskBudget',drafts.get('task:'+j.id)??v.budget)+manualFields('follow',followDrafts.get(j.id)||next||{})+(local?'<small class="warning">Full access · edits and commands in this project</small>':''));
+ return '<div '+(local?'hidden':'')+'>'+shareLabel(j)+'</div>'+(direct(j)?askControls('task',v,pby(j.origin)):budgetLine('taskBudget',drafts.get('task:'+j.id)??v.budget)+manualFields('follow',followDrafts.get(j.id)||next||{})+(p.runtime?.enabled?'<small>Autonomous · Files and network</small>':local?'<small class="warning">Full access · edits and commands in this project</small>':''));
 }
 function replyBox(j){
  const running=j.status==='running',queue=['queued','waiting'].includes(j.status)&&!j.changes;
@@ -850,7 +881,7 @@ function replyBox(j){
  const hints=proposals(j).slice(0,3).map((x,i)=>btn('suggest',i,esc(x),'quick')).join('');
  const label=contact?(needsAnswer(j)?'Answer & resume':'Reply'):running?'Steer':queue?'Queue':'Send';
  return '<form id="replyBox" data-job="'+j.id+'" data-mode="'+label+'" data-question="'+(j.questionSeq||0)+'" data-turn="'+esc(j.turnId||'')+'">'+
- '<div id="taskHints" class="suggested">'+hints+'</div>'+(contact?'<p class="hint">'+(needsAnswer(j)?'Answer the question to continue this assignment.':'Reply in this agent’s chat · Read files only. Saved changes remain separate.')+'</p>':!queue&&!running?replyChoices(j):'')+'<div class="replyInput"><textarea required id="replyText" aria-label="Message agent" rows="2" maxlength="5000" placeholder="'+(running?'Guide this turn…':queue?'Add instructions for the next turn…':'Ask a follow-up…')+'"></textarea>'+
+ '<div id="taskHints" class="suggested">'+hints+'</div>'+(contact?'<p class="hint">'+(needsAnswer(j)?'Answer the question to continue this assignment.':pby(j.origin)?.runtime?.enabled?'Autonomous follow-up in this agent’s chat.':'Reply in this agent’s chat · Read files only. Saved changes remain separate.')+'</p>':!queue&&!running?replyChoices(j):'')+'<div class="replyInput"><textarea required id="replyText" aria-label="Message agent" rows="2" maxlength="5000" placeholder="'+(running?'Guide this turn…':queue?'Add instructions for the next turn…':'Ask a follow-up…')+'"></textarea>'+
  '<div class="between"><small>'+(running?'Same turn':queue&&j.retryAt?'Local only until unlocked':queue?'Next turn':'Same chat')+'</small><button class="primary" type="submit">'+(queue&&j.retryAt?'Save note':label)+'</button></div></div></form>';
 }
 const taskPolicy=j=>JSON.parse(j.policy||'null')||pby(j.origin).settings;
@@ -1000,7 +1031,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.6.20 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.8.2 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn or autonomous idle check',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -1022,6 +1053,7 @@ function reviewCommand(pid,message,from,id,restore=null){
  uploads.set('dialog',files);
 }
 function newTask(kind='goal',text='',j=null,from='',reply=''){
+ if(!data.projects.length)return manageProjects();
  dialogDock='';goalRecovery=null;goalSource=null;
  const k=j?.origin||current(),p=pby(k);formFrom=from;replyTo=reply;
  const title=reply?'Continue saved chat':from?'Hand off work':'New assignment';
@@ -1047,7 +1079,7 @@ function newTask(kind='goal',text='',j=null,from='',reply=''){
       (v.writes&&!project.fullAccess?'<p class="sub">'+esc(v.sparse)+' → '+esc(v.target)+' · tests '+esc(v.availability)+'</p>':''):'';
   }
   $('capBox').hidden=!goal;$('who').hidden=val('kind')!=='custom';$('role').required=!$('who').hidden;
-  $('terms').textContent=(goal?'Director → manager → specialists → review. Up to '+(Number(val('cap'))+4)+' initial turns. ':'One Codex turn. ')+(val('delivery')==='full'||val('formAccess')==='full'?'Direct project edits and commands without approval. ':[val('delivery'),val('formAccess')].includes('guarded')?'Routine edits merge after checks. Flagged changes require approval. ':['goal','intermediate','milestone'].includes(val('delivery'))||val('formAccess')==='edit'?'Approved folders only. Tests run as you. ':val('delivery')==='chat'||val('formAccess')==='chat'?'Conversation history only. ':'Read-only. ')+'Uses your Codex allowance.';
+  $('terms').textContent=project.runtime?.enabled?'Autonomous · All roles can run commands and access files and network without approval. Uses your Codex allowance.':(goal?'Director → manager → specialists → review. Up to '+(Number(val('cap'))+4)+' initial turns. ':'One Codex turn. ')+(val('delivery')==='full'||val('formAccess')==='full'?'Direct project edits and commands without approval. ':[val('delivery'),val('formAccess')].includes('guarded')?'Routine edits merge after checks. Flagged changes require approval. ':['goal','intermediate','milestone'].includes(val('delivery'))||val('formAccess')==='edit'?'Approved folders only. Tests run as you. ':val('delivery')==='chat'||val('formAccess')==='chat'?'Conversation history only. ':'Read-only. ')+'Uses your Codex allowance.';
  }
  $('workmode').onchange=terms;$('kind').onchange=change;$('choices').onchange=terms;$('pid').onchange=change;$('capBox').oninput=terms;change();$('brief').focus();
 }
@@ -1062,6 +1094,7 @@ function search(){
 }
 function submitEditor(e){
  e.preventDefault();$('submit').disabled=true;
+ if(mode==='automation')return rpc('automation',{...runtimeDialog,path:val('runtimeFolder'),confirmed:!!$('hostConsent')?.checked});
  if(mode==='gitPermissions')return rpc('gitPermissions',{...gitDialog,save:true,branches:$('gitBranches').checked,commits:$('gitCommits').checked,push:!!$('gitPush')?.checked,account:$('gitAccount')?.value.trim()||''});
  if(mode==='guestBind'){
   if(val('guestA')===val('guestB'))return notify('Choose two different VMs.');
@@ -1124,7 +1157,15 @@ $('compose').onsubmit=e=>{
  const message=uploads.fields('request');if(!message?.body)return;
  const k=val('target'),intent=val('intent'),liveJob=!['fresh','desktop'].includes(intent)?runningAsk(k):null;
  if($('send').disabled)return;
- if(StudioUI.goalCommand(message.body)!==null)return reviewCommand(k,message,'dock');
+ const command=StudioUI.goalCommand(message.body);
+ if(pby(k)?.runtime?.enabled&&intent!=='desktop'&&!liveJob&&(intent==='goal'||command!==null)){
+   const brief=command??message.body;
+   if(!brief)return notify('Describe the goal to delegate.');
+   lastSent=message.body;
+   rpc('new',{kind:'goal',pid:k,brief,files:message.files,delivery:'full',overrides:budgetValues('chatBudget')});
+   drawDock();return;
+ }
+ if(command!==null)return reviewCommand(k,message,'dock');
  if(intent==='desktop'){
    const prior=latestAsk(k);if(!prior)return notify('Choose a saved Director chat.');
    lastSent=message.body;
@@ -1157,6 +1198,16 @@ function showTask(id){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.form&&b.type==='submit')return;
  const a=b.dataset,k=a.act;
+ if(k==='manageProjects')return manageProjects();
+ if(a.archiveproject||a.restoreproject){
+  b.disabled=true;
+  return rpc('projectArchive',{pid:a.archiveproject||a.restoreproject,hide:!!a.archiveproject});
+ }
+ if(a.agentaccess)return showAgentAccess(pby(a.agentaccess));
+ if(a.probe&&runtimeDialog?.pid===a.probe){
+  b.disabled=true;$('probeResult').textContent='Checking Codex permissions…';
+  return rpc('probeAccess',{pid:a.probe,expected:runtimeDialog.expected});
+ }
  if(a.economy)return learningSettings(pby(a.economy));
  if(a.outcome)return rateWork(jby(a.outcome));
  if(a.acceptresult){
@@ -1304,6 +1355,27 @@ $('prefs').innerHTML=icon('settings')+'Settings';$('directorTitle').innerHTML=av
 for(const b of document.querySelectorAll('[data-tab]'))b.innerHTML=icon(b.dataset.tab)+b.textContent;
 window.chrome.webview.addEventListener('message',({data:m})=>{
  try{
+  if(m.type==='automation'){
+   if(mode==='automation'&&m.pid===runtimeDialog?.pid)$('modal').close();
+   delete $('requestBudget').dataset.key;render();return;
+  }
+  if(m.type==='projectArchive'){
+   if($('modal').open&&mode==='manageProjects'){
+    manageProjects();
+    const key=m.hide?'restoreproject':'archiveproject';
+    $('fields').querySelector('[data-'+key+'="'+CSS.escape(m.pid)+'"]')?.focus({preventScroll:true});
+   }else{
+    $('toast').hidden=false;
+    $('toast').innerHTML=(m.hide?'Project archived. ':'Project restored. ')+action('manageProjects','Manage projects','link');
+    clearTimeout(window.noticeTimer);
+    window.noticeTimer=setTimeout(()=>{$('toast').hidden=true},5500);
+   }
+   return;
+  }
+  if(m.type==='probeAccess')return probeResult(m);
+  if(m.type==='problem'&&mode==='automation'&&$('modal').open){
+   const button=$('fields').querySelector('[data-probe]');if(button)button.disabled=false;
+  }
   if(m.type==='guestList')return chooseGuests(m);
   if(m.type==='gitPermissions')return showGitAccess(m);
   if(m.type==='guestBind'){if(mode==='guestBind')$('modal').close();render();return}
@@ -1328,9 +1400,12 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   }
   if(m.type==='startup'){startup=m.enabled;updateStatus=m.updates||updateStatus}
   if(m.type==='board'){
-   data=m;available=m.cli;
-   data.jobs=StudioUI.explainWaits(m.jobs,m.deps,m.checks);
+   data=StudioUI.projectView(m);available=m.cli;
+   fleet=StudioUI.projectFleet(unfilteredFleet,data.archivedProjects);
+   data.jobs=StudioUI.explainWaits(data.jobs,data.deps,data.checks);
    indexBoard();
+   if(pid!=='all'&&!pby(pid)){pid='all';lastChat='';filter='all'}
+   if(opened&&!jby(opened)){opened='';$('inspect').hidden=true}
    const answered=new Set();
    for(const j of data.jobs){
     if(!j.thread)continue;
@@ -1351,7 +1426,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
    drawDock();if(opened&&jby(opened)?.thread===m.thread)drawInspect();
   }
   if(m.type==='monitor'){
-    fleet=m;if(data.preferences){if(tab==='live'||tab==='network')render();else{drawDock();if(opened)drawInspect()}}
+    unfilteredFleet=m;fleet=StudioUI.projectFleet(m,data.archivedProjects);if(data.preferences){if(tab==='live'||tab==='network')render();else{drawDock();if(opened)drawInspect()}}
     if($('deviceCards'))$('deviceCards').innerHTML=deviceCards();
   }
   if(m.type==='folder'&&$('location')){folder=m.path;$('location').textContent=m.path;if($('name')&&!val('name'))$('name').value=m.name}
@@ -1410,4 +1485,41 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(m.type==='disconnected'){available=false;notify(m.message)}
  }catch(e){notify('Display issue · '+e.message)}
 });
+// Owner controls for the local runtime. Keep this dialog independent of task
+// forms so opening or checking access never submits or repeats an assignment.
+let runtimeDialog=null;
+function showAgentAccess(p){
+ if(!p||p.id==='lab')return;
+ if($('accessPop').matches(':popover-open'))$('accessPop').hidePopover();
+ const r=p.runtime||{},active=!!r.enabled;
+ runtimeDialog={pid:p.id,expected:r.id??null,enabled:!active};
+ const last=data.events.find(e=>e.kind==='access'&&jby(e.job)?.origin===p.id);
+ popup('Agent access · '+p.name,
+  '<div class="agentAccess"><strong>'+icon('shield',17)+(active?'Autonomous':'Standard controls')+'</strong>'+
+  '<p>Director, manager and specialists share one access level for new local work. Saved conversations and reporting lines stay in place.</p>'+
+  (r.issue?'<p class="warning">'+esc(r.issue)+'</p>':'')+
+  '<label>Working folder<input required id="runtimeFolder" '+(p.path||active?'readonly':'')+' value="'+esc(p.path||r.root||'')+'" placeholder="Local project path"></label>'+
+  '<div class="projectDefaults"><span>Files and commands</span><b>'+(active?'Windows account access':'Per assignment')+'</b></div>'+
+  '<div class="projectDefaults"><span>Shell network</span><b>'+(active?'On':'Off')+'</b></div>'+
+  '<div class="projectDefaults"><span>Plans and completed goals</span><b>'+(active?'Automatic':'Project rules')+'</b></div>'+
+  (last?'<small>Last session · '+esc(last.body)+'</small>':'')+
+  (active?'<div class="row">'+btn('probe',p.id,'Check runtime','alt')+'</div><div id="probeResult" role="status">Checks the CLI without spending a model turn.</div>':
+  '<label class="tick"><input required type="checkbox" id="hostConsent">Allow agents to use unrestricted files and network, including outside this folder, without command approvals.</label>')+'</div>',
+  active?'Turning this off stops unfinished autonomous work. Changes already made remain on disk.':'Enabling this applies to new local turns, including follow-ups in existing chats. Pending work keeps its original access.',
+  active?'Turn off autonomous mode':'Enable autonomous mode','automation');
+}
+function runtimeRow(p){
+ if(p.id==='lab')return '';
+ const r=p.runtime||{};
+ return '<div class="projectDefaults"><span>Agent access</span><strong>'+esc(r.issue?'Needs attention':r.enabled?'Autonomous · Codex host':'Standard controls')+'</strong>'+
+  btn('agentaccess',p.id,r.enabled?'Check or change':'Manage','link')+'</div>';
+}
+function probeResult(m){
+ if(mode!=='automation'||!$('modal').open||m.pid!==runtimeDialog?.pid||m.expected!==runtimeDialog.expected||!$('probeResult'))return;
+ const status=$('probeResult');
+ status.textContent=m.result.detail;
+ status.className=m.result.ok?'':'warning';
+ $('fields').querySelector('[data-probe]').disabled=false;
+}
+
 rpc('sync');

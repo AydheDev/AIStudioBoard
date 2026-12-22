@@ -77,18 +77,22 @@ test('app server sends turn/steer to one active turn and rejects further correct
   const m=JSON.parse(line);requests.push(m);
   const result=({
    initialize:{},'config/read':{config:{mcp_servers:{studio:{command:'node',args:[]}}}},
-   'thread/start':{thread:{id:'A'},sandbox:{type:'readOnly'},approvalPolicy:'never'},
+   'thread/inject_items':{},'thread/start':{thread:{id:'A'},sandbox:{type:'readOnly'},approvalPolicy:'never'},
    'mcpServerStatus/list':{data:[{name:'studio',tools:{inbox:{}}}]},
    'turn/start':{turn:{id:'B'}},'turn/steer':{turnId:'B'}
   })[m.method];
   if(result)queueMicrotask(()=>send({id:m.id,result}));
  });
  const parts=[{type:'text',text:'file contents',text_elements:[]}];
- const run=session(child,{model:'model',effort:'low',attachmentInput:parts},'repo','start',e=>events.push(e));
+ const run=session(child,{id:'example',instructions:'Local turn only',model:'model',effort:'low',attachmentInput:parts},'repo','start',e=>events.push(e));
  assert.equal(await run.steer('one correction',parts),'B');
  const req=requests.find(x=>x.method==='turn/steer');
  assert.deepEqual(req.params.input.slice(1),parts);
- assert.deepEqual(requests.find(x=>x.method==='turn/start').params.input.slice(1),parts);
+ const turn=requests.find(x=>x.method==='turn/start').params;
+ assert.equal(turn.clientUserMessageId,'example');
+ assert.equal(turn.input[0].text,'start');
+ assert.deepEqual(turn.input.slice(1),parts);
+ assert.deepEqual(requests.find(x=>x.method==='thread/inject_items').params.items,[{type:'message',role:'developer',content:[{type:'input_text',text:'Local turn only'}]}]);
  assert.equal(req.params.expectedTurnId,'B');assert.equal(req.params.threadId,'A');
  assert.equal(requests.filter(x=>x.method==='turn/start').length,1);
  send({method:'turn/completed',params:{threadId:'A',turn:{id:'old',status:'completed'}}});
@@ -443,8 +447,7 @@ test('a resumed Director stays live when a more recent question is complete',t=>
 test('Desktop uses the same saved chat and can recover an answer without the queue reader',async t=>{
  const {job,connect,requests,rpc,turns}=sharedFixture(t);
  const parts=sharedInput({...job(),desktop:true,context:'team status'});
- assert.match(parts[1].text,/Desktop permissions/);
- assert.equal(parts[2].text,'team status');
+ assert.deepEqual(parts.map(p=>p.text),[job().brief]);
  await connect().send(job());
  turns.push({status:'completed',items:[{type:'userMessage',clientId:job().id},{type:'agentMessage',text:'Done'}]});
  await connect(async(m,p)=>{if(m==='thread/queue/list')throw Error('offline');return rpc(m,p)}).observe(job());

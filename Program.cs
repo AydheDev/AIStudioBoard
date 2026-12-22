@@ -10,7 +10,9 @@ public sealed class StudioWindow : Form
 {
     static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"StudioBoard","desktop");
     readonly WebView2 view = new() { Dock=DockStyle.Fill, DefaultBackgroundColor=Color.FromArgb(20,21,29) };
-    readonly Process worker = new();
+    Process worker = new();
+    int engineRestarts;
+    DateTime restartWindow;
     readonly NotifyIcon tray = new();
     bool background,quit;
     readonly HashSet<Guid> chats = new();
@@ -160,13 +162,36 @@ public sealed class StudioWindow : Form
         start.Environment["STUDIO_BOARD_CLI"]=Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!,"runtime","codex","bin","codex.exe");
         return start;
     }
+    async void RestartEngine(Process stopped)
+    {
+        if(exiting||worker!=stopped||IsDisposed)return;
+        running=false;
+        if(DateTime.UtcNow-restartWindow>TimeSpan.FromMinutes(5)){
+            restartWindow=DateTime.UtcNow;
+            engineRestarts=0;
+        }
+        if(++engineRestarts>3){
+            if(ready)Post(new { type="disconnected",message="Task engine stopped repeatedly. Check the local runtime and reopen Studio Board." });
+            return;
+        }
+        if(ready)Post(new { type="disconnected",message="Reconnecting the task engine and checking interrupted work…" });
+        await Task.Delay(1500*engineRestarts);
+        if(exiting||IsDisposed||worker!=stopped)return;
+        stopped.Dispose();
+        worker=new Process();
+        try{StartEngine();}
+        catch(Exception){
+            if(!running)RestartEngine(worker);
+        }
+    }
     void StartEngine()
     {
+        var process=worker;
         worker.StartInfo=EngineStart(Home);
         worker.EnableRaisingEvents=true;
-        worker.OutputDataReceived+=(_,e)=>{if(e.Data!=null&&!exiting&&!IsDisposed)BeginInvoke(()=>Receive(e.Data));};
+        worker.OutputDataReceived+=(_,e)=>{if(e.Data!=null&&!exiting&&!IsDisposed)BeginInvoke(()=>{if(worker==process)Receive(e.Data);});};
         worker.ErrorDataReceived+=(_,_)=>{};
-        worker.Exited+=(_,_)=>{if(!exiting&&!IsDisposed)BeginInvoke(()=>{running=false;Post(new { type="disconnected",message="The task engine stopped. Restart Studio Board and check that Node.js 24 or later is installed." });});};
+        worker.Exited+=(_,_)=>{if(!exiting&&!IsDisposed)BeginInvoke(()=>RestartEngine(process));};
         worker.Start();running=true;
         worker.BeginOutputReadLine();worker.BeginErrorReadLine();
         if(File.Exists(PairFile)){
@@ -302,7 +327,7 @@ public sealed class StudioWindow : Form
                 if(dialog.ShowDialog(this)==DialogResult.OK)Post(new {type="folder",path=dialog.SelectedPath,name=Path.GetFileName(dialog.SelectedPath)});
                 return;
             }
-            if(type is "add" or "pilot" or "new" or "attachment" or "sync" or "cancel" or "move" or "settings" or "directorAccess" or "answerOwner" or "handoffWriter" or "retryWriter" or "cancelWriter" or "recheckGit" or "selectDirector" or "modelLearning" or "workOutcome" or "projectAutonomy" or "projectAccess" or "gitPermissions" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "guestList" or "guestBind" or "guestAction" or "guestAcceptance" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "recoverGoal" or "chatHistory" or "revise"){
+            if(type is "add" or "pilot" or "new" or "attachment" or "sync" or "cancel" or "move" or "settings" or "directorAccess" or "answerOwner" or "handoffWriter" or "retryWriter" or "cancelWriter" or "recheckGit" or "selectDirector" or "modelLearning" or "workOutcome" or "projectArchive" or "projectAutonomy" or "automation" or "probeAccess" or "projectAccess" or "gitPermissions" or "accessSetup" or "remember" or "restore" or "backup" or "lane" or "priority" or "pause" or "resume" or "approve" or "check" or "attach" or "adjust" or "guestList" or "guestBind" or "guestAction" or "guestAcceptance" or "testAction" or "relay" or "chatEffort" or "archive" or "steer" or "withdraw" or "recoverGoal" or "chatHistory" or "revise"){
                 if(!running||worker.HasExited)throw new IOException();
                 worker.StandardInput.WriteLine(msg.GetRawText());
             }

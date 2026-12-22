@@ -183,6 +183,7 @@ body.chatFull:not(.folded) :is(main,aside,#inspect){visibility:hidden}
 <div class="micro" id="projectsTitle">Projects</div>
 <div id="projectList"></div>
 <button id="addProject" data-act="add">＋ Add project</button>
+<button id="manageProjects" data-act="manageProjects">Manage projects</button>
 <div class="railTools"><button data-act="settings" id="prefs">Settings</button><button id="devices" data-act="devices">Devices</button><button id="guide" data-act="guide">How to use</button></div>
 <div class="foot"><div class="row"><i class="dot" id="online"></i><span id="cli">Connecting…</span></div><div class="row" id="notice">Read-only workspaces</div></div>
 </aside>
@@ -221,9 +222,13 @@ body.chatFull:not(.folded) :is(main,aside,#inspect){visibility:hidden}
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const rpc=(type,args={})=>window.chrome.webview.postMessage({type,...args});
+const rpc=(type,args={})=>{
+ const runtime=type==='new'&&args.delivery==='full'&&pby(args.pid)?.runtime;
+ window.chrome.webview.postMessage({type,...args,...(runtime?.enabled?{runtimeId:runtime.id}:{})});
+};
 const colors=['#b2a0fa','#ffae82','#72d9b0','#78c3ed','#ff9abd'];
 const paths={
+ archive:'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
  shield:'M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6Z M8 12l3 3 5-6',
   search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',network:'M9 2h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4',inbox:'M2 14l3-10h14l3 10v6H2zM2 14h6l2 3h4l2-3h6',knowledge:'M4 4v16M9 4v16M15 4l4 16',tests:'M8 3h8m-6 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',settings:'M3 6h5m4 0h9M3 18h10m4 0h4M8 3h4v6H8zM13 15h4v6h-4z',close:'M5 5l14 14M19 5 5 19',
   live:'M2 12h5l3-8 4 16 3-8h5',pc:'M3 4h18v13H3zM12 17v4M8 21h8',devices:'M3 4h14v5M3 4v12h8M8 16v4M5 20h6M14 10h7v11h-7zM17 18h1',guide:'M3 4h5q4 0 4 3 0-3 4-3h5v15h-5q-4 0-4 2 0-2-4-2H3zM12 7v14',

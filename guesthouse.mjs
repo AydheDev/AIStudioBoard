@@ -8,8 +8,8 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {inspect,classify} from './guest-screen.mjs';
 
 export const slots=['A','B'];
-export const keys={interact:'e',forward:'w',back:'s',left:'a',right:'d',jump:'space',up_arrow:'up',down_arrow:'down',cancel:'escape',console:'f8',enter:'enter'};
-export const gestures=[...Object.keys(keys),'switch','hover','click','double_click','drag','walk','connect'];
+export const keys={interact:'e',forward:'w',back:'s',left:'a',right:'d',jump:'space',sprint:'shift',crouch:'ctrl',reload:'r',map:'m',inventory:'i',pause:'p',tab:'tab',one:'1',two:'2',three:'3',four:'4',left_arrow:'left',right_arrow:'right',up_arrow:'up',down_arrow:'down',cancel:'escape',console:'f8',enter:'enter'};
+export const gestures=[...Object.keys(keys),'switch','hover','click','right_click','double_click','drag','walk','connect'];
 export const launches=['worker','primary','additional','account','pinned'];
 export const actions=['capture','smoke','start','stop',...gestures,...launches];
 export function validatePair(a,b){
@@ -73,6 +73,7 @@ function command(action,frame,options){
  if(Object.hasOwn(keys,action))return [{type:'key',key:keys[action]}];
  switch(action){
   case 'switch':return [{type:'hotkey',keys:['alt','tab']}];
+  case 'right_click':return [{...point(frame,options),button:'right'}];
   case 'hover':case 'click':case 'double_click':return [point(frame,options,action==='hover'?'move':action)];
   case 'drag':{
    const from=point(frame,options),to=point(frame,{x:options.toX,y:options.toY});

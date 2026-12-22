@@ -1,3 +1,5 @@
+import {isArchived} from './project-archive.mjs';
+import {automation,autonomousPolicy} from './runtime-access.mjs';
 import {z} from 'zod';
 import {createHash} from 'node:crypto';
 import {existsSync} from 'node:fs';
@@ -21,7 +23,11 @@ const entry=z.object({
 }).strict();
 const batch=z.array(entry).min(1).max(5);
 const normalize=x=>x.trim().replace(/\s+/g,' ').toLowerCase();
-const summary=j=>({id:j.id,role:j.role,title:j.title,status:j.status,model:j.model,effort:j.effort});
+function summary(j){
+ const policy=JSON.parse(j.policy||'{}');
+ return {id:j.id,role:j.role,title:j.title,status:j.status,model:j.model,effort:j.effort,
+  access:policy.runtimeId?'autonomous':policy.access||'read',activity:j.activity||undefined,problem:j.problem||undefined};
+}
 function scope(s,source,pid){
  if(source){
   const j=s.job(source);
@@ -37,6 +43,7 @@ function config(s,pid,source){
   cfg.cap=Math.min(cfg.cap,s.job(source)?.cap||cfg.cap);
   cfg.writes=false;
   const policy=JSON.parse(s.job(source)?.policy||'{}');
+  if(policy.runtimeId)return autonomousPolicy(s,s.project(pid),cfg,policy.runtimeId);
   if(policy.access==='full'){
    cfg.grant=requireGrant(s,s.project(pid),policy).id;
    cfg.access='full';
@@ -46,19 +53,21 @@ function config(s,pid,source){
 }
 export function projects(s,source){
  const rows=source?[scope(s,source,s.job(source)?.pid)]:s.all('SELECT id,name FROM projects ORDER BY created');
- return rows.map(p=>{
+ return rows.filter(p=>source||!isArchived(s,p.id)).map(p=>{
   const {cap,limit,writes,autonomy,access}=config(s,p.id,source);
-  return {project_id:p.id,name:p.name,max_per_request:cap,parallel_limit:limit,implementation_enabled:access==='full'||writes,autonomy};
+  const runtime=automation(s,s.project(p.id)),auto=source?!!JSON.parse(s.job(source).policy||'{}').runtimeId:runtime.enabled;
+  return {project_id:p.id,name:p.name,autonomous:auto,max_per_request:cap,parallel_limit:limit,implementation_enabled:auto||access==='full'||writes,autonomy:auto?'auto':autonomy};
  });
 }
 export function agents(s,pid,source){
  scope(s,source,pid);
- return s.all("SELECT id,role,title,status,model,effort FROM jobs WHERE pid=? AND archived=0 AND phase IN ('custom','worker') ORDER BY rowid DESC LIMIT 100",pid).map(summary);
+ return s.all("SELECT id,role,title,status,model,effort,policy,activity,problem FROM jobs WHERE pid=? AND archived=0 AND phase IN ('custom','worker') ORDER BY rowid DESC LIMIT 100",pid).map(summary);
 }
 export function createAgents(s,pid,raw,catalog,source){
  const tasks=batch.parse(raw);
  return s.tx(()=>{
   const p=scope(s,source,pid),cfg=config(s,pid,source);
+  if(!source&&isArchived(s,pid))throw Error('Restore the project in Manage projects before assigning new work.');
   if(tasks.length>cfg.cap)throw Error('Project limit is '+cfg.cap+' agents per request. Split the assignments into smaller batches.');
   if(new Set(tasks.map(t=>normalize(t.key))).size!==tasks.length)throw Error('Use distinct assignment keys.');
   const receipt=[],profile=history(s,pid);
@@ -76,20 +85,22 @@ export function createAgents(s,pid,raw,catalog,source){
      .find(j=>normalize(j.role)===normalize(t.role)&&(active(j.status)||normalize(j.title)===normalize(t.title)));
    if(existing)throw Error('This assignment or active role already exists: '+existing.id+'. List agents before assigning more work.');
    if(s.one("SELECT count(*) n FROM jobs WHERE status IN ('running','queued','waiting','paused','approval')").n>=31)throw Error('Too many open tasks. Finish existing work first.');
-   if(base===undefined)base=cfg.access!=='full'&&p.path?revision(p.path):null;
-   const policy=specialistPolicy(cfg,t,tasks);
-   if(cfg.access!=='full'&&t.delivery!=='read')Object.assign(policy,authorize(p.path,cfg,t.delivery,base));
+   const runtime=!source&&t.delivery!=='read'&&automation(s,p);
+   const effective=runtime?.enabled?autonomousPolicy(s,p,cfg,runtime.id):cfg;
+   if(base===undefined&&effective.access!=='full')base=p.path?revision(p.path):null;
+   const policy=specialistPolicy(effective,t,tasks);
+   if(effective.access!=='full'&&t.delivery!=='read')Object.assign(policy,authorize(p.path,cfg,t.delivery,base));
    const plan=routeSpecialist(catalog,policy,t.role,profile);
-   const id=s.create(pid,t.role,t.title,t.brief,null,'custom',null,{...plan,revision:base,policy:JSON.stringify(policy)});
+   const id=s.create(pid,t.role,t.title,t.brief,null,'custom',null,{...plan,revision:policy.runtimeId?null:base,policy:JSON.stringify(policy)});
    s.q('UPDATE jobs SET apiMember=1 WHERE id=?',id);
-   if(cfg.autonomy==='supervised'){
+   if(policy.autonomy==='supervised'){
     s.q("UPDATE jobs SET status='paused',prior='queued',activity='Awaiting your approval to start' WHERE id=?",id);
    }
    s.q('INSERT INTO settings(name,value) VALUES(?,?)',key,JSON.stringify({id,hash:digest}));
    s.event(id,'api','Assigned via Studio Board API · '+t.key,source||null);
    receipt.push({...summary(s.job(id)),key:t.key,created:true});
   }
-  return {project_id:pid,assignments:receipt,supervised:cfg.autonomy==='supervised',next:cfg.autonomy==='supervised'?'Review paused assignments in Studio Board Inbox before starting them.':'Studio Board runs queued assignments under its project limits when open.'};
+  return {project_id:pid,assignments:receipt,supervised:receipt.some(j=>j.status==='paused'),next:receipt.some(j=>j.status==='paused')?'Review paused assignments in Studio Board Inbox before starting them.':'Studio Board runs queued assignments under its project limits when open.'};
  });
 }
 export function registerAgentTools(server,{store,source,catalog=catalogForDispatch}={}){
@@ -109,7 +120,7 @@ export function registerAgentTools(server,{store,source,catalog=catalogForDispat
  }
  add('studio_board_list_projects','List local Studio Board projects and their assignment limits. Use this API instead of Computer Use.',{},true,s=>projects(s,source));
  add('studio_board_list_agents','List up to 100 recent specialists and their IDs, status and model for one project. Check before creating agents.',{project_id:projectId},true,(s,a)=>agents(s,a.project_id,source));
- add('studio_board_create_agents','Create Studio Board specialist assignments directly, only on explicit user request. Uses Codex allowance. Respect the project cap. Reuse keys on retry. Default read-only. Implementation requires explicit authorization and configured Git scope. Never use Computer Use for this.',{project_id:projectId,agents:batch},false,async(s,a)=>{
+ add('studio_board_create_agents','Create Studio Board specialist assignments directly, only on explicit user request. Uses Codex allowance. Respect the project cap. Reuse keys on retry. Default read-only. Explicit implementation requests use the active autonomous grant or configured Git scope. Never use Computer Use for this.',{project_id:projectId,agents:batch},false,async(s,a)=>{
   scope(s,source,a.project_id);
   return createAgents(s,a.project_id,a.agents,await catalog(),source);
  });

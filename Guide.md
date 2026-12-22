@@ -1,4 +1,40 @@
-# Studio Board 0.6.20 for Windows x64
+# Studio Board 0.8.2 for Windows x64
+
+## Message context
+
+Your message goes first, in full. Studio sends short, turn-specific rules separately for local work. Recent reports and notes are available through project_context on demand. Chat-only work has no access to those records. A direct Desktop message uses the existing chat's permissions. Existing chat history stays intact.
+
+For guest work, explicitly mention Guesthouse, VMs or virtual machines in the assignment. The project must also have the required grants. Ordinary assignments omit guest controls even on linked projects.
+
+## Archive and restore projects
+
+Choose **Manage projects** below **Add project** in the sidebar. Select **Archive** to hide an old project, or **Restore** to bring it back. You can also select **Archive** on its Project settings card. The sidebar count shows how many projects are archived on this PC.
+
+Archiving hides the project from the sidebar, project menus, search, and combined views. It preserves its files, history, assignments, settings and permissions. Ongoing work continues. Pause or cancel work separately if needed. Restore the project to see its updates and start new assignments. Archiving a project does not change which individual chats you archived.
+
+## Sustained work
+
+Choose **Autonomous** in **Project settings → Agent access** on a trusted project. Use **Delegate** to run a managed team. The manager names each specialist's output files or directories. Independent workers with disjoint paths can run together up to the existing project and global limits. An empty output list reserves no writes. Missing or conflicting paths reserve the whole checkout. Output reservations coordinate the team, and the shell remains unrestricted. Shared builds, asset imports, Git operations and global changes should run exclusively. Keep VM input with one specialist per guest.
+
+The minutes setting controls how often Studio checks a quiet autonomous turn. Active operations can exceed that duration. Other modes and the test queue retain their time limits. An unexpected engine exit triggers up to three restarts in five minutes. Reconnection before dispatch retries up to four times per phase. A missing handoff, unavailable context or interrupted turn can use up to two continuation turns per phase, billed like other Codex turns. A persistently busy chat can move to a linked conversation. The original stays in history. A deliberate pause or exit, an unanswered owner question, a still-running previous process or an uncertain submission stays held for review. Check for partial writes and outstanding external actions before resuming.
+
+The manager collects results and records verification evidence. Unresolved checks stay in Review. A failed specialist requires documented fixes and fresh verification before the manager can close the goal. The evidence is agent-reported. Check the actual build, tests and VM observations before shipping.
+
+The **PublicOrder** profile supports **run_test Relay** on an existing local game server with the worker, private server, and automation grants. It checks the pinned local helper, the two assigned guests and existing network rules. It reuses an active relay. Allow time for both workers to report. Network reachability, process counts and actual game spawns are separate observations. No game launches are needed for a network check. Guest input now includes arrow keys, right-click, sprint, crouch, reload, map, inventory, pause, tab and number keys 1–4.
+
+### Developer verification
+
+Run `npm run build` and `node verify-source.mjs` from the checkout. Live tests use Codex allowance and isolated profiles. `node Verification/workflow-live.mjs` tests a temporary scoring module, two simultaneous workers, a dependent long-running QA step, both configured Guesthouse test VMs and a verified report. Pass the path to a separate isolated test installation to exercise the embedded engine. `node Verification/restart-live.mjs` interrupts only its own test process tree after a checkpoint and verifies the same assignment and chat resume without repeating the write.
+
+## Agent access
+
+Open **Project settings → Agent access** or use the shield beside Send. **Autonomous** runs new local Director, manager and specialist turns under your Windows account. Codex uses `danger-full-access` and `never` approval for the CLI, thread and turn. Agents can write outside the project, run commands and use the network. Use this only for trusted work. The working folder sets the starting directory, not a security boundary. Studio's Git tool settings do not restrict an unrestricted shell.
+
+Agents keep the existing roster, chat IDs and handoffs. Successful plans proceed automatically. A successful manager report closes the goal. Missing evidence, failed dependencies and blocking questions remain visible. Desktop delivery still uses the other app's permissions. The external assignment API defaults to read-only unless implementation is requested. QA Playground keeps its isolated test rules.
+
+Use **Check runtime** to test the selected CLI in an isolated profile without sending a model turn. The last session line reports the actual sandbox accepted for a previous turn. Each new or resumed local session verifies its permissions before sending a prompt. A machine policy can still reject access. Agents can check their own mode with `agent_access`.
+
+If the folder changed or the saved authorization became invalid, review the folder and enable the mode again. Disabling it stops unfinished autonomous work and restores prior access settings. It does not undo file changes. Send a new message in the existing chat to use changed permissions. Earlier tasks retain their original scope. The local automation files live beside the profile database. Keep them private.
 
 ## Recover a Director message
 
@@ -21,12 +57,12 @@ The desktop engine uses the local Guesthouse **ruxn-mcp.exe** client. The agent 
 1. In Guesthouse, enable local MCP separately on the two Windows test VMs. Keep personal information off their desktops and close viewer windows. A viewer reserves control for you, even when minimised.
 2. Open **Tests → Connect Guesthouse VMs** in the project. Choose the machines, approved procedure and client limit. **Observation only** grants no application launch or guest input. **Guest controls** permits fixed guest gestures for any linked project. Optionally pin the same approved app in the same position on both dedicated guest taskbars and select Windows + 1 through 9. Ask an agent to use the pinned procedure to open or focus it and inspect the result. Keep the pinned order fixed. PublicOrder worker jobs, game counts and its relay checks apply only to its own profile. **PublicOrder** also supports the reviewed local worker kit and its launchers. Check only the permissions you want. Existing 0.6.18 bindings keep their machine choices and require a fresh opt-in for new automation.
 3. For GTAV_PublicOrder select the existing pair in numerical order and a four-client limit. Enable agent tools, observation, automated input, worker integration and private relay access. The optional enrolled sign-in helper requires a matching local binary and a recognizable Rockstar login. It is never given a password by Studio. Leave the saved session enabled. Power control is independent and allows only start and graceful stop. Save and start a **new assignment**.
-4. Click **Run four-client test** under Tests. This sends a read-only project goal through the Director, manager and a single QA specialist. It consumes Codex turns and honours the project's assignment approval settings. Alternatively, ask the Director to verify both guest workers, use Join PublicOrder on both guests, wait for two server spawns, then launch one additional Enhanced client per guest serially through F8 → Debug. Require current server slots, separate window observations, a movement comparison and release of both controls. Preserve existing graphics. An optional Cfx link is unnecessary. At a private verification challenge, stop that guest. Never provide credentials in a prompt.
+4. Click **Run four-client test** under Tests. This uses the project's current autonomous mode when enabled, otherwise a read-only goal. The request goes through the Director, manager and a single QA specialist. It consumes Codex turns and honours the project's assignment approval settings. Alternatively, ask the Director to verify both guest workers, use Join PublicOrder on both guests, wait for two server spawns, then launch one additional Enhanced client per guest serially through F8 → Debug. Require current server slots, separate window observations, a movement comparison and release of both controls. Preserve existing graphics. An optional Cfx link is unnecessary. At a private verification challenge, stop that guest. Never provide credentials in a prompt.
 5. **Stop control** immediately revokes the project grant and cancels pending requests. Reopen settings and save to resume. Closing the application or ending the assignment releases its leases. Disconnect removes the binding. Already dispatched guest input or worker jobs cannot be recalled. Automatic recovery may recheck discovery once. It never repeats a launch or an input.
 
 ### Boundaries and evidence
 
-Use Windows 10/11 with local Windows OCR language support and Guesthouse installed under Program Files. The adapter needs the trusted PublicOrder AgentPair kit and PowerShell 7.5 or newer. The kit locator lives under the current user's LocalAppData. Studio checks the reviewed scripts and guest helper hashes before use. Changed components require a new review. The private server and relay must already be running. No firewall rule, network configuration, Windows access policy or sandbox is changed. Guest applications retain their own existing network permissions. General internet use and publishing from coding agents are separate from guest grants.
+Use Windows 10/11 with local Windows OCR language support and Guesthouse installed under Program Files. The adapter needs the trusted PublicOrder AgentPair kit and PowerShell 7.5 or newer. The kit locator lives under the current user's LocalAppData. Studio checks the reviewed scripts and guest helper hashes before use. Changed components require a new review. The private server must already be running. The reviewed Relay action can reconnect the private link. No firewall rule, network configuration, Windows access policy or sandbox is changed. Guest applications retain their own existing network permissions. General internet use and publishing from coding agents are separate from guest grants.
 
 Open **Tests → Recent guest evidence** to inspect each operation. A recorded operation means the host received a result. It does not establish gameplay. Report implemented, simulated, live verified, inconclusive, blocked and failed outcomes separately. Check server and guest observations together. Worker activity cannot establish Rockstar login, process counts cannot identify game windows, and a simulation cannot show live players. Inspect each client's own graphics menu before claiming minimum settings.
 

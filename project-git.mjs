@@ -7,6 +7,7 @@ import {setTimeout as pause} from 'node:timers/promises';
 import {realpathSync,lstatSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {z} from 'zod';
+import {automation} from './runtime-access.mjs';
 import {directWriter,requireGrant,grantFor} from './full-access.mjs';
 import {git,revision} from './policy.mjs';
 
@@ -29,10 +30,14 @@ const commands={
 export function initGit(db){
  db.exec('CREATE TABLE IF NOT EXISTS project_git_ops (id TEXT PRIMARY KEY,job TEXT,grantId TEXT,request TEXT,signature TEXT,created INTEGER,status TEXT,result TEXT)');
 }
+function gitGrant(s,p){
+ const runtime=automation(s,p);
+ return runtime.enabled?runtime:grantFor(s,p);
+}
 export function gitAccess(s,p){
  const row=p&&s.one('SELECT value FROM settings WHERE name=?',setting(p.id));
  const cfg=row&&JSON.parse(row.value);
- return cfg&&cfg.grant===grantFor(s,p)?.id?cfg:null;
+ return cfg&&cfg.grant===gitGrant(s,p)?.id?cfg:null;
 }
 function remote(root){
  let url;
@@ -41,7 +46,7 @@ function remote(root){
  return url;
 }
 export function setGitAccess(s,m){
- const p=s.project(m.pid),grant=requireGrant(s,p);
+ const p=s.project(m.pid),grant=gitGrant(s,p)||requireGrant(s,p);
  if(m.folder!==p.path||typeof m.branches!=='boolean'||typeof m.push!=='boolean')throw Error('Review the project Git settings.');
  revision(grant.root);
  const origin=m.push?remote(grant.root):null;
@@ -52,7 +57,7 @@ export function setGitAccess(s,m){
  s.q('INSERT OR REPLACE INTO settings(name,value) VALUES(?,?)',setting(p.id),JSON.stringify(cfg));
 }
 export function gitTarget(s,pid){
- const p=s.project(pid),grant=requireGrant(s,p);
+ const p=s.project(pid),grant=gitGrant(s,p)||requireGrant(s,p);
  try{return remote(grant.root)}catch{return null}
 }
 function allowed(s,id){
@@ -60,7 +65,7 @@ function allowed(s,id){
  if(!j||!directWriter(j)||j.archived||j.status!=='running')throw Error('A running Full access Director or specialist assignment is required.');
  const p=s.project(j.pid),grant=requireGrant(s,p,JSON.parse(j.policy));
  const cfg=gitAccess(s,p);
- if(!cfg)throw Error('Enable Git operations under project settings.');
+ if(!cfg||cfg.grant!==grant.id)throw Error('Enable Git operations under project settings.');
  return {cfg,root:grant.root,pid:p.id};
 }
 const sign=(key,id,job,grant,raw)=>createHmac('sha256',key).update(JSON.stringify([id,job,grant,raw])).digest('hex');

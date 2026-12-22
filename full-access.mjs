@@ -1,3 +1,4 @@
+import {autonomous,hostAllowed} from './runtime-access.mjs';
 import {randomUUID} from 'node:crypto';
 import {realpathSync,statSync} from 'node:fs';
 import {isAbsolute,parse} from 'node:path';
@@ -29,9 +30,10 @@ export function changeAccess(s,{pid,folder,enabled}){
  });
 }
 export function requireGrant(s,p,policy){
+ if(policy?.runtimeId)return hostAllowed(s,p,policy);
  const grant=grantFor(s,p);
  if(!grant||grant.root!==realpathSync(p.path)||policy&&policy.grant!==grant.id)
   throw Error('Full access has changed. Select the project and review permissions before starting again.');
  return grant;
 }
-export const directWriter=j=>['ask','custom','worker'].includes(j.phase)&&JSON.parse(j.policy||'{}').access==='full';
+export const directWriter=j=>autonomous(j)||['ask','custom','worker'].includes(j.phase)&&JSON.parse(j.policy||'{}').access==='full';

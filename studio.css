@@ -424,3 +424,19 @@ body.mapFocus #inspect:not(.floating){right:0}
 .guestGrid>div{background:var(--rail);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-wrap:anywhere}
 .guestGrid button{font-size:12px;margin-top:5px}
 .guestLog{border-top:1px solid var(--line);padding:7px 0;font-size:12px;overflow-wrap:anywhere}
+.agentAccess{display:grid;gap:12px;margin:16px 0;font-size:13px;line-height:1.5}
+.agentAccess strong{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px}
+.agentAccess .projectDefaults{margin:0;padding:8px 0;display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.agentAccess p,.agentAccess label{margin:0}
+.agentAccess small,.agentAccess #probeResult{line-height:1.5;overflow-wrap:anywhere}
+.projectDefaults strong{overflow-wrap:anywhere;min-width:0}
+#manageProjects{color:var(--dim)}
+#manageProjects b{color:var(--muted)}
+.archiveList + .archiveList{margin-top:22px}
+.archiveList h3{font-size:13px;color:var(--muted);margin:6px 0 10px}
+.archiveList .between{padding:12px 0;border-top:1px solid var(--line)}
+.archiveList .between>div{min-width:0;overflow-wrap:anywhere}
+.archiveList .sub{margin:3px 0 0}
+.archiveList small{margin-left:10px;color:var(--green)}
+.archiveList button{flex:none;min-width:78px}
+#compose[hidden]{display:none}

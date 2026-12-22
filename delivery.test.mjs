@@ -63,7 +63,7 @@ test('prevent repeated clicks on a pending request, distinguish file contents, a
  checkDuplicate(s,'lab','original',key('A'));
 });
 
-import {dispatch,deliverReport,directorContext,teamContext} from './execution.mjs';
+import {dispatch,deliverReport,directorContext} from './execution.mjs';
 import {initializeTeam,openedChat,bindMember,currentThread} from './team.mjs';
 test('switch apps while manager works, restart, return a single report and reuse the manager',async t=>{
  const f=fixture(t,'route'),{s,id}=f; initializeTeam(s);
@@ -91,7 +91,9 @@ test('switch apps while manager works, restart, return a single report and reuse
  assert.equal(deliverReport(f.s,f.job(),settle),false);
  assert.equal(f.job().status,'approval');assert.equal(f.job().result,'Report');
  assert.equal(currentThread(f.s,'lab'),'original');
- assert.match(teamContext(f.s,f.s.job(ask)),/Report/);
+ f.s.q("UPDATE jobs SET status='running' WHERE id=?",ask);
+ assert.equal(f.s.communicate(ask,'project_context',{id}).body,'Report');
+ f.s.q("UPDATE jobs SET status='completed' WHERE id=?",ask);
  const id2=f.s.create('lab','Studio Director','Title','Next',null,'route',null,{cap:2});
  const mgr2=dispatch(f.s,bindMember(f.s,f.s.job(id2)),'Next');
  assert.equal(bindMember(f.s,f.s.job(mgr2)).thread,'manager');

@@ -71,7 +71,7 @@ test('worker receipt validation detects stale, crashed, duplicate and mismatched
  assert.throws(()=>summarize([{...receipt,exitCode:1}],'Compare',2));
  assert.throws(()=>summarize([],'Network',2));
 });
-function fixture(t,secretFor){
+function fixture(t,secretFor,extraKit={}){
  const root=mkdtempSync(join(tmpdir(),'guest-test-')),s=open(root);
  const pid=s.addProject('PublicOrder',root);
  function create(phase='worker'){
@@ -79,7 +79,7 @@ function fixture(t,secretFor){
   s.q("UPDATE jobs SET status='running' WHERE id=?",id);return id;
  }
  const id=create(),{client,state}=fake();
- const worker=guestWorker(s,root,j=>s.job(j)?.status==='running',client,{workers:()=>[],server:async()=>({Connected:4})},secretFor);
+ const worker=guestWorker(s,root,j=>s.job(j)?.status==='running',client,{workers:()=>[],server:async()=>({Connected:4}),...extraKit},secretFor);
  const bind=(changes={})=>worker.bind({...binding,pid,...changes});
  function register(job=id,secret){
   const tools={};
@@ -90,6 +90,15 @@ function fixture(t,secretFor){
  return {s,root,pid,id,worker,bind,register,state,create};
 }
 const body=r=>JSON.parse(r.content[0].text);
+test('ordinary work on a VM-linked project gets no guest tools',async t=>{
+ const {s,id,bind,register}=fixture(t);
+ await bind();
+ s.q("UPDATE jobs SET brief='Balance the game and reduce particle counts' WHERE id=?",id);
+ assert.equal(agentGuests(s,s.job(id)),false);
+ assert.deepEqual(Object.keys(register()),[]);
+ s.q("UPDATE jobs SET brief='Verify on the assigned VMs' WHERE id=?",id);
+ assert.equal(Object.keys(register()).length,12);
+});
 test('grants are project-specific, persist across restarts, and never follow a moved checkout',async t=>{
  const f=fixture(t),{s,pid,id,register,bind}=f;
  await bind({agents:false});assert.equal(Object.keys(register()).length,0);
@@ -186,4 +195,30 @@ test('Director and specialist discover and call the bundled MCP across processes
    assert.ok(!state.requests.some(x=>x.target_id===names[0]));
   }finally{worker.release(job);await agent.close()}
  }
+});
+test('reconnect a private relay only for the approved pair with automation, worker and private-server grants',async t=>{
+ let calls=0;
+ const {bind,register,worker,state}=fixture(t,undefined,{relay:async guard=>{guard();calls++;return {listening:true,recent:true}}});
+ for(const permission of ['privateServer','workers','automate']){
+  await bind({[permission]:false});
+  assert.ok((await register().run_test({test:'Relay'})).isError);
+ }
+ assert.equal(calls,0);
+ await bind();
+ const tools=register();
+ const pending=tools.run_test({test:'Relay'});worker.tick();
+ assert.equal(body(await pending).observations.listening,true);
+ state.targets[1].state='off';
+ const offline=tools.run_test({test:'Relay'});worker.tick();
+ assert.equal((await offline).isError,true);assert.equal(calls,1);
+});
+test('guest game keys, right clicks and unknown process counts',async()=>{
+ const {client,state}=fake();
+ await client.execute(binding,'B','right_click',()=>{},()=>{},{x:25,y:30});
+ assert.deepEqual(state.requests.at(-1).actions,[{type:'click',x:25,y:30,button:'right'}]);
+ await client.execute(binding,'A','map',()=>{},()=>{});
+ assert.deepEqual(state.requests.at(-1).actions,[{type:'key',key:'m'}]);
+ const rows=names.map(vm=>({vm,role:'network',exitCode:0,answer:'reachable',live:'publicorder_core live'}));
+ rows[1].fiveMProcesses=0;
+ assert.deepEqual(summarize(rows,'Network',1).map(x=>x.relatedProcesses),[null,0]);
 });

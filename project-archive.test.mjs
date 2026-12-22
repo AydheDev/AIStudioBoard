@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {open} from './store.mjs';
+import {projects,createAgents} from './agent-api.mjs';
+import {settings} from './policy.mjs';
+import {configureAutomation} from './runtime-access.mjs';
+import {archivedProjects,isArchived,setProjectArchive,projectView,projectFleet} from './project-archive.mjs';
+
+test('project archive survives reopen and preserves jobs, settings, grants and history',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'studio-archive-test-'));
+ let s=open(dir);
+ t.after(()=>{s.db.close();rmSync(dir,{recursive:true,force:true,maxRetries:3})});
+ const pid=s.addProject('Example',dir);
+ settings(s).put(pid,{budget:2});
+ configureAutomation(s,s.project(pid),{path:dir,expected:null,enabled:true});
+ const job=s.create(pid,'QA specialist','Read notes','Inspect the brief');
+ const snapshot=()=>[s.project(pid),s.job(job),s.all('SELECT * FROM events'),settings(s).read(pid),projects(s)];
+ const before=snapshot();
+ assert.throws(()=>setProjectArchive(s,'missing',true));
+ assert.throws(()=>setProjectArchive(s,pid,'false'));
+ for(let i=0;i<2;i++)setProjectArchive(s,pid,true);
+ s.db.close();s=open(dir);
+ assert.ok(isArchived(s,pid));
+ assert.deepEqual(archivedProjects(s).map(p=>p.id),[pid]);
+ assert.deepEqual(projects(s).map(p=>p.project_id),['lab']);
+ assert.throws(()=>createAgents(s,pid,[{key:'QA-01',title:'Inspect',role:'Reviewer',brief:'Check the scene.',complexity:'routine'}],[]),/Restore/);
+ assert.deepEqual(s.job(job),before[1]);
+ for(let i=0;i<2;i++)setProjectArchive(s,pid,false);
+ assert.deepEqual(archivedProjects(s),[]);
+ assert.deepEqual(snapshot(),before);
+});
+test('archived projects are absent from combined views and filed sessions, including the last project',()=>{
+ const projects=[{id:'x'},{id:'lab'}];
+ const jobs=[{id:1,pid:'x',role:'Q'},{id:2,pid:'lab',role:'R'},{id:3,pid:'lab',origin:'x',role:'S'}];
+ const board={projects,jobs,events:[{job:2},{job:1},{job:2,target:3}],memory:jobs,hidden:jobs,guesthouse:jobs,deps:[{child:2,parent:1}],checks:[{task:1},{task:2}],archivedProjects:[projects[0]]};
+ const v=projectView(board);
+ assert.deepEqual(v.projects,[projects[1]]);
+ for(const k of ['jobs','memory','hidden','guesthouse'])assert.deepEqual(v[k],[jobs[1]]);
+ assert.deepEqual(v.roles,['R']);assert.deepEqual(v.events,[{job:2}]);assert.deepEqual(v.deps,[]);assert.deepEqual(v.checks,[{task:2}]);
+ const tasks=[...jobs,{key:'outside'}];
+ assert.deepEqual(projectFleet({tasks},board.archivedProjects).tasks,[jobs[1],tasks[3]]);
+ assert.equal(projectView({...board,archivedProjects:projects}).projects.length,0);
+ assert.equal(projectView({...board,archivedProjects:[]}).jobs.length,3);
+ assert.equal(projectFleet({tasks},[]).tasks.length,4);
+});

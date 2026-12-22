@@ -20,8 +20,12 @@ function bindings(s){
  });
 }
 export function pair(s,pid){return bindings(s).find(p=>p.pid===pid)}
+export function guestRequest(text){
+ return /\b(?:guest[ -]?house|vms?|virtual machines?|guest (?:workers?|slots?|leases?|machines?|vms?|clients?|pair)|(?:check|test|assigned|both) guests)\b|\bguesthouse_/i.test(text||'');
+}
 function agentAllowed(s,j,p){
  if(!j||!p?.agents||p.paused||j.pid!==p.pid||s.project(p.pid)?.path!==p.path||j.status!=='running'||j.archived)return false;
+ if(!guestRequest(j.brief)&&!guestRequest(j.title)&&!guestRequest(s.one("SELECT body FROM events WHERE job=? AND kind='guidance' ORDER BY seq DESC LIMIT 1",j.id)?.body))return false;
  const policy=JSON.parse(j.policy||'{}');
  return policy.access!=='chat'&&(policy.access||j.phase!=='ask'||policy.askAccess!=='chat')&&
   ['ask','custom','worker','director','collect','wrap','route'].includes(j.phase);
@@ -44,8 +48,8 @@ const api={
  action:['Send one fixed guest action after inspecting a fresh view. click, double_click and hover use pixels in that view. Drag a guest window by its title bar from x,y to toX,toY if partly offscreen. walk defaults to 3 steps. Check a clear path before extending up to 12. connect enters the fixed relay command in an already-open FiveM F8 console. Verify it before enter.',{slot,action:z.enum(gestures),x:point.optional(),y:point.optional(),toX:point.optional(),toY:point.optional(),steps:z.number().int().min(1).max(12).optional(),view:z.string().uuid()}],
  launch_client:['Guest controls profile: pinned activates the owner-approved taskbar app. PublicOrder profile: start worker if absent, primary via visible Join PublicOrder, additional via highlighted F8 Debug Launch Additional Client (pass highlightedView with the fresh view ID captured AFTER hover to confirm the highlighted menu item), account for verified expired Rockstar session once. Reuse open clients first.',{slot,procedure:z.enum(launches),highlightedView:z.string().uuid().optional()}],
  client_status:['Current server sessions and spawn slots. Inspect guest windows independently using get_view and switch. Never count processes as clients.',{}],
- agent_status:['Check both guest workers, CLI sessions and resource status. Does not establish Rockstar login.',{}],
- run_test:['Dispatch Network, Views (reviewed active gameplay A then B), or Compare (same observer before and after) to the local pair. Use only fresh evidence IDs. Results are judgments, not proof.',{test:z.enum(['Network','Views','Compare']),observer:slot.optional(),first:z.string().uuid().optional(),second:z.string().uuid().optional()}],
+ agent_status:['Check both guest workers. signedIn is the CLI state and resource is the latest private link check. If resource is false, inspect client_status before run_test Relay. Does not establish Rockstar login.',{}],
+ run_test:['Dispatch Relay (reconnect the existing private game server to the assigned pair, then poll status for up to two minutes), Network, Views (reviewed active gameplay A then B), or Compare (same observer before and after) to the local pair. Use only fresh evidence IDs. Results are judgments, not proof.',{test:z.enum(['Relay','Network','Views','Compare']),observer:slot.optional(),first:z.string().uuid().optional(),second:z.string().uuid().optional()}],
  test_results:['Read structured evidence for this assignment and grant.',{evidence:z.string().uuid()}],
  release_control:['Release this assignment’s guest lease.',{slot}]
 };
@@ -88,7 +92,7 @@ function enqueue(s,pid,slot,action,job,grantId,args={},secret){
    if(!passive(action)){
     const lease=s.one('SELECT * FROM guest_leases WHERE guest=?',name);
     if(lease&&lease.expires>now&&lease.job!==(job||'manual'))throw Error('Another assignment controls this guest.');
-    if(s.one("SELECT id FROM guest_runs WHERE (guest=? OR (pid=? AND action='run_test')) AND status IN ('queued','running')",name,pid))throw Error('Guest is busy. Wait for the current action.');
+    if(s.one("SELECT id FROM guest_runs WHERE (guest=? OR (pid=? AND action='run_test')) AND action NOT IN ('list_vms','get_status','agent_status','client_status') AND status IN ('queued','running')",name,pid))throw Error('Guest is busy. Wait for the current action.');
     s.q('INSERT OR REPLACE INTO guest_leases VALUES(?,?,?,?)',name,job||'manual',p.id,now+(p.timeout+60)*1000);
    }
   }
@@ -213,8 +217,11 @@ export function guestWorker(s,root,isRunning,client=guesthouse(),kit=publicOrder
     return {file:join(folder(root,key),'1.jpg'),slot:target};
    };
    if(['list_vms','get_status'].includes(action)){
-    let machines=await client.list();
-    if(p.recovery==='recheck'&&slots.some(k=>!machines.some(g=>g.name===p[k]&&g.running))){
+    let machines;
+    try{machines=await client.list()}catch(e){
+     if(p.recovery!=='recheck')throw e;
+    }
+    if(p.recovery==='recheck'&&(!machines||slots.some(k=>!machines.some(g=>g.name===p[k]&&g.running)))){
      await pause(1000,undefined,{signal});guard();machines=await client.list();
     }
     const {path,id:grant,server,pid:project,...permissions}=p;
@@ -223,9 +230,14 @@ export function guestWorker(s,root,isRunning,client=guesthouse(),kit=publicOrder
    }else if(action==='release_control'){
     s.q('DELETE FROM guest_leases WHERE guest=? AND job=? AND grantId=?',guest,job,grantId);detail='Control released';
    }else if(action==='agent_status'){
-    evidence=kit.workers();detail='Current worker receipts. Game login unverified.';
+    evidence=(kit.workerStatus||kit.workers)();detail='Current worker receipts. Game login unverified.';
    }else if(action==='client_status'){
-    evidence=await kit.server(signal);detail='Server observations only. Confirm each guest window separately.';
+    evidence=await (kit.serverStatus||kit.server)(signal);detail='Server observations only. Confirm each guest window separately.';
+   }else if(action==='run_test'&&args.test==='Relay'){
+    const machines=await client.list();
+    if(!slots.every(k=>machines.some(g=>g.name===p[k]&&g.running&&g.allowed)))throw Error('Both assigned guests must be running with MCP enabled.');
+    evidence=await kit.relay(guard,signal);
+    detail=evidence.recent?'Private link listening. Both peers checked in.':'Private link listening. Check peer status within two minutes.';
    }else if(action==='run_test'){
     const {test,observer='B',first,second}=args;
     if(!['Network','Views','Compare'].includes(test))throw Error('Unknown worker test.');

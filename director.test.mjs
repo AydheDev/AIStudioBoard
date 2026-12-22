@@ -412,7 +412,7 @@ test('autonomy is a project preference shared by Ask and Delegate, independent o
   }
   assert.equal(prefs.read(other).autonomy,'semi');
  }
- assert.match(direction('auto'),/no safe path/);
+ assert.match(direction('auto'),/genuinely blocked/);
  assert.throws(()=>prefs.put('lab',{autonomy:'unsafe'}));
 });
 

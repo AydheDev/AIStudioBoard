@@ -11,11 +11,5 @@ export function autonomyLevel(key){
  return n<0?3:n+1;
 }
 export function direction(key){
- const n=autonomyLevel(key);
- return 'Project autonomy '+n+'/5. '+autonomyLevels[n-1][2]+
-  ' Use existing decisions and available evidence first. Never ask again about settled points. Group essential questions in one message with a recommended answer. '+
-  (n>=4?'Do all unblocked work before asking. Do not ask for routine confirmation, offer follow-up questions, or stop at a proposal when the user requested an achievable action. ':
-   'Keep questions brief. ')+
-  (n===5?'Only ask when no safe path remains without the owner’s input. Pick the best in-scope option and verify it where possible. ':'')+
-  'Respect explicit requests for review, assigned scope, access restrictions and required approvals. ';
+ return autonomyLevels[autonomyLevel(key)-1][2];
 }
