@@ -4,6 +4,10 @@ Studio Board is a Windows desktop dashboard for Codex projects, agent assignment
 
 [Download the Windows x64 online installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Online-Setup.exe) · [Offline installer](https://github.com/AydheDev/AIStudioBoard/releases/latest/download/StudioBoard-Setup.exe) · [Guide](Guide.md)
 
+## 0.8.3
+
+Use [Goal checks](Guide.md#goal-checks) to review requirements and expected evidence before delegating. Record each outcome on the original Director request. Changing one check resets its outcome while preserving the others. These manual records leave approvals and permissions unchanged.
+
 ## 0.8.2
 
 Studio Board sends your full message separately from its local instructions. It retrieves project notes and team reports on demand. Mention Guesthouse or VMs when you need guest controls. See [Message context](Guide.md#message-context).

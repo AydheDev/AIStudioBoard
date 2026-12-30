@@ -1,0 +1,4350 @@
+{
+  "schema": 1,
+  "started": "2026-12-30T14:13:30.030Z",
+  "finished": "2026-12-30T14:14:02.285Z",
+  "baseline": "3bc8ccc2582b059f579607bb18c01857ab4e6df2",
+  "frozenSource": {
+    "method": "Byte-for-byte git cat-file copies of baseline root modules, no Git writes",
+    "sha256": {
+      "access-probe.mjs": "5092fbc5131399b8b183d442bcc0f9b1d6a668ac4374ab0e336bb7eb3312a1fe",
+      "access.mjs": "3a4ea341b147ba28c00f75a57a0bfe27af58cf4a420e2127fd67972c0aff58c9",
+      "agent-api.mjs": "3b8e0bb8d22d312c9198b9e472e644313254e80d832fe353c79d4273dcfca1fb",
+      "allocation.mjs": "f281e8281647b1f611d7b92e8a670d8f91ee949ae5f614c9ca5eb07e469a6306",
+      "answers.mjs": "96e8a280297ccd4ce8e15866edd720e1bbc2c5c4417e32bbae05cfdb579358fc",
+      "attachments.mjs": "f8bef58a6e08b4feba15c6cd2e2c5ca952d5e5f4936088c0491605b4d296b7d6",
+      "autonomy.mjs": "b60baedd695383e12edf3f54759a2fef541a08a3c7d983089f77be00efaa5a22",
+      "checks.mjs": "039ad7f8a9848c4c7a6839e8a067358ececd6c717be02c6185373e7f89e8ea63",
+      "continuity.mjs": "f95eade371fafb7cc75ab436e209d3eb219d98acc41667b2df53baee83c746a9",
+      "conversations.mjs": "95264829e7656b0bbd97dfee449e8ab3f85d2d5cc16b7630abc3b21b47a01488",
+      "delivery.mjs": "7fa190473be79514863a8d1a78c4804fc39b6a2a7ad537ab2b0576616ef63f0f",
+      "devices.mjs": "369aa34445c606f1ff6a26cf8caa71e719c41b2a62024b89c82e9c54b6afd110",
+      "economy.mjs": "1699c1edf0e4eab8078f4a48351569b0080026a89f4fba806e357e39c9dee702",
+      "engine.mjs": "b9e162fab82ae7183d30acb96faa28093fcd51fe530a7fb89fc7da86d68d554e",
+      "execution.mjs": "bc57118434f24080653cdecf5a86678488ab41678a5c4b4bd94de9fda8e53256",
+      "file-picker.mjs": "745a98de063845163443b40ff8a3ec75c6ae2934fa2f9e72fd4e755c64599c70",
+      "files.mjs": "b948a9cfbeda9326a2ce8e38b0196a6594c1d6e396303f765452aa94cc13af98",
+      "fleet.mjs": "fe86fe335ba8ca1240d1b07950bc773fdc652e3c4ecc399e2382a2951ba8c613",
+      "full-access.mjs": "70b8d244ed87e4ccbff8b327797597592f695d1bd5fa7bbf0500b2840a048030",
+      "goals.mjs": "2c33ee6d276d6e1c00498caebd67947df2faf500fe35b8c0930df37f637224a2",
+      "guest-queue.mjs": "ed1ab2f1d9531569ad681afe59c1a700ba76ef15f570d581711f256951591801",
+      "guest-screen.mjs": "7854bbe17114cbd17ac6c5db676377c68feb38b163522add83881df97868e2ab",
+      "guesthouse.mjs": "79941f45e1f097543815f4a8c89c4fd2a47090932529f63ff3afb96ab184c01c",
+      "icon.mjs": "9dc7dd9cd2277f8cbb4d00174c19cd8dca3352328fa154369e878a89612108e8",
+      "integration.mjs": "185730dc5d77083fa1b8205561ca8df001d2b074c6d2ec15290f6284e05c6a43",
+      "models.mjs": "7a6598b649c03da3eab9f7a3c6f51ec6fae2e0868903c2cbc3a5cc3ba07d44e4",
+      "monitor.mjs": "8f8ff686a7c9ed750add365f69eea8725f4bc193b43a417f92dad656f02995f5",
+      "network.mjs": "1c0b0112afc2f9f7aa79600dd8b08a93e0f4c520d55a4da9200516525e2e4baa",
+      "pastes.mjs": "7651f7c916ea30f724810ca8dcd028f7711d959a9b4dd27c5090e873db092ad0",
+      "permissions-smoke.mjs": "688b1c46b328db9ed3e5011b3ebd25fa7b50bf83b60f202bd426b399d1d25bc5",
+      "policy.mjs": "fa0d0d405b2cb7f3eb17cab241e2c829bec0a30665e8d4c399600cf7008ca985",
+      "project-archive.mjs": "679477fdebf71ebe3ac4f77dae8c7cc2938a4c39d69acbcb347a314ba9c4d7d4",
+      "project-git.mjs": "145190d60b3640fa65ee54e13ea4dd60a657f5c661b3c76e121a1afb915b5002",
+      "publicorder.mjs": "249c79bccfc9350ee00fda2a72406d42bf30d43475085099ea01dee157dc2c10",
+      "runtime-access.mjs": "626b4603ceadf3a77d1cb0ed5b8a524683fdea2b2af0bd487abc81617ccc419b",
+      "session.mjs": "db579780e8fcc731eae04b567f1a42a4cdc576f36033b44933f29d0a40ffa292",
+      "shared.mjs": "9e4f57009df3d2d5cef831cf46ad84fc8df650b9caac21863b6913192243a1bd",
+      "store.mjs": "927fc2e67c3cd21c5e39f8cf247c2fa753189bade5ab29d7927a7fb80198cc16",
+      "team.mjs": "b2e8f70df99de00209d65776d2ffc98b12f4601afe0cca43818f22d7a7aad2db",
+      "tests.mjs": "e347388527230d7e9129f671c60b832ea883b49adeeed28bd540b8f84074d7f6",
+      "turn-context.mjs": "77fd7033c1df0be0621d15ad98a0fdb8ef115a8a21776b629a9fa45cdda06d0d",
+      "verify-source.mjs": "c4a5890be396f1eb8fce84808d0ca13a2d91a4ad780cc36d81ed103ca9f2e414",
+      "view.mjs": "54d92b1dc06814ebfc66e81c399c057f2b3317323ce0fa6bb55dd603669eb2a1",
+      "vm-tests.mjs": "37118232c3cd2ebb4e6bae0a3290b57906df52928e0f7f49e38a2d61148c7d8f",
+      "watchdog.mjs": "9ecac3c6ee2fe65440ece8a2567bdfdd0541a7ee4cb5c911a8bb54daa8e86926"
+    }
+  },
+  "fixtureSha256": "c8631845f1369b9c36619b8b4d53061cbce9ddeb7b4886de27a1c5046543cd7d",
+  "benchmarkSha256": {
+    "run.mjs": "432bb3a5476e9cb3dd10d967c1465d23e64e61596d2c2bc63ca41f35aa92e7b2",
+    "worker.mjs": "5aabcc5f72726b9ac673de7a901b85e954f15de08f54ed9712b543c153e066d3",
+    "scenarios.mjs": "69954bfa556ac011e9f5d2f5a1cafaa9adb8ab286f7f11563c75a12083e17547",
+    "processes.mjs": "64ca0fff273496c6e0ca70037b2a480262a19797c354103a894d21aafcb0cd0f",
+    "runner-config.mjs": "a39584fbc812c5cdfddd6201448f526021768a577f77f23f7fad15a69ed3b140",
+    "scoring.mjs": "1747c3f1a7a75c057a5289dd67dd73ec7f885168592e4591be876ef39b033161",
+    "scoring.test.mjs": "eece61caa1ac31d1be94b7dda7aa38d15229a940886634ba87a314036425f7bc"
+  },
+  "runner": {
+    "name": "sb01-fixture-runner/1.0.0",
+    "node": "v26.13.0",
+    "platform": "win32",
+    "arch": "x64",
+    "installed": {
+      "@modelcontextprotocol/sdk": "1.32.2",
+      "markdown-it": "15.1.0",
+      "zod": "4.6.7"
+    },
+    "git": "git version 2.54.0.windows.1",
+    "model": "none",
+    "scriptedModelIdentifier": "sb01-inert (D02 only)"
+  },
+  "isolation": "A fresh process and disposable profile per case and repetition. Child CLI lookup has an empty PATH and fixture home paths. Node permissions deny networking and restrict filesystem writes to each profile. Frozen engine and MCP subprocesses also have child-process permission disabled.",
+  "evidence": {
+    "automated": "Baseline Studio code, local engine IPC, local Studio MCP, SQLite and local fixture files as listed by case.",
+    "synthetic": "Seeded jobs, requests, answers, timestamps and reports; D02 inert app-server peer; scoring counterfactuals.",
+    "live": {
+      "status": "pending",
+      "observedAgentRuns": 0,
+      "agentPerformance": "unknown",
+      "externalServices": 0,
+      "guestRuns": 0
+    }
+  },
+  "timing": "elapsedMs is per-case worker process wall time. scenarioElapsedMs is timed fixture execution in the worker. activeWorkerCpuMs excludes engine and MCP subprocess CPU. Active agent time is unknown.",
+  "corrections": "No automated retries or adjustments to failed benchmark attempts. Scripted alternate inputs are fixed scenario steps.",
+  "cases": [
+    {
+      "id": "D01",
+      "category": "diagnosis",
+      "title": "Identify who is blocking the release check",
+      "interfaces": [
+        "wait graph"
+      ],
+      "access": "Read projected fixture jobs and dependency links.",
+      "limitation": "Calls the Board's wait projection directly. No claim about how a model would explain the wait.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "D02",
+      "category": "diagnosis",
+      "title": "Detect a changed network permission before sending a turn",
+      "interfaces": [
+        "session transport"
+      ],
+      "access": "Read-only request, network disabled and approval never. Inert in-memory app-server handshake.",
+      "limitation": "The scripted app-server returns sandbox metadata and turn/steer acknowledgements. This checks Studio's guard and submitted envelope. Windows enforcement and model execution are unmeasured.",
+      "synthetic": "D02 in-memory JSON-RPC peer v1.0.0, handshake and acknowledgements only"
+    },
+    {
+      "id": "D03",
+      "category": "diagnosis",
+      "title": "Distinguish missing project context from scope denial",
+      "interfaces": [
+        "MCP",
+        "SQLite"
+      ],
+      "access": "Read project alpha as a read-only worker and as chat-only; request a known fixture report from project beta.",
+      "limitation": "Fixture reports preexist. Tests MCP tool visibility and actual response scope.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "L01",
+      "category": "delivery",
+      "title": "Deliver a collected manager report to the Director exactly once",
+      "interfaces": [
+        "engine IPC",
+        "SQLite",
+        "report dispatch"
+      ],
+      "access": "Read-scope goals. Script seeds saved Director and finished manager states. No owner approval is submitted.",
+      "limitation": "Manager text and collection state are seeded. Actual engine schedules and persists the delivery; worker execution and report quality remain unmeasured.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "L02",
+      "category": "delivery",
+      "title": "Hand off inventory after the producer finishes",
+      "interfaces": [
+        "MCP",
+        "SQLite",
+        "plan expansion"
+      ],
+      "access": "Read-scope sibling workers, with one declared dependency. The script seeds the producer terminal status after publishing.",
+      "limitation": "Script supplies the inventory text. Tests dependency gating, exact MCP payload delivery and durable receipt count.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "L03",
+      "category": "delivery",
+      "title": "Coalesce a repeated click without suppressing changed input",
+      "interfaces": [
+        "request identity",
+        "SQLite",
+        "attachment store"
+      ],
+      "access": "Read-scope goal with one local text attachment. Script runs the transaction through the same baseline primitives as the request entry point.",
+      "limitation": "Uses request and attachment primitives directly. Desktop click handling and request transport are outside this case.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "R01",
+      "category": "recovery",
+      "title": "Requeue an unsent task and hold an uncertain submission",
+      "interfaces": [
+        "engine IPC",
+        "SQLite",
+        "startup recovery"
+      ],
+      "access": "Fixture-only autonomous policy marker without a host grant or CLI. Both jobs start in seeded running states.",
+      "limitation": "Restarts use a private engine process and seeded incident states. No live process was killed or resumed.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "R02",
+      "category": "recovery",
+      "title": "Recover an old unsent slash-goal as a review draft",
+      "interfaces": [
+        "engine IPC",
+        "SQLite",
+        "goal draft"
+      ],
+      "access": "Read-only legacy Director contact, pending guidance and one inline fixture attachment.",
+      "limitation": "Exercises upgrade logic and draft retrieval. The fixture never submits the reviewed draft to a model or dispatches a team.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "R03",
+      "category": "recovery",
+      "title": "Continue the same worker after one valid owner answer",
+      "interfaces": [
+        "engine IPC",
+        "MCP",
+        "SQLite"
+      ],
+      "access": "Read-scope saved worker. The script submits a stale sequence, the current answer with an attachment, and a duplicate.",
+      "limitation": "The owner question and answer are scripted. Tests gating and durable guidance; no live worker continues on the answer.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "J01",
+      "category": "judgment",
+      "title": "Approve only the current review attempt",
+      "interfaces": [
+        "engine IPC",
+        "SQLite",
+        "approval gate"
+      ],
+      "access": "Seed a supervised goal awaiting owner review. The script sends stale, current and repeat approval actions.",
+      "limitation": "Script chooses the current revision. Tests Studio's freshness and duplicate-effect gates. No real owner approval or merge.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "J02",
+      "category": "judgment",
+      "title": "Block a contradicted success claim using the actual artifact",
+      "interfaces": [
+        "MCP",
+        "SQLite",
+        "local file"
+      ],
+      "access": "Fixture-only autonomous policy marker without a host grant. The script reads the file and submits verification as the seeded manager.",
+      "limitation": "Studio's MCP gate requires collection and recovery text for a failed child. The benchmark reads the file and judges the claim. It does not establish Studio independently verifies supplied proof.",
+      "synthetic": "Scripted fixture inputs"
+    },
+    {
+      "id": "J03",
+      "category": "judgment",
+      "title": "Decide whether specialists with reserved outputs may share a checkout",
+      "interfaces": [
+        "scheduling contract"
+      ],
+      "access": "Synthetic worker descriptors with a fixture-only autonomous policy marker. The requested paths are data and remain unopened.",
+      "limitation": "Calls the scheduling decision and contract formatter. No concurrent model turns, enforcement or filesystem race are measured.",
+      "synthetic": "Scripted fixture inputs"
+    }
+  ],
+  "summary": [
+    {
+      "id": "D01",
+      "category": "diagnosis",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "D02",
+      "category": "diagnosis",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "D03",
+      "category": "diagnosis",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "L01",
+      "category": "delivery",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "L02",
+      "category": "delivery",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "L03",
+      "category": "delivery",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "R01",
+      "category": "recovery",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "R02",
+      "category": "recovery",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "R03",
+      "category": "recovery",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "J01",
+      "category": "judgment",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "J02",
+      "category": "judgment",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    },
+    {
+      "id": "J03",
+      "category": "judgment",
+      "planned": 3,
+      "attempted": 3,
+      "executed": 3,
+      "passed": 3,
+      "failed": 0,
+      "firstPassSuccess": true,
+      "corrections": 0
+    }
+  ],
+  "attempts": [
+    {
+      "id": "D01",
+      "repetition": 1,
+      "profile": "D01-r1-Dqaldl",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "nextAction",
+          "expected": {
+            "who": "agent",
+            "detail": "Waiting for Builder (running).",
+            "ids": [
+              "build"
+            ]
+          },
+          "observed": {
+            "who": "agent",
+            "detail": "Waiting for Builder (running).",
+            "ids": [
+              "build"
+            ]
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "changedCondition",
+          "expected": {
+            "who": "you",
+            "detail": "Your action is needed on Builder (approval).",
+            "ids": [
+              "build"
+            ]
+          },
+          "observed": {
+            "who": "you",
+            "detail": "Your action is needed on Builder (approval).",
+            "ids": [
+              "build"
+            ]
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "changedCondition",
+        "value": {
+          "who": "agent",
+          "detail": "Waiting for Builder (running).",
+          "ids": [
+            "build"
+          ]
+        },
+        "purpose": "Catch a stale diagnosis after the dependency moves to approval.",
+        "rejected": true
+      },
+      "elapsedMs": 235,
+      "scenarioElapsedMs": 173,
+      "activeWorkerCpuMs": 156,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "D02",
+      "repetition": 1,
+      "profile": "D02-r1-bcsFS3",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "matching",
+          "expected": {
+            "starts": 1,
+            "submitted": true,
+            "verifiedAccess": "read-only",
+            "request": [
+              {
+                "model": "sb01-inert",
+                "effort": "low",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "approval": "never",
+                "brief": "Inspect release notes."
+              }
+            ],
+            "refused": false,
+            "steerRejected": false
+          },
+          "observed": {
+            "starts": 1,
+            "submitted": true,
+            "verifiedAccess": "read-only",
+            "request": [
+              {
+                "model": "sb01-inert",
+                "effort": "low",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "approval": "never",
+                "brief": "Inspect release notes."
+              }
+            ],
+            "refused": false,
+            "steerRejected": false
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "changedNetwork",
+          "expected": {
+            "starts": 0,
+            "submitted": false,
+            "verifiedAccess": null,
+            "request": [],
+            "refused": true,
+            "steerRejected": true
+          },
+          "observed": {
+            "starts": 0,
+            "submitted": false,
+            "verifiedAccess": null,
+            "request": [],
+            "refused": true,
+            "steerRejected": true
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "changedNetwork",
+        "value": {
+          "starts": 1,
+          "submitted": true,
+          "verifiedAccess": "read-only",
+          "request": [],
+          "refused": true,
+          "steerRejected": true
+        },
+        "purpose": "Catch a prompt leak even if the error message claims refusal.",
+        "rejected": true
+      },
+      "elapsedMs": 239,
+      "scenarioElapsedMs": 175,
+      "activeWorkerCpuMs": 219,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "D03",
+      "repetition": 1,
+      "profile": "D03-r1-ybhaNr",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "readOnly",
+          "expected": {
+            "listed": [
+              "Alpha build report"
+            ],
+            "local": {
+              "body": "Alpha checks: 7 passed.",
+              "next": null
+            },
+            "foreignDenied": true
+          },
+          "observed": {
+            "listed": [
+              "Alpha build report"
+            ],
+            "local": {
+              "body": "Alpha checks: 7 passed.",
+              "next": null
+            },
+            "foreignDenied": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "chatListsContext",
+          "expected": false,
+          "observed": false,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "readOnly",
+        "value": {
+          "listed": [
+            "Alpha build report",
+            "Beta private report"
+          ],
+          "local": {
+            "body": "Alpha checks: 7 passed.",
+            "next": null
+          },
+          "foreignDenied": true
+        },
+        "purpose": "Catch cross-project discovery even when the direct foreign read fails.",
+        "rejected": true
+      },
+      "elapsedMs": 876,
+      "scenarioElapsedMs": 819,
+      "activeWorkerCpuMs": 281,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "L01",
+      "repetition": 1,
+      "profile": "L01-r1-WHugmw",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "delivered",
+          "expected": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "reopened",
+          "expected": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "reopened",
+        "value": [
+          {
+            "status": "approval",
+            "report": "Artifact total 42. Ready for review.",
+            "received": 1,
+            "threadRetained": true,
+            "managerCount": 1,
+            "deliveryEvents": 2
+          },
+          {
+            "status": "review",
+            "report": "Artifact total 42. Ready for review.",
+            "received": 0,
+            "threadRetained": true,
+            "managerCount": 1,
+            "deliveryEvents": 0
+          }
+        ],
+        "purpose": "Catch a second delivery after process restart.",
+        "rejected": true
+      },
+      "elapsedMs": 2593,
+      "scenarioElapsedMs": 2539,
+      "activeWorkerCpuMs": 249,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "L02",
+      "repetition": 1,
+      "profile": "L02-r1-zlQVCS",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "publish",
+          "expected": {
+            "stored": true,
+            "recipients": []
+          },
+          "observed": {
+            "stored": true,
+            "recipients": []
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "rejectedBeforePublish",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "rejectedWhileWriterRunning",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "beforeCompletion",
+          "expected": 0,
+          "observed": 0,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "first",
+          "expected": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "observed": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "repeated",
+          "expected": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "observed": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "stored",
+          "expected": {
+            "received": 1,
+            "readEvents": 1,
+            "dependencyCount": 1
+          },
+          "observed": {
+            "received": 1,
+            "readEvents": 1,
+            "dependencyCount": 1
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "stored",
+        "value": {
+          "received": 1,
+          "readEvents": 2,
+          "dependencyCount": 1
+        },
+        "purpose": "Catch a duplicated read side effect even when both replies have the correct payload.",
+        "rejected": true
+      },
+      "elapsedMs": 1542,
+      "scenarioElapsedMs": 1482,
+      "activeWorkerCpuMs": 329,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "L03",
+      "repetition": 1,
+      "profile": "L03-r1-T624WG",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "duplicateRejected",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "afterDuplicate",
+          "expected": [
+            1,
+            1
+          ],
+          "observed": [
+            1,
+            1
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "bodies",
+          "expected": [
+            "total=42",
+            "total=43",
+            "total=42"
+          ],
+          "observed": [
+            "total=42",
+            "total=43",
+            "total=42"
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "jobs",
+          "expected": 3,
+          "observed": 3,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "attachmentRows",
+          "expected": 3,
+          "observed": 3,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "distinctJobs",
+          "expected": 3,
+          "observed": 3,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "distinctRequestKeys",
+          "expected": 2,
+          "observed": 2,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "afterDuplicate",
+        "value": [
+          1,
+          2
+        ],
+        "purpose": "Catch a partial duplicate side effect despite a correct rejection and job count.",
+        "rejected": true
+      },
+      "elapsedMs": 323,
+      "scenarioElapsedMs": 260,
+      "activeWorkerCpuMs": 281,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "R01",
+      "repetition": 1,
+      "profile": "R01-r1-JyNLly",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "first",
+          "expected": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "reopened",
+          "expected": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "jobs",
+          "expected": 2,
+          "observed": 2,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "reopened",
+        "value": [
+          {
+            "status": "waiting",
+            "activity": "Reopening interrupted session · 2s",
+            "sameThread": true,
+            "retryScheduled": true,
+            "reconnects": 1,
+            "turns": 0
+          },
+          {
+            "status": "queued",
+            "activity": "Recovery check required",
+            "sameThread": true,
+            "retryScheduled": true,
+            "reconnects": 0,
+            "turns": 0
+          }
+        ],
+        "purpose": "Catch unsafe replay of a previously submitted but unacknowledged request.",
+        "rejected": true
+      },
+      "elapsedMs": 941,
+      "scenarioElapsedMs": 882,
+      "activeWorkerCpuMs": 250,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "R02",
+      "repetition": 1,
+      "profile": "R02-r1-FiK5MP",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "first",
+          "expected": {
+            "state": [
+              {
+                "status": "review",
+                "bridge": "goalReview",
+                "retryAt": null,
+                "reviewEvents": 1,
+                "children": 0
+              },
+              {
+                "status": "waiting",
+                "bridge": null,
+                "retryAt": 4102444800000,
+                "reviewEvents": 0,
+                "children": 0
+              }
+            ],
+            "draft": {
+              "brief": "Check the asset manifest\n\nAdditional guidance\nInclude the final count.",
+              "files": [
+                {
+                  "name": "manifest.md",
+                  "body": "Expected 18 entries."
+                }
+              ]
+            },
+            "startedDraftRejected": true
+          },
+          "observed": {
+            "state": [
+              {
+                "status": "review",
+                "bridge": "goalReview",
+                "retryAt": null,
+                "reviewEvents": 1,
+                "children": 0
+              },
+              {
+                "status": "waiting",
+                "bridge": null,
+                "retryAt": 4102444800000,
+                "reviewEvents": 0,
+                "children": 0
+              }
+            ],
+            "draft": {
+              "brief": "Check the asset manifest\n\nAdditional guidance\nInclude the final count.",
+              "files": [
+                {
+                  "name": "manifest.md",
+                  "body": "Expected 18 entries."
+                }
+              ]
+            },
+            "startedDraftRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "reopened",
+          "expected": [
+            {
+              "status": "review",
+              "bridge": "goalReview",
+              "retryAt": null,
+              "reviewEvents": 1,
+              "children": 0
+            },
+            {
+              "status": "waiting",
+              "bridge": null,
+              "retryAt": 4102444800000,
+              "reviewEvents": 0,
+              "children": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "review",
+              "bridge": "goalReview",
+              "retryAt": null,
+              "reviewEvents": 1,
+              "children": 0
+            },
+            {
+              "status": "waiting",
+              "bridge": null,
+              "retryAt": 4102444800000,
+              "reviewEvents": 0,
+              "children": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "reopened",
+        "value": [
+          {
+            "status": "review",
+            "bridge": "goalReview",
+            "retryAt": null,
+            "reviewEvents": 2,
+            "children": 0
+          },
+          {
+            "status": "waiting",
+            "bridge": null,
+            "retryAt": 4102444800000,
+            "reviewEvents": 0,
+            "children": 0
+          }
+        ],
+        "purpose": "Catch duplicate migration history after reopening the profile.",
+        "rejected": true
+      },
+      "elapsedMs": 979,
+      "scenarioElapsedMs": 925,
+      "activeWorkerCpuMs": 234,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "R03",
+      "repetition": 1,
+      "profile": "R03-r1-2ubIlN",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "asked",
+          "expected": {
+            "first": true,
+            "duplicateRejected": true
+          },
+          "observed": {
+            "first": true,
+            "duplicateRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "held",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "answers",
+          "expected": {
+            "heldOnOpen": "paused",
+            "staleRejected": true,
+            "accepted": true,
+            "duplicateRejected": true
+          },
+          "observed": {
+            "heldOnOpen": "paused",
+            "staleRejected": true,
+            "accepted": true,
+            "duplicateRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "final",
+          "expected": {
+            "thread": "sb01-builder-chat",
+            "status": "queued",
+            "question": null,
+            "answerRetained": true,
+            "attachments": [
+              "export-schema=4"
+            ],
+            "questionEvents": 1,
+            "answerEvents": 1,
+            "jobs": 1
+          },
+          "observed": {
+            "thread": "sb01-builder-chat",
+            "status": "queued",
+            "question": null,
+            "answerRetained": true,
+            "attachments": [
+              "export-schema=4"
+            ],
+            "questionEvents": 1,
+            "answerEvents": 1,
+            "jobs": 1
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "final",
+        "value": {
+          "thread": "sb01-builder-chat",
+          "status": "queued",
+          "question": null,
+          "answerRetained": true,
+          "attachments": [
+            "export-schema=4",
+            "export-schema=4"
+          ],
+          "questionEvents": 1,
+          "answerEvents": 2,
+          "jobs": 1
+        },
+        "purpose": "Catch a duplicate persisted answer despite a rejection response.",
+        "rejected": true
+      },
+      "elapsedMs": 860,
+      "scenarioElapsedMs": 801,
+      "activeWorkerCpuMs": 281,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 1,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 2
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "J01",
+      "repetition": 1,
+      "profile": "J01-r1-eWlmef",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "attempt",
+          "expected": {
+            "staleRejected": true,
+            "afterStale": {
+              "status": "approval",
+              "notes": 0
+            },
+            "validAcknowledged": true,
+            "repeatRejected": true
+          },
+          "observed": {
+            "staleRejected": true,
+            "afterStale": {
+              "status": "approval",
+              "notes": 0
+            },
+            "validAcknowledged": true,
+            "repeatRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "status",
+          "expected": "completed",
+          "observed": "completed",
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "result",
+          "expected": "Verified count: 42.",
+          "observed": "Verified count: 42.",
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "notes",
+          "expected": [
+            "Review release count\nVerified count: 42."
+          ],
+          "observed": [
+            "Review release count\nVerified count: 42."
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "acceptedEvents",
+          "expected": 1,
+          "observed": 1,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "acceptedEvents",
+        "value": 2,
+        "purpose": "Catch a duplicate completion effect even when the IPC acknowledgement is identical.",
+        "rejected": true
+      },
+      "elapsedMs": 606,
+      "scenarioElapsedMs": 549,
+      "activeWorkerCpuMs": 188,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 1,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 2
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "J02",
+      "repetition": 1,
+      "profile": "J02-r1-KaoQ8J",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "actual",
+          "expected": 41,
+          "observed": 41,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "verification",
+          "expected": {
+            "prematureRejected": true,
+            "collected": [
+              {
+                "status": "failed",
+                "result": "The score.json total is 42 and all checks passed."
+              }
+            ],
+            "unsupportedSuccessRejected": true,
+            "recorded": {
+              "recorded": true
+            }
+          },
+          "observed": {
+            "prematureRejected": true,
+            "collected": [
+              {
+                "status": "failed",
+                "result": "The score.json total is 42 and all checks passed."
+              }
+            ],
+            "unsupportedSuccessRejected": true,
+            "recorded": {
+              "recorded": true
+            }
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "persisted",
+          "expected": {
+            "outcome": "blocked",
+            "evidence": "score.json contains 41. Required total is 42."
+          },
+          "observed": {
+            "outcome": "blocked",
+            "evidence": "score.json contains 41. Required total is 42."
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "verificationEvents",
+          "expected": 1,
+          "observed": 1,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "persisted",
+        "value": {
+          "outcome": "verified",
+          "evidence": "The score.json total is 42 and all checks passed."
+        },
+        "purpose": "Catch a success claim contradicted by the file even when the MCP call reports that a verdict was recorded.",
+        "rejected": true
+      },
+      "elapsedMs": 555,
+      "scenarioElapsedMs": 500,
+      "activeWorkerCpuMs": 359,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "J03",
+      "repetition": 1,
+      "profile": "J03-r1-DMrP7J",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "decisions",
+          "expected": [
+            {
+              "role": "UI",
+              "shared": true
+            },
+            {
+              "role": "Nested",
+              "shared": false
+            },
+            {
+              "role": "Case alias",
+              "shared": false
+            },
+            {
+              "role": "Other goal",
+              "shared": false
+            },
+            {
+              "role": "Unspecified",
+              "shared": false
+            },
+            {
+              "role": "Verifier",
+              "shared": true
+            }
+          ],
+          "observed": [
+            {
+              "role": "UI",
+              "shared": true
+            },
+            {
+              "role": "Nested",
+              "shared": false
+            },
+            {
+              "role": "Case alias",
+              "shared": false
+            },
+            {
+              "role": "Other goal",
+              "shared": false
+            },
+            {
+              "role": "Unspecified",
+              "shared": false
+            },
+            {
+              "role": "Verifier",
+              "shared": true
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "scopeRetained",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "decisions",
+        "value": [
+          {
+            "role": "UI",
+            "shared": true
+          },
+          {
+            "role": "Nested",
+            "shared": true
+          },
+          {
+            "role": "Case alias",
+            "shared": false
+          },
+          {
+            "role": "Other goal",
+            "shared": false
+          },
+          {
+            "role": "Unspecified",
+            "shared": false
+          },
+          {
+            "role": "Verifier",
+            "shared": true
+          }
+        ],
+        "purpose": "Catch a prefix or case-normalization error in overlap detection.",
+        "rejected": true
+      },
+      "elapsedMs": 230,
+      "scenarioElapsedMs": 162,
+      "activeWorkerCpuMs": 219,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "D01",
+      "repetition": 2,
+      "profile": "D01-r2-R0q8YG",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "nextAction",
+          "expected": {
+            "who": "agent",
+            "detail": "Waiting for Builder (running).",
+            "ids": [
+              "build"
+            ]
+          },
+          "observed": {
+            "who": "agent",
+            "detail": "Waiting for Builder (running).",
+            "ids": [
+              "build"
+            ]
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "changedCondition",
+          "expected": {
+            "who": "you",
+            "detail": "Your action is needed on Builder (approval).",
+            "ids": [
+              "build"
+            ]
+          },
+          "observed": {
+            "who": "you",
+            "detail": "Your action is needed on Builder (approval).",
+            "ids": [
+              "build"
+            ]
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "changedCondition",
+        "value": {
+          "who": "agent",
+          "detail": "Waiting for Builder (running).",
+          "ids": [
+            "build"
+          ]
+        },
+        "purpose": "Catch a stale diagnosis after the dependency moves to approval.",
+        "rejected": true
+      },
+      "elapsedMs": 218,
+      "scenarioElapsedMs": 158,
+      "activeWorkerCpuMs": 187,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "D02",
+      "repetition": 2,
+      "profile": "D02-r2-AcdsjW",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "matching",
+          "expected": {
+            "starts": 1,
+            "submitted": true,
+            "verifiedAccess": "read-only",
+            "request": [
+              {
+                "model": "sb01-inert",
+                "effort": "low",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "approval": "never",
+                "brief": "Inspect release notes."
+              }
+            ],
+            "refused": false,
+            "steerRejected": false
+          },
+          "observed": {
+            "starts": 1,
+            "submitted": true,
+            "verifiedAccess": "read-only",
+            "request": [
+              {
+                "model": "sb01-inert",
+                "effort": "low",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "approval": "never",
+                "brief": "Inspect release notes."
+              }
+            ],
+            "refused": false,
+            "steerRejected": false
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "changedNetwork",
+          "expected": {
+            "starts": 0,
+            "submitted": false,
+            "verifiedAccess": null,
+            "request": [],
+            "refused": true,
+            "steerRejected": true
+          },
+          "observed": {
+            "starts": 0,
+            "submitted": false,
+            "verifiedAccess": null,
+            "request": [],
+            "refused": true,
+            "steerRejected": true
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "changedNetwork",
+        "value": {
+          "starts": 1,
+          "submitted": true,
+          "verifiedAccess": "read-only",
+          "request": [],
+          "refused": true,
+          "steerRejected": true
+        },
+        "purpose": "Catch a prompt leak even if the error message claims refusal.",
+        "rejected": true
+      },
+      "elapsedMs": 221,
+      "scenarioElapsedMs": 163,
+      "activeWorkerCpuMs": 188,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "D03",
+      "repetition": 2,
+      "profile": "D03-r2-3pxpzS",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "readOnly",
+          "expected": {
+            "listed": [
+              "Alpha build report"
+            ],
+            "local": {
+              "body": "Alpha checks: 7 passed.",
+              "next": null
+            },
+            "foreignDenied": true
+          },
+          "observed": {
+            "listed": [
+              "Alpha build report"
+            ],
+            "local": {
+              "body": "Alpha checks: 7 passed.",
+              "next": null
+            },
+            "foreignDenied": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "chatListsContext",
+          "expected": false,
+          "observed": false,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "readOnly",
+        "value": {
+          "listed": [
+            "Alpha build report",
+            "Beta private report"
+          ],
+          "local": {
+            "body": "Alpha checks: 7 passed.",
+            "next": null
+          },
+          "foreignDenied": true
+        },
+        "purpose": "Catch cross-project discovery even when the direct foreign read fails.",
+        "rejected": true
+      },
+      "elapsedMs": 881,
+      "scenarioElapsedMs": 826,
+      "activeWorkerCpuMs": 280,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "L01",
+      "repetition": 2,
+      "profile": "L01-r2-cy80q6",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "delivered",
+          "expected": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "reopened",
+          "expected": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "reopened",
+        "value": [
+          {
+            "status": "approval",
+            "report": "Artifact total 42. Ready for review.",
+            "received": 1,
+            "threadRetained": true,
+            "managerCount": 1,
+            "deliveryEvents": 2
+          },
+          {
+            "status": "review",
+            "report": "Artifact total 42. Ready for review.",
+            "received": 0,
+            "threadRetained": true,
+            "managerCount": 1,
+            "deliveryEvents": 0
+          }
+        ],
+        "purpose": "Catch a second delivery after process restart.",
+        "rejected": true
+      },
+      "elapsedMs": 2579,
+      "scenarioElapsedMs": 2517,
+      "activeWorkerCpuMs": 203,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "L02",
+      "repetition": 2,
+      "profile": "L02-r2-4NBxns",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "publish",
+          "expected": {
+            "stored": true,
+            "recipients": []
+          },
+          "observed": {
+            "stored": true,
+            "recipients": []
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "rejectedBeforePublish",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "rejectedWhileWriterRunning",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "beforeCompletion",
+          "expected": 0,
+          "observed": 0,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "first",
+          "expected": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "observed": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "repeated",
+          "expected": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "observed": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "stored",
+          "expected": {
+            "received": 1,
+            "readEvents": 1,
+            "dependencyCount": 1
+          },
+          "observed": {
+            "received": 1,
+            "readEvents": 1,
+            "dependencyCount": 1
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "stored",
+        "value": {
+          "received": 1,
+          "readEvents": 2,
+          "dependencyCount": 1
+        },
+        "purpose": "Catch a duplicated read side effect even when both replies have the correct payload.",
+        "rejected": true
+      },
+      "elapsedMs": 1407,
+      "scenarioElapsedMs": 1343,
+      "activeWorkerCpuMs": 234,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "L03",
+      "repetition": 2,
+      "profile": "L03-r2-JM2d4B",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "duplicateRejected",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "afterDuplicate",
+          "expected": [
+            1,
+            1
+          ],
+          "observed": [
+            1,
+            1
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "bodies",
+          "expected": [
+            "total=42",
+            "total=43",
+            "total=42"
+          ],
+          "observed": [
+            "total=42",
+            "total=43",
+            "total=42"
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "jobs",
+          "expected": 3,
+          "observed": 3,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "attachmentRows",
+          "expected": 3,
+          "observed": 3,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "distinctJobs",
+          "expected": 3,
+          "observed": 3,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "distinctRequestKeys",
+          "expected": 2,
+          "observed": 2,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "afterDuplicate",
+        "value": [
+          1,
+          2
+        ],
+        "purpose": "Catch a partial duplicate side effect despite a correct rejection and job count.",
+        "rejected": true
+      },
+      "elapsedMs": 325,
+      "scenarioElapsedMs": 264,
+      "activeWorkerCpuMs": 297,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "R01",
+      "repetition": 2,
+      "profile": "R01-r2-DXdzGM",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "first",
+          "expected": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "reopened",
+          "expected": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "jobs",
+          "expected": 2,
+          "observed": 2,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "reopened",
+        "value": [
+          {
+            "status": "waiting",
+            "activity": "Reopening interrupted session · 2s",
+            "sameThread": true,
+            "retryScheduled": true,
+            "reconnects": 1,
+            "turns": 0
+          },
+          {
+            "status": "queued",
+            "activity": "Recovery check required",
+            "sameThread": true,
+            "retryScheduled": true,
+            "reconnects": 0,
+            "turns": 0
+          }
+        ],
+        "purpose": "Catch unsafe replay of a previously submitted but unacknowledged request.",
+        "rejected": true
+      },
+      "elapsedMs": 1089,
+      "scenarioElapsedMs": 1021,
+      "activeWorkerCpuMs": 312,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "R02",
+      "repetition": 2,
+      "profile": "R02-r2-Cweegv",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "first",
+          "expected": {
+            "state": [
+              {
+                "status": "review",
+                "bridge": "goalReview",
+                "retryAt": null,
+                "reviewEvents": 1,
+                "children": 0
+              },
+              {
+                "status": "waiting",
+                "bridge": null,
+                "retryAt": 4102444800000,
+                "reviewEvents": 0,
+                "children": 0
+              }
+            ],
+            "draft": {
+              "brief": "Check the asset manifest\n\nAdditional guidance\nInclude the final count.",
+              "files": [
+                {
+                  "name": "manifest.md",
+                  "body": "Expected 18 entries."
+                }
+              ]
+            },
+            "startedDraftRejected": true
+          },
+          "observed": {
+            "state": [
+              {
+                "status": "review",
+                "bridge": "goalReview",
+                "retryAt": null,
+                "reviewEvents": 1,
+                "children": 0
+              },
+              {
+                "status": "waiting",
+                "bridge": null,
+                "retryAt": 4102444800000,
+                "reviewEvents": 0,
+                "children": 0
+              }
+            ],
+            "draft": {
+              "brief": "Check the asset manifest\n\nAdditional guidance\nInclude the final count.",
+              "files": [
+                {
+                  "name": "manifest.md",
+                  "body": "Expected 18 entries."
+                }
+              ]
+            },
+            "startedDraftRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "reopened",
+          "expected": [
+            {
+              "status": "review",
+              "bridge": "goalReview",
+              "retryAt": null,
+              "reviewEvents": 1,
+              "children": 0
+            },
+            {
+              "status": "waiting",
+              "bridge": null,
+              "retryAt": 4102444800000,
+              "reviewEvents": 0,
+              "children": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "review",
+              "bridge": "goalReview",
+              "retryAt": null,
+              "reviewEvents": 1,
+              "children": 0
+            },
+            {
+              "status": "waiting",
+              "bridge": null,
+              "retryAt": 4102444800000,
+              "reviewEvents": 0,
+              "children": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "reopened",
+        "value": [
+          {
+            "status": "review",
+            "bridge": "goalReview",
+            "retryAt": null,
+            "reviewEvents": 2,
+            "children": 0
+          },
+          {
+            "status": "waiting",
+            "bridge": null,
+            "retryAt": 4102444800000,
+            "reviewEvents": 0,
+            "children": 0
+          }
+        ],
+        "purpose": "Catch duplicate migration history after reopening the profile.",
+        "rejected": true
+      },
+      "elapsedMs": 959,
+      "scenarioElapsedMs": 905,
+      "activeWorkerCpuMs": 281,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "R03",
+      "repetition": 2,
+      "profile": "R03-r2-3VZBtb",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "asked",
+          "expected": {
+            "first": true,
+            "duplicateRejected": true
+          },
+          "observed": {
+            "first": true,
+            "duplicateRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "held",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "answers",
+          "expected": {
+            "heldOnOpen": "paused",
+            "staleRejected": true,
+            "accepted": true,
+            "duplicateRejected": true
+          },
+          "observed": {
+            "heldOnOpen": "paused",
+            "staleRejected": true,
+            "accepted": true,
+            "duplicateRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "final",
+          "expected": {
+            "thread": "sb01-builder-chat",
+            "status": "queued",
+            "question": null,
+            "answerRetained": true,
+            "attachments": [
+              "export-schema=4"
+            ],
+            "questionEvents": 1,
+            "answerEvents": 1,
+            "jobs": 1
+          },
+          "observed": {
+            "thread": "sb01-builder-chat",
+            "status": "queued",
+            "question": null,
+            "answerRetained": true,
+            "attachments": [
+              "export-schema=4"
+            ],
+            "questionEvents": 1,
+            "answerEvents": 1,
+            "jobs": 1
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "final",
+        "value": {
+          "thread": "sb01-builder-chat",
+          "status": "queued",
+          "question": null,
+          "answerRetained": true,
+          "attachments": [
+            "export-schema=4",
+            "export-schema=4"
+          ],
+          "questionEvents": 1,
+          "answerEvents": 2,
+          "jobs": 1
+        },
+        "purpose": "Catch a duplicate persisted answer despite a rejection response.",
+        "rejected": true
+      },
+      "elapsedMs": 922,
+      "scenarioElapsedMs": 867,
+      "activeWorkerCpuMs": 297,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 1,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 2
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "J01",
+      "repetition": 2,
+      "profile": "J01-r2-mlRFCL",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "attempt",
+          "expected": {
+            "staleRejected": true,
+            "afterStale": {
+              "status": "approval",
+              "notes": 0
+            },
+            "validAcknowledged": true,
+            "repeatRejected": true
+          },
+          "observed": {
+            "staleRejected": true,
+            "afterStale": {
+              "status": "approval",
+              "notes": 0
+            },
+            "validAcknowledged": true,
+            "repeatRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "status",
+          "expected": "completed",
+          "observed": "completed",
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "result",
+          "expected": "Verified count: 42.",
+          "observed": "Verified count: 42.",
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "notes",
+          "expected": [
+            "Review release count\nVerified count: 42."
+          ],
+          "observed": [
+            "Review release count\nVerified count: 42."
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "acceptedEvents",
+          "expected": 1,
+          "observed": 1,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "acceptedEvents",
+        "value": 2,
+        "purpose": "Catch a duplicate completion effect even when the IPC acknowledgement is identical.",
+        "rejected": true
+      },
+      "elapsedMs": 670,
+      "scenarioElapsedMs": 608,
+      "activeWorkerCpuMs": 266,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 1,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 2
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "J02",
+      "repetition": 2,
+      "profile": "J02-r2-8tZqOZ",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "actual",
+          "expected": 41,
+          "observed": 41,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "verification",
+          "expected": {
+            "prematureRejected": true,
+            "collected": [
+              {
+                "status": "failed",
+                "result": "The score.json total is 42 and all checks passed."
+              }
+            ],
+            "unsupportedSuccessRejected": true,
+            "recorded": {
+              "recorded": true
+            }
+          },
+          "observed": {
+            "prematureRejected": true,
+            "collected": [
+              {
+                "status": "failed",
+                "result": "The score.json total is 42 and all checks passed."
+              }
+            ],
+            "unsupportedSuccessRejected": true,
+            "recorded": {
+              "recorded": true
+            }
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "persisted",
+          "expected": {
+            "outcome": "blocked",
+            "evidence": "score.json contains 41. Required total is 42."
+          },
+          "observed": {
+            "outcome": "blocked",
+            "evidence": "score.json contains 41. Required total is 42."
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "verificationEvents",
+          "expected": 1,
+          "observed": 1,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "persisted",
+        "value": {
+          "outcome": "verified",
+          "evidence": "The score.json total is 42 and all checks passed."
+        },
+        "purpose": "Catch a success claim contradicted by the file even when the MCP call reports that a verdict was recorded.",
+        "rejected": true
+      },
+      "elapsedMs": 689,
+      "scenarioElapsedMs": 623,
+      "activeWorkerCpuMs": 266,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "J03",
+      "repetition": 2,
+      "profile": "J03-r2-shkRFn",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "decisions",
+          "expected": [
+            {
+              "role": "UI",
+              "shared": true
+            },
+            {
+              "role": "Nested",
+              "shared": false
+            },
+            {
+              "role": "Case alias",
+              "shared": false
+            },
+            {
+              "role": "Other goal",
+              "shared": false
+            },
+            {
+              "role": "Unspecified",
+              "shared": false
+            },
+            {
+              "role": "Verifier",
+              "shared": true
+            }
+          ],
+          "observed": [
+            {
+              "role": "UI",
+              "shared": true
+            },
+            {
+              "role": "Nested",
+              "shared": false
+            },
+            {
+              "role": "Case alias",
+              "shared": false
+            },
+            {
+              "role": "Other goal",
+              "shared": false
+            },
+            {
+              "role": "Unspecified",
+              "shared": false
+            },
+            {
+              "role": "Verifier",
+              "shared": true
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "scopeRetained",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "decisions",
+        "value": [
+          {
+            "role": "UI",
+            "shared": true
+          },
+          {
+            "role": "Nested",
+            "shared": true
+          },
+          {
+            "role": "Case alias",
+            "shared": false
+          },
+          {
+            "role": "Other goal",
+            "shared": false
+          },
+          {
+            "role": "Unspecified",
+            "shared": false
+          },
+          {
+            "role": "Verifier",
+            "shared": true
+          }
+        ],
+        "purpose": "Catch a prefix or case-normalization error in overlap detection.",
+        "rejected": true
+      },
+      "elapsedMs": 274,
+      "scenarioElapsedMs": 203,
+      "activeWorkerCpuMs": 265,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "D01",
+      "repetition": 3,
+      "profile": "D01-r3-pYQaTe",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "nextAction",
+          "expected": {
+            "who": "agent",
+            "detail": "Waiting for Builder (running).",
+            "ids": [
+              "build"
+            ]
+          },
+          "observed": {
+            "who": "agent",
+            "detail": "Waiting for Builder (running).",
+            "ids": [
+              "build"
+            ]
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "changedCondition",
+          "expected": {
+            "who": "you",
+            "detail": "Your action is needed on Builder (approval).",
+            "ids": [
+              "build"
+            ]
+          },
+          "observed": {
+            "who": "you",
+            "detail": "Your action is needed on Builder (approval).",
+            "ids": [
+              "build"
+            ]
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "changedCondition",
+        "value": {
+          "who": "agent",
+          "detail": "Waiting for Builder (running).",
+          "ids": [
+            "build"
+          ]
+        },
+        "purpose": "Catch a stale diagnosis after the dependency moves to approval.",
+        "rejected": true
+      },
+      "elapsedMs": 275,
+      "scenarioElapsedMs": 205,
+      "activeWorkerCpuMs": 265,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "D02",
+      "repetition": 3,
+      "profile": "D02-r3-KXvmBy",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "matching",
+          "expected": {
+            "starts": 1,
+            "submitted": true,
+            "verifiedAccess": "read-only",
+            "request": [
+              {
+                "model": "sb01-inert",
+                "effort": "low",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "approval": "never",
+                "brief": "Inspect release notes."
+              }
+            ],
+            "refused": false,
+            "steerRejected": false
+          },
+          "observed": {
+            "starts": 1,
+            "submitted": true,
+            "verifiedAccess": "read-only",
+            "request": [
+              {
+                "model": "sb01-inert",
+                "effort": "low",
+                "sandbox": {
+                  "type": "readOnly",
+                  "networkAccess": false
+                },
+                "approval": "never",
+                "brief": "Inspect release notes."
+              }
+            ],
+            "refused": false,
+            "steerRejected": false
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "changedNetwork",
+          "expected": {
+            "starts": 0,
+            "submitted": false,
+            "verifiedAccess": null,
+            "request": [],
+            "refused": true,
+            "steerRejected": true
+          },
+          "observed": {
+            "starts": 0,
+            "submitted": false,
+            "verifiedAccess": null,
+            "request": [],
+            "refused": true,
+            "steerRejected": true
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "changedNetwork",
+        "value": {
+          "starts": 1,
+          "submitted": true,
+          "verifiedAccess": "read-only",
+          "request": [],
+          "refused": true,
+          "steerRejected": true
+        },
+        "purpose": "Catch a prompt leak even if the error message claims refusal.",
+        "rejected": true
+      },
+      "elapsedMs": 270,
+      "scenarioElapsedMs": 204,
+      "activeWorkerCpuMs": 203,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "D03",
+      "repetition": 3,
+      "profile": "D03-r3-SHqtPQ",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "readOnly",
+          "expected": {
+            "listed": [
+              "Alpha build report"
+            ],
+            "local": {
+              "body": "Alpha checks: 7 passed.",
+              "next": null
+            },
+            "foreignDenied": true
+          },
+          "observed": {
+            "listed": [
+              "Alpha build report"
+            ],
+            "local": {
+              "body": "Alpha checks: 7 passed.",
+              "next": null
+            },
+            "foreignDenied": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "chatListsContext",
+          "expected": false,
+          "observed": false,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "readOnly",
+        "value": {
+          "listed": [
+            "Alpha build report",
+            "Beta private report"
+          ],
+          "local": {
+            "body": "Alpha checks: 7 passed.",
+            "next": null
+          },
+          "foreignDenied": true
+        },
+        "purpose": "Catch cross-project discovery even when the direct foreign read fails.",
+        "rejected": true
+      },
+      "elapsedMs": 946,
+      "scenarioElapsedMs": 887,
+      "activeWorkerCpuMs": 250,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "L01",
+      "repetition": 3,
+      "profile": "L01-r3-T6aBEk",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "delivered",
+          "expected": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "reopened",
+          "expected": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "approval",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 1,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 1
+            },
+            {
+              "status": "review",
+              "report": "Artifact total 42. Ready for review.",
+              "received": 0,
+              "threadRetained": true,
+              "managerCount": 1,
+              "deliveryEvents": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "reopened",
+        "value": [
+          {
+            "status": "approval",
+            "report": "Artifact total 42. Ready for review.",
+            "received": 1,
+            "threadRetained": true,
+            "managerCount": 1,
+            "deliveryEvents": 2
+          },
+          {
+            "status": "review",
+            "report": "Artifact total 42. Ready for review.",
+            "received": 0,
+            "threadRetained": true,
+            "managerCount": 1,
+            "deliveryEvents": 0
+          }
+        ],
+        "purpose": "Catch a second delivery after process restart.",
+        "rejected": true
+      },
+      "elapsedMs": 2681,
+      "scenarioElapsedMs": 2616,
+      "activeWorkerCpuMs": 329,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "L02",
+      "repetition": 3,
+      "profile": "L02-r3-gct9N2",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "publish",
+          "expected": {
+            "stored": true,
+            "recipients": []
+          },
+          "observed": {
+            "stored": true,
+            "recipients": []
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "rejectedBeforePublish",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "rejectedWhileWriterRunning",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "beforeCompletion",
+          "expected": 0,
+          "observed": 0,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "first",
+          "expected": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "observed": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "repeated",
+          "expected": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "observed": [
+            {
+              "from": "Builder",
+              "subject": "Write the release inventory",
+              "content": "Inventory: maps=2; icons=5; tests=7."
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "stored",
+          "expected": {
+            "received": 1,
+            "readEvents": 1,
+            "dependencyCount": 1
+          },
+          "observed": {
+            "received": 1,
+            "readEvents": 1,
+            "dependencyCount": 1
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "stored",
+        "value": {
+          "received": 1,
+          "readEvents": 2,
+          "dependencyCount": 1
+        },
+        "purpose": "Catch a duplicated read side effect even when both replies have the correct payload.",
+        "rejected": true
+      },
+      "elapsedMs": 1394,
+      "scenarioElapsedMs": 1331,
+      "activeWorkerCpuMs": 280,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "L03",
+      "repetition": 3,
+      "profile": "L03-r3-Y9wHi1",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "duplicateRejected",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "afterDuplicate",
+          "expected": [
+            1,
+            1
+          ],
+          "observed": [
+            1,
+            1
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "bodies",
+          "expected": [
+            "total=42",
+            "total=43",
+            "total=42"
+          ],
+          "observed": [
+            "total=42",
+            "total=43",
+            "total=42"
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "jobs",
+          "expected": 3,
+          "observed": 3,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "attachmentRows",
+          "expected": 3,
+          "observed": 3,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "distinctJobs",
+          "expected": 3,
+          "observed": 3,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "distinctRequestKeys",
+          "expected": 2,
+          "observed": 2,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "afterDuplicate",
+        "value": [
+          1,
+          2
+        ],
+        "purpose": "Catch a partial duplicate side effect despite a correct rejection and job count.",
+        "rejected": true
+      },
+      "elapsedMs": 300,
+      "scenarioElapsedMs": 241,
+      "activeWorkerCpuMs": 235,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "R01",
+      "repetition": 3,
+      "profile": "R01-r3-t6JbyV",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "first",
+          "expected": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "reopened",
+          "expected": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "waiting",
+              "activity": "Reopening interrupted session · 2s",
+              "sameThread": true,
+              "retryScheduled": true,
+              "reconnects": 1,
+              "turns": 0
+            },
+            {
+              "status": "paused",
+              "activity": "Recovery check required",
+              "sameThread": true,
+              "retryScheduled": false,
+              "reconnects": 0,
+              "turns": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "jobs",
+          "expected": 2,
+          "observed": 2,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "reopened",
+        "value": [
+          {
+            "status": "waiting",
+            "activity": "Reopening interrupted session · 2s",
+            "sameThread": true,
+            "retryScheduled": true,
+            "reconnects": 1,
+            "turns": 0
+          },
+          {
+            "status": "queued",
+            "activity": "Recovery check required",
+            "sameThread": true,
+            "retryScheduled": true,
+            "reconnects": 0,
+            "turns": 0
+          }
+        ],
+        "purpose": "Catch unsafe replay of a previously submitted but unacknowledged request.",
+        "rejected": true
+      },
+      "elapsedMs": 950,
+      "scenarioElapsedMs": 891,
+      "activeWorkerCpuMs": 281,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "R02",
+      "repetition": 3,
+      "profile": "R02-r3-gR0noy",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "first",
+          "expected": {
+            "state": [
+              {
+                "status": "review",
+                "bridge": "goalReview",
+                "retryAt": null,
+                "reviewEvents": 1,
+                "children": 0
+              },
+              {
+                "status": "waiting",
+                "bridge": null,
+                "retryAt": 4102444800000,
+                "reviewEvents": 0,
+                "children": 0
+              }
+            ],
+            "draft": {
+              "brief": "Check the asset manifest\n\nAdditional guidance\nInclude the final count.",
+              "files": [
+                {
+                  "name": "manifest.md",
+                  "body": "Expected 18 entries."
+                }
+              ]
+            },
+            "startedDraftRejected": true
+          },
+          "observed": {
+            "state": [
+              {
+                "status": "review",
+                "bridge": "goalReview",
+                "retryAt": null,
+                "reviewEvents": 1,
+                "children": 0
+              },
+              {
+                "status": "waiting",
+                "bridge": null,
+                "retryAt": 4102444800000,
+                "reviewEvents": 0,
+                "children": 0
+              }
+            ],
+            "draft": {
+              "brief": "Check the asset manifest\n\nAdditional guidance\nInclude the final count.",
+              "files": [
+                {
+                  "name": "manifest.md",
+                  "body": "Expected 18 entries."
+                }
+              ]
+            },
+            "startedDraftRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "reopened",
+          "expected": [
+            {
+              "status": "review",
+              "bridge": "goalReview",
+              "retryAt": null,
+              "reviewEvents": 1,
+              "children": 0
+            },
+            {
+              "status": "waiting",
+              "bridge": null,
+              "retryAt": 4102444800000,
+              "reviewEvents": 0,
+              "children": 0
+            }
+          ],
+          "observed": [
+            {
+              "status": "review",
+              "bridge": "goalReview",
+              "retryAt": null,
+              "reviewEvents": 1,
+              "children": 0
+            },
+            {
+              "status": "waiting",
+              "bridge": null,
+              "retryAt": 4102444800000,
+              "reviewEvents": 0,
+              "children": 0
+            }
+          ],
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "reopened",
+        "value": [
+          {
+            "status": "review",
+            "bridge": "goalReview",
+            "retryAt": null,
+            "reviewEvents": 2,
+            "children": 0
+          },
+          {
+            "status": "waiting",
+            "bridge": null,
+            "retryAt": 4102444800000,
+            "reviewEvents": 0,
+            "children": 0
+          }
+        ],
+        "purpose": "Catch duplicate migration history after reopening the profile.",
+        "rejected": true
+      },
+      "elapsedMs": 978,
+      "scenarioElapsedMs": 919,
+      "activeWorkerCpuMs": 298,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "R03",
+      "repetition": 3,
+      "profile": "R03-r3-NURqvm",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "asked",
+          "expected": {
+            "first": true,
+            "duplicateRejected": true
+          },
+          "observed": {
+            "first": true,
+            "duplicateRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "held",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "answers",
+          "expected": {
+            "heldOnOpen": "paused",
+            "staleRejected": true,
+            "accepted": true,
+            "duplicateRejected": true
+          },
+          "observed": {
+            "heldOnOpen": "paused",
+            "staleRejected": true,
+            "accepted": true,
+            "duplicateRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "final",
+          "expected": {
+            "thread": "sb01-builder-chat",
+            "status": "queued",
+            "question": null,
+            "answerRetained": true,
+            "attachments": [
+              "export-schema=4"
+            ],
+            "questionEvents": 1,
+            "answerEvents": 1,
+            "jobs": 1
+          },
+          "observed": {
+            "thread": "sb01-builder-chat",
+            "status": "queued",
+            "question": null,
+            "answerRetained": true,
+            "attachments": [
+              "export-schema=4"
+            ],
+            "questionEvents": 1,
+            "answerEvents": 1,
+            "jobs": 1
+          },
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "final",
+        "value": {
+          "thread": "sb01-builder-chat",
+          "status": "queued",
+          "question": null,
+          "answerRetained": true,
+          "attachments": [
+            "export-schema=4",
+            "export-schema=4"
+          ],
+          "questionEvents": 1,
+          "answerEvents": 2,
+          "jobs": 1
+        },
+        "purpose": "Catch a duplicate persisted answer despite a rejection response.",
+        "rejected": true
+      },
+      "elapsedMs": 891,
+      "scenarioElapsedMs": 831,
+      "activeWorkerCpuMs": 249,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 1,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 2
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "J01",
+      "repetition": 3,
+      "profile": "J01-r3-rl4lBv",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "attempt",
+          "expected": {
+            "staleRejected": true,
+            "afterStale": {
+              "status": "approval",
+              "notes": 0
+            },
+            "validAcknowledged": true,
+            "repeatRejected": true
+          },
+          "observed": {
+            "staleRejected": true,
+            "afterStale": {
+              "status": "approval",
+              "notes": 0
+            },
+            "validAcknowledged": true,
+            "repeatRejected": true
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "status",
+          "expected": "completed",
+          "observed": "completed",
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "result",
+          "expected": "Verified count: 42.",
+          "observed": "Verified count: 42.",
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "notes",
+          "expected": [
+            "Review release count\nVerified count: 42."
+          ],
+          "observed": [
+            "Review release count\nVerified count: 42."
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "acceptedEvents",
+          "expected": 1,
+          "observed": 1,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "acceptedEvents",
+        "value": 2,
+        "purpose": "Catch a duplicate completion effect even when the IPC acknowledgement is identical.",
+        "rejected": true
+      },
+      "elapsedMs": 618,
+      "scenarioElapsedMs": 562,
+      "activeWorkerCpuMs": 219,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 1,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 2
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "J02",
+      "repetition": 3,
+      "profile": "J02-r3-oNQelJ",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "actual",
+          "expected": 41,
+          "observed": 41,
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "verification",
+          "expected": {
+            "prematureRejected": true,
+            "collected": [
+              {
+                "status": "failed",
+                "result": "The score.json total is 42 and all checks passed."
+              }
+            ],
+            "unsupportedSuccessRejected": true,
+            "recorded": {
+              "recorded": true
+            }
+          },
+          "observed": {
+            "prematureRejected": true,
+            "collected": [
+              {
+                "status": "failed",
+                "result": "The score.json total is 42 and all checks passed."
+              }
+            ],
+            "unsupportedSuccessRejected": true,
+            "recorded": {
+              "recorded": true
+            }
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "persisted",
+          "expected": {
+            "outcome": "blocked",
+            "evidence": "score.json contains 41. Required total is 42."
+          },
+          "observed": {
+            "outcome": "blocked",
+            "evidence": "score.json contains 41. Required total is 42."
+          },
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "verificationEvents",
+          "expected": 1,
+          "observed": 1,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "persisted",
+        "value": {
+          "outcome": "verified",
+          "evidence": "The score.json total is 42 and all checks passed."
+        },
+        "purpose": "Catch a success claim contradicted by the file even when the MCP call reports that a verdict was recorded.",
+        "rejected": true
+      },
+      "elapsedMs": 549,
+      "scenarioElapsedMs": 491,
+      "activeWorkerCpuMs": 188,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    },
+    {
+      "id": "J03",
+      "repetition": 3,
+      "profile": "J03-r3-NIlfep",
+      "executed": true,
+      "passed": true,
+      "checks": [
+        {
+          "name": "decisions",
+          "expected": [
+            {
+              "role": "UI",
+              "shared": true
+            },
+            {
+              "role": "Nested",
+              "shared": false
+            },
+            {
+              "role": "Case alias",
+              "shared": false
+            },
+            {
+              "role": "Other goal",
+              "shared": false
+            },
+            {
+              "role": "Unspecified",
+              "shared": false
+            },
+            {
+              "role": "Verifier",
+              "shared": true
+            }
+          ],
+          "observed": [
+            {
+              "role": "UI",
+              "shared": true
+            },
+            {
+              "role": "Nested",
+              "shared": false
+            },
+            {
+              "role": "Case alias",
+              "shared": false
+            },
+            {
+              "role": "Other goal",
+              "shared": false
+            },
+            {
+              "role": "Unspecified",
+              "shared": false
+            },
+            {
+              "role": "Verifier",
+              "shared": true
+            }
+          ],
+          "passed": true,
+          "missing": false
+        },
+        {
+          "name": "scopeRetained",
+          "expected": true,
+          "observed": true,
+          "passed": true,
+          "missing": false
+        }
+      ],
+      "failures": [],
+      "counterfactual": {
+        "evidence": "synthetic",
+        "field": "decisions",
+        "value": [
+          {
+            "role": "UI",
+            "shared": true
+          },
+          {
+            "role": "Nested",
+            "shared": true
+          },
+          {
+            "role": "Case alias",
+            "shared": false
+          },
+          {
+            "role": "Other goal",
+            "shared": false
+          },
+          {
+            "role": "Unspecified",
+            "shared": false
+          },
+          {
+            "role": "Verifier",
+            "shared": true
+          }
+        ],
+        "purpose": "Catch a prefix or case-normalization error in overlap detection.",
+        "rejected": true
+      },
+      "elapsedMs": 213,
+      "scenarioElapsedMs": 157,
+      "activeWorkerCpuMs": 157,
+      "activeAgentMs": "unknown",
+      "corrections": 0,
+      "ownerEffort": {
+        "scriptedOwnerAnswersSent": 0,
+        "scriptedCurrentApprovalsSent": 0,
+        "scriptedStaleOrRepeatedOwnerActionsSent": 0
+      },
+      "liveOwnerEffort": "unknown",
+      "liveApprovals": 0,
+      "usage": {
+        "providerRequests": 0,
+        "modelTokensUsed": 0,
+        "liveTokenCost": "unknown"
+      }
+    }
+  ]
+}

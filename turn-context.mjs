@@ -4,6 +4,38 @@ import {directWriter} from './full-access.mjs';
 import {writable} from './integration.mjs';
 import {contract} from './continuity.mjs';
 import {handover,roster} from './team.mjs';
+import {readGoal} from './goal-criteria.mjs';
+import {guidance} from './conversations.mjs';
+
+// Resolve the current Director on every attempt, including linked-session
+// recovery. Never follow a reused thread, a handoff or an unrelated project.
+function directorGoal(s,j){
+ if(!['route','wrap','director','collect','worker'].includes(j.phase))return;
+ let root=j.lead?j:s.job(j.id);
+ if(!root||root.pid!==j.pid)return;
+ for(let i=0;i<2&&root.lead;i++){
+  root=s.job(root.lead);
+  if(!root||root.pid!==j.pid)return;
+ }
+ const goal=readGoal(root);
+ if(!goal)return;
+ const {request,nextId,...current}=goal;
+ if(request!==j.brief)current.request=request;
+ if(current.criteria.length===1&&current.criteria[0].requirement===request)
+  current.criteria[0].requirement='Original owner request';
+ // Preserve owner guidance across route, manager and recovery turns. Pending
+ // messages (including the forwarded batch) already have their own input.
+ const pending=guidance(s,j.id);
+ const notes=s.all("SELECT body FROM events WHERE job=? AND kind IN ('guidance','steer') ORDER BY seq DESC LIMIT 12",root.id);
+ let size=0;
+ for(const {body} of notes){
+  if(pending&&('\n'+pending+'\n').includes('\n'+body+'\n'))continue;
+  size+=body.length;
+  if(size>12000)break; // Never cut a qualification or negation off a message.
+  (current.guidance??=[]).unshift(body);
+ }
+ return current;
+}
 
 // Keep application policy separate from all user-controlled text. Scope it to
 // one turn because Studio and Desktop may take turns writing the same thread.
@@ -29,6 +61,11 @@ export function turnContext(j,p,s,{guests=false,git=false,after,catalog=[]}={}){
   rules.push('Use Studio MCP only for board operations. Treat prior work as reference only.');
  }
  rules.push(direction(policy.autonomy));
+ const goal=directorGoal(s,j);
+ if(goal){
+  rules.push('Use the Director goal and latest owner guidance over summaries and past reports. Draft checks never expand the request, scope or permissions. Refer to checks by ID and keep unassessed outcomes unknown.');
+  data.push(['Director goal',goal]);
+ }
  if(['director','collect','worker','custom'].includes(j.phase))rules.push('If blocked on an owner decision, call ask_owner once and end the turn.');
  if(!write&&policy.delivery){
   rules.push('Assign at least one implementer. Specify delivery per task, order writes sequentially and respect scope.');

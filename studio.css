@@ -440,3 +440,11 @@ body.mapFocus #inspect:not(.floating){right:0}
 .archiveList small{margin-left:10px;color:var(--green)}
 .archiveList button{flex:none;min-width:78px}
 #compose[hidden]{display:none}
+.goalLink{font-size:12px;margin-bottom:6px}
+#goalFields textarea{field-sizing:content;min-height:36px;max-height:160px;padding:7px 9px;margin-top:4px}
+.goalRow{padding-top:9px;border-top:1px solid var(--line);margin-top:11px}
+.goalRow label{margin-top:5px;font-size:12px;color:var(--muted)}
+.goalRow input,.goalRow textarea{padding:7px 9px;color:var(--ink);margin-top:4px}
+.goalRow select{width:auto;padding:5px 8px;margin:0}
+.goalRow strong{font-size:13px;color:var(--accent)}
+.goalRow .link,#redraft{font-size:12px;padding:4px}

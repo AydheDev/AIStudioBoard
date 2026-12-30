@@ -9,7 +9,7 @@ import {agentGuests,guestWorker,pair as guestPair} from './guest-queue.mjs';
 import {specialistPolicy,routeSpecialist} from './allocation.mjs';
 import {history,recordWork,saveEconomy,saveOutcome} from './economy.mjs';
 import {goalCommand} from './goals.mjs';
-import {holdUnsentGoals,savedGoal,replaceSavedGoal,dispatch,deliverReport,directorContext} from './execution.mjs';
+import {holdUnsentGoals,savedGoal,replaceSavedGoal,dispatch,deliverReport,directorContext,updateGoal} from './execution.mjs';
 import {holdQuestion,answerQuestion,checkDuplicate,requestKey,waitForWriter,retryNow,pendingWriter} from './delivery.mjs';
 import {validateFiles,saveFiles,fileIndex,jobFiles,attachmentInput,savedAttachment} from './attachments.mjs';
 import {turnContext} from './turn-context.mjs';
@@ -513,6 +513,10 @@ function main(){
       const end=setInterval(()=>{if(!run.size&&!tests.busy()){clearInterval(end);db.close();process.exit(0)}},60);return;
     }
     const j=m.id?job(m.id):null;
+    if(m.type==='revise'&&m.goalEdit!==undefined){
+      updateGoal(store,m);refresh(true);
+      send({type:'accepted',action:'goalEdit',id:m.id});return;
+    }
     if(m.type==='modelLearning'||m.type==='workOutcome'){
       if(m.type==='modelLearning')saveEconomy(store,m.pid,m);
       else saveOutcome(store,j,m);
@@ -696,7 +700,7 @@ function main(){
           if(m.recovery)replaceSavedGoal(store,m);
           const key=phase!=='custom'&&!m.fresh?requestKey(m,phase,pref.access):null;
           if(key)checkDuplicate(store,projectId,m.thread||currentThread(store,projectId),key);
-          focus=create(projectId,role,title,m.brief,m.source||null,phase,null,{...opts,follow:m.follow});
+          focus=create(projectId,role,title,m.brief,m.source||null,phase,null,{...opts,follow:m.follow,goalDraft:m.goalDraft});
           if(m.contact)q('UPDATE jobs SET contactFor=? WHERE id=?',m.follow,focus);
           if(key)q('UPDATE jobs SET requestKey=? WHERE id=?',key,focus);
           saveFiles(store,focus,m.files);

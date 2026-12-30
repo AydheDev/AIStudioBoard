@@ -1,0 +1,55 @@
+# SB-05 · Local evidence and reproduction
+
+**2026-12-30, Windows, Node v26.13.0.** The checks exercised production permission functions and the actual session adapter using local fixtures. Offline schema generation examined two installed executables. No model turn, live search, shell network probe, Studio build or Git operation was part of this run. [Permission matrix and proposed contract](design.md)
+
+## Production trace
+
+| Boundary | Observed behavior and review location |
+|---|---|
+| Owner request → job | `engine.mjs` resolves saved preferences, calls `requestPolicy` and `requestAccess`, binds the matching full grant or authorizes the sparse edit, then stores `jobs.policy`. `validate` accepts only known preference keys. Default Ask is read, writes are off, initiative is semi, cap is 3 and concurrency limit is 2. A new Ask forces writes off before any separately authorized edit flow. Overrides cannot set runtime ID or per-request initiative through `requestPolicy`. [policy.mjs](../../policy.mjs#L7) · [engine.mjs](../../engine.mjs#L653) |
+| Project edits | `accessSetup` inspects the repo first. Its save branch rechecks branch, folder, prior check and project configuration, authorizes the target and test, then saves. `authorize`, `validateBinding`, `writable`, `gate` and `integrate` separate project setup, task worktree scope, test and owner merge approval. Sparse edits use a Studio file tool even though the agent shell policy is read-only. [access.mjs](../../access.mjs#L9) · [integration.mjs](../../integration.mjs#L14) · [files.mjs](../../files.mjs#L30) |
+| Two distinct grants | Direct project access uses a project settings row with path, canonical root and grant ID. Autonomous access uses a separate per-project record, validates project/path/root/ID and requires a matching runtime ID. `autonomousPolicy` sets full access, auto initiative and no sparse delivery. Its `writes:false` does **not** describe the resulting shell. `directWriter` and `runtimeAccess` choose the actual shell policy. [full-access.mjs](../../full-access.mjs#L9) · [runtime-access.mjs](../../runtime-access.mjs#L7) |
+| Launch → CLI | Engine chooses cwd from verified grant root, project, chat scratch, or prepared worktree. `sessionArgs` supplies mode, never approvals, workspace network/tmp restrictions when applicable, and exactly one hosted search override. It disables plugins/apps/hooks, multi-agent and skill MCP dependency installation. Chat also disables shell_tool, unified_exec and view_image. Selecting a project as cwd does not confine all native reads to it. [engine.mjs](../../engine.mjs#L109) · [session.mjs](../../session.mjs#L9) |
+| CLI → thread → turn | `session.open` initializes, reads cwd config, reconstructs Studio MCP configuration and applies Windows write defaults when needed. Fresh and resumed threads receive the sandbox mode and never approvals. `verifyRuntime` rejects a different sandbox type, any other approval policy, and explicit network=true in restricted modes. Identity and Studio MCP registration are checked separately. Before submission the engine rechecks a full grant and running state. The turn gets cwd, never approvals and an explicit sandbox policy. Server-initiated interactive permission requests get an RPC error. [session.mjs](../../session.mjs#L86) · [session.open](../../session.mjs#L128) · [engine callback](../../engine.mjs#L201) |
+| Verification gaps | The verifier accepts omitted network state (the generated schema defaults it to false), does not compare writable roots or tmp exclusions, and does not compare hosted search. The session ignores `config.web_search`. The inventory check requires Studio inbox and, conditionally, two guest tools. It does not attest to the full MCP/native tool list. The `runtime.verified` event precedes chat identity and tool checks. Studio's `agent_access` response computes expected mode/network from job policy. [runtime-access.mjs](../../runtime-access.mjs#L13) · [session.mjs](../../session.mjs#L145) · [store.mjs](../../store.mjs#L156) |
+| File and delegation boundaries | The Studio file service gates registration on job state, chat and worktree presence, then rechecks active assignment, policy, protected paths and link rules at operation time. The Ask MCP server can also register project agent tools. External API read delivery avoids selecting project automation for that standalone request. An internal Director's config can inherit runtime/full access and specialist policy copies shared fields. A read delivery label alone cannot prove child tool isolation. [store.mjs](../../store.mjs#L269) · [files.mjs](../../files.mjs#L15) · [agent-api.mjs](../../agent-api.mjs#L40) · [allocation.mjs](../../allocation.mjs#L13) |
+| Relay, restart, revocation | A permission mismatch fails the session before model submission. A writer lock has separate engine handling. Certain saved ordinary read follow-ups with authorized sharing can use Desktop queueing under the original chat settings. Chat/edit/guarded/full are excluded by `mayRelay`. Current code has no scoped-research discriminator. Project automation revocation stops active autonomous jobs. Direct grant revocation stops qualifying root jobs recursively. Launch and pre-submit recheck grants. Saved-thread resume reuses the requested identity. Some autonomous recovery paths can fork a linked session. [shared.mjs](../../shared.mjs#L15) · [engine lock handling](../../engine.mjs#L95) · [engine stop and revoke](../../engine.mjs#L399) · [continuity.mjs](../../continuity.mjs) |
+| Initiative and completion | `direction` expresses project initiative. The scheduler also uses supervision for plan gates. `goalStatus` chooses completed only for a full policy with runtime ID, otherwise approval. Collection/failure/evidence gates also apply. Existing autonomous routing and direct delivery of a manager report reuse this policy. [autonomy.mjs](../../autonomy.mjs) · [runtime-access.mjs](../../runtime-access.mjs#L66) · [engine.mjs](../../engine.mjs#L163) · [execution.mjs](../../execution.mjs#L56) |
+| Existing probes | Settings “Check runtime” requires an enabled matching autonomous grant. `probeAccess` creates a disposable Codex home, clears MCP servers and opens an ephemeral host thread. The packaged CLI smoke test opens a workspace-write thread and asserts never approvals, type and network=false. Neither validates a hosted lookup or the new combination. Both were inspected as source only. [access-probe.mjs](../../access-probe.mjs#L10) · [permissions-smoke.mjs](../../permissions-smoke.mjs) · [engine.mjs](../../engine.mjs#L442) |
+
+## Installed capabilities and administrative constraints
+
+The engine uses `cliPath()`. On this machine its npm native executable wins over the packaged path supplied by the Windows launcher. Rechecking the packaged version alone would identify the wrong binary for this environment. [models.mjs](../../models.mjs#L6) · [Program.cs](../../Program.cs#L162)
+
+| Local observation | Selected npm CLI | Packaged Studio CLI |
+|---|---|---|
+| Version from executable | 0.166.0 | 0.179.0 |
+| Experimental v2 config schema, `web_search` modes | disabled, cached, indexed, live | Same |
+| `tools.web_search` options | allowed_domains, context_size, location | Same |
+| Managed `configRequirements/read` response fields | allowedWebSearchModes, allowedSandboxModes, allowedApprovalPolicies, allowedApprovalsReviewers, allowedPermissionProfiles, allowedWindowsSandboxImplementations, featureRequirements, network | Same listed fields |
+| Direct start/resume result fields relevant here | cwd, sandbox, runtimeWorkspaceRoots, activePermissionProfile, approvalPolicy. No effective search field | Same listed fields |
+| Turn/start input | cwd, sandboxPolicy, permissions, runtimeWorkspaceRoots, approvalPolicy. No dedicated search selector | Same listed fields |
+| Config/read input | cwd, includeLayers. No thread ID | Same |
+
+The selected CLI's local help describes `--search` as native Responses web search with no per-call approval. The schemas advertise request vocabulary, not model availability, provider behavior, account entitlement, effective configuration, domain enforcement or a successful query.
+
+The default Windows machine requirements file `%ProgramData%\OpenAI\Codex\requirements.toml` and machine `config.toml` were absent. The inspected 64-bit HKLM/HKCU `SOFTWARE\Policies\OpenAI\Codex` keys were absent. A user `.codex/config.toml` was present. A targeted line check found no explicit assignments for web_search, sandbox_mode, sandbox, approval_policy, network_access, allowed_web_search_modes, allowed_sandbox_modes or allowed_approval_policies. No `.codex/config.toml` was found in the checkout or its parent directories to the drive root. These are local observations, not a complete effective-policy read. MDM, enterprise/account requirements, runtime defaults, profile combinations and model support remain unresolved for a future request.
+
+The existing assignment's read-only Studio MCP `agent_access` operation reported autonomous, danger-full-access, network true, approval never and auto initiative. That is policy-derived information for **this assignment only**. It did not establish hosted-search availability or permission to exercise it.
+
+## Executable checks
+
+From the checkout root, with the installed Node dependencies:
+
+```powershell
+node --test Verification/ScopedResearch/current.test.mjs Verification/ScopedResearch/proposal.test.mjs
+node Verification/ScopedResearch/inspect-runtime.mjs
+```
+
+| Check | Result and evidence level |
+|---|---|
+| [current.test.mjs](current.test.mjs) | **9 passed.** Actual CLI argument and permission builders, rejected requests, separate initiative and completion, actual file-reader success and denied writes with bytes/tree preserved. A disposable grant record covers reload, move, revoke, replacement and corrupt metadata. An in-memory RPC peer exercises both start and resume, rejects denied and mismatched opens and pre-submit revocation, and records that no fallback open or turn was sent on those failures. A positive characterization reproduces the current search/root/omitted-network gaps. |
+| [proposal.test.mjs](proposal.test.mjs) | **3 passed.** Isolated contract examples for exact access, project/admin denial, unsupported and missing evidence, forbidden fallback or privilege fields, disabled/live mismatch, expiry, revocation, runtime change and restart identity. Positive results use fabricated receipts. |
+| [inspect-runtime.mjs](inspect-runtime.mjs) | Both version reads and offline schema generations succeeded. The script prints selected fields, creates unique temporary homes and schema directories under this reservation, then removes them. It invokes no server loop, agent, model or search API. |
+
+The in-memory peer records what Studio would send and how it handles replies. It cannot measure Windows sandbox enforcement, a running model's tool access or search egress. **Live lookup validation remains pending design review.**

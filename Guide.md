@@ -1,10 +1,16 @@
-# Studio Board 0.8.2 for Windows x64
+# Studio Board 0.8.3 for Windows x64
 
 ## Message context
 
 Your message goes first, in full. Studio sends short, turn-specific rules separately for local work. Recent reports and notes are available through project_context on demand. Chat-only work has no access to those records. A direct Desktop message uses the existing chat's permissions. Existing chat history stays intact.
 
 For guest work, explicitly mention Guesthouse, VMs or virtual machines in the assignment. The project must also have the required grants. Ordinary assignments omit guest controls even on linked projects.
+
+## Goal checks
+
+When delegating a goal, expand **Goal checks** in the assignment form to review the draft requirements, constraints and expected evidence. In Autonomous mode, choose **Review goal checks** beside the composer before sending. You can send directly to use the draft as written. Ordinary **Ask** messages skip this step.
+
+In the Director conversation, open **Goal checks** on the original request to record each outcome manually. For example, you can mark connectivity and graphics as passed while movement remains inconclusive. Editing the movement requirement or its expected evidence resets just that outcome to unknown. Saved changes apply to future turns. They do not restart work, change permissions or approve a result.
 
 ## Archive and restore projects
 

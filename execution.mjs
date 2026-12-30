@@ -2,16 +2,32 @@ import {goalStatus} from './runtime-access.mjs';
 import {active,ok} from './store.mjs';
 import {guidance} from './conversations.mjs';
 import {goalCommand,goalDraft} from './goals.mjs';
+import {readGoal,reviseGoal} from './goal-criteria.mjs';
 import {jobFiles} from './attachments.mjs';
 import {currentThread} from './team.mjs';
 import {desktopTurns} from './shared.mjs';
 
+// This is an owner edit to the Director record only. A requirement change
+// neither approves a proposal nor schedules another turn.
+export function updateGoal(s,{id,pid,goalEdit}){
+ return s.tx(()=>{
+  const j=s.job(id),goal=readGoal(j);
+  if(!goal||j.pid!==pid||j.archived)throw Error('Reopen the current Director goal.');
+  const next=reviseGoal(goal,goalEdit);
+  if(next.revision!==goal.revision){
+   s.q('UPDATE jobs SET goal=? WHERE id=?',JSON.stringify(next),id);
+   s.event(id,'goalEdit','Goal checks updated · revision '+next.revision);
+  }
+  return next;
+ });
+}
+
 // The durable goal is the Director's board entry. Only the manager and its
 // specialists need execution sessions once a Director has been established.
-export function dispatch(s,j,brief){
+export function dispatch(s,job,brief){
  return s.tx(()=>{
-  const current=s.job(j.id);
-  if(!current?.saved||!current.thread||current.phase!=='route'||!['running','queued','waiting'].includes(current.status)||s.children(j.id).length)
+  const j=s.job(job.id);
+  if(!j?.saved||!j.thread||j.phase!=='route'||!['running','queued','waiting'].includes(j.status)||s.children(j.id).length)
    throw Error('This goal has already moved on.');
   const id=s.create(j.pid,'Project manager',j.title,brief.slice(0,5000),null,'director',null,{
    lead:j.id,cap:j.cap,policy:j.policy&&JSON.stringify({...JSON.parse(j.policy),nextChoice:undefined}),priority:j.priority,model:j.model,
@@ -55,7 +71,8 @@ export function deliverReport(s,j,settle){
 export async function directorContext(s,j,request){
  const lead=s.job(j.lead);
  if(lead?.phase!=='wrap'||lead.pid!==j.pid||!lead.thread)return '';
- const original=lead.brief===j.brief?'':'\nOriginal owner request:\n'+lead.brief+'\n';
+ // New goals already carry the original in turnContext, even on resume.
+ const original=lead.brief===j.brief||readGoal(lead)?'':'\nOriginal owner request:\n'+lead.brief+'\n';
  const rows=s.all(`SELECT created,substr(brief,1,300) AS brief,substr(result,1,400) AS result FROM jobs WHERE pid=? AND thread=?
   AND archived=0 AND status IN ('completed','approval') AND phase IN ('ask','wrap') AND id<>? AND created<=? ORDER BY rowid DESC LIMIT 2`,j.pid,lead.thread,lead.id,lead.created);
  const ids=new Set(s.all('SELECT id,liveTurn FROM jobs WHERE thread=?',lead.thread).flatMap(x=>[x.id,x.liveTurn]).filter(Boolean));

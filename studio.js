@@ -20,6 +20,12 @@ const uploads=StudioUI.filePicker({esc,notify});
 const dockFiles=pid=>'dock:'+pid,taskFiles=id=>'task:'+id;
 let dialogDock='',goalRecovery=null,goalSource=null;
 const reviewSaved=j=>btn('review-goal',j.id,'Review saved goal','primary');
+function goalLink(j){
+ const goal=StudioUI.readGoal(j);
+ if(!goal||j.archived)return '';
+ const unknown=goal.criteria.filter(c=>c.outcome==='unknown').length;
+ return btn('goal-checks',j.id,'Goal checks · '+goal.criteria.length+(unknown?' · '+unknown+' unknown':''),'link goalLink');
+}
 $('modal').addEventListener('close',()=>{uploads.clear('dialog');dialogDock='';goalRecovery=null;goalSource=null});
 const draftTexts=new Map();
 const retryTargets=new Map(),sharedChoices=new Map();
@@ -100,8 +106,23 @@ function proposals(j){
  if(/approv|plan|option|recommend/i.test(text))return ['Which option do you recommend and why?','What are the main risks?','Break this down into smaller tasks.'];
  return ['What should we do next?','Explain the trade-offs.'];
 }
+$('suggested').insertAdjacentHTML('beforebegin','<button type="button" class="link" id="previewChecks" hidden>Review goal checks</button>');
+$('previewChecks').onclick=()=>{
+ if($('send').disabled)return;
+ const message=uploads.fields('request');
+ if(!message)return;
+ if(StudioUI.goalCommand(message.body)!==null)reviewCommand(dockPid,message,'dock');
+ else{
+  newTask('goal',message.body);
+  dialogDock=dockPid;
+  uploads.set('dialog',message.files.slice());
+ }
+ $('goalPreview').open=true;
+};
 function drawHints(){
  const input=$('request').value.trimStart().toLowerCase();
+ $('previewChecks').hidden=!pby(dockPid)?.runtime?.enabled||runningAsk(dockPid)||val('intent')==='desktop'||
+  (val('intent')!=='goal'&&StudioUI.goalCommand(input)===null);
  const list=$('intent').value==='ask'?proposals(runningAsk(dockPid)||latestDirect(dockPid)):[];
  hints=list.filter(x=>x.toLowerCase().startsWith(input)&&x.length>input.length);
  const html=hints.slice(0,3).map((x,i)=>'<button type="button" title="'+esc(x)+'" data-hint="'+i+'">'+esc(x)+(input&&i===0?' <kbd>Tab</kbd>':'')+'</button>').join('');
@@ -545,7 +566,7 @@ function drawDock(){
  const rows=data.jobs.filter(j=>!j.archived&&!j.superseded&&direct(j)&&j.origin===p.id&&(!activeThread||!j.thread||j.thread===activeThread||live(j))).slice(0,24).reverse();
  if(remote)rows.push(...remote.turns.map(t=>({...t,desktop:true})));
  rows.sort((a,b)=>a.created-b.created);
- const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+uploads.history(j)+'</div>'+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>'+(p.id!=='lab'?btn('agentaccess',p.id,'Check agent access','link'):''):'')+(j.status==='approval'?decision(j,JSON.parse(j.changes||'null')):pendingCheck(j)?agentFooter(j,null):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+recoverButton(j)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&!['checked','goalReview'].includes(j.bridge)?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
+ const html=rows.map(j=>j.desktop?desktopRow(j):'<div class="question">'+esc(j.brief)+uploads.history(j)+'</div>'+goalLink(j)+steerHistory(j)+'<article><div class="between">'+jobTag(j,'Director')+label(j.status)+'</div>'+recoveryNote(j)+waitInfo(j)+answer(j.result||j.latest||(!j.problem&&(j.activity||'Queued'))||'')+(j.problem?'<p class="warning">'+esc(problemText(j))+'</p>'+(p.id!=='lab'?btn('agentaccess',p.id,'Check agent access','link'):''):'')+(j.status==='approval'?decision(j,JSON.parse(j.changes||'null')):pendingCheck(j)?agentFooter(j,null):'')+(j.thread===activeThread&&remote?.turns.length?'':externalReply(j,j.result||j.latest))+'<div class="between wrap">'+chatLink(j.saved&&j.thread)+recoverButton(j)+withdrawButton(j)+archiveButton(j)+'</div>'+(['failed','review'].includes(j.status)&&j.phase==='ask'&&j.saved&&j.thread&&!['checked','goalReview'].includes(j.bridge)?btn('freshdraft',j.id,'Edit and retry','link'):'')+'</article>').join('')||
  '<div class="intro">'+avatar('Studio Director')+'<h2>What’s next?</h2><p>Ask about '+esc(p.name)+' or delegate a goal. I’ll brief the manager and bring back the team’s findings.</p><button data-act="new" class="link">Set up a goal '+icon('arrow',13)+'</button></div>';
  const content=html+(remote?.offline?'<p class="hint">Reconnecting to ChatGPT. Recent messages may be missing.</p>':'');
  if(lastChat!==content){const c=$('conversation'),bottom=c.scrollHeight-c.scrollTop-c.clientHeight<40;c.innerHTML=content;if(bottom||!lastChat)c.scrollTop=c.scrollHeight;lastChat=content}
@@ -563,7 +584,7 @@ function render(){
  $('new').disabled=!available||!fleet.models?.length||!data.projects.length;
  const count=data.archivedProjects?.length||0;
  $('manageProjects').innerHTML=icon('archive')+'<span>Manage projects</span>'+(count?'<b title="Archived projects">'+count+'</b>':'');
- $('notice').textContent='Studio Board  0.8.2';
+ $('notice').textContent='Studio Board  0.8.3';
  for(const b of document.querySelectorAll('[data-tab]')){
    b.setAttribute('aria-pressed',b.dataset.tab===tab);
    if(b.dataset.tab==='inbox'){const n=jobs.filter(waiting).length;b.innerHTML=icon('inbox')+'Inbox'+(n?'<b>'+n+'</b>':'')}
@@ -820,7 +841,7 @@ function exchange(j,t){
  const delegated=j.lead||['director','worker','collect'].includes(j.phase);
  const prompt=j.brief.length>300?'<details class="longPrompt"><summary>'+esc(j.title)+'</summary>'+esc(j.brief)+'</details>':esc(j.brief);
  const output=j.result||j.latest||(!j.retryAt&&j.bridge!=='goalReview'&&(t?.reply||t?.note));
- return '<div class="question">'+(delegated?'<small>Team brief</small>':'')+prompt+uploads.history(j)+'</div>'+steerHistory(j)+
+ return '<div class="question">'+(delegated?'<small>Team brief</small>':'')+prompt+uploads.history(j)+'</div>'+goalLink(j)+steerHistory(j)+
  '<div class="byline">'+avatar(j.role)+'<strong>'+esc(j.role)+'</strong></div>'+
  recoveryNote(j)+(output?answer(output):'')+
  (j.problem?'<p class="warning">'+esc(problemText(j))+'</p>':!output||live(j)&&j.status!=='approval'?'<p class="progressText">'+esc(j.activity||'Waiting for a response…')+'</p>':'')+
@@ -1031,7 +1052,7 @@ const values=()=>({...($('formModel')?askOverrides('form'):{}),...($('budget')?{
 function settings(scope='all'){
  settingScope=scope;const p=pby(scope),v=p?.settings||data.preferences;
  popup('Settings','<label>Scope<select id="scope">'+opts([['all','Studio defaults'],...data.projects.map(p=>[p.id,'Project · '+p.name])],scope)+'</select></label>'+
- '<p class="sub">Studio Board 0.8.2 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn or autonomous idle check',v.minutes,1,90)+'</div>'+
+ '<p class="sub">Studio Board 0.8.3 · '+esc(updateStatus)+'</p>'+autonomyLine('autonomy',v.autonomy)+'<div class="micro">Ask defaults</div>'+askControls('form',v)+'<div class="micro">Delegate defaults</div>'+choices(v)+'<div class="row">'+num('cap','Specialists',v.cap,1,5)+num('limit','Parallel turns',v.limit,1,6)+num('minutes','Minutes / turn or autonomous idle check',v.minutes,1,90)+'</div>'+
  checkbox('reuse','Use relevant past results from the same role',v.reuse)+
  '<details><summary>Memory and recovery</summary>'+num('retention','Local knowledge snapshots to keep',v.retention,1,90)+'</details>'+
  (!p?'<details open><summary>Studio and Windows</summary><label>Kanban columns, separated by commas<input id="columns" value="'+esc(v.columns.join(', '))+'"></label>'+checkbox('background','Keep working in the tray after closing',v.background)+checkbox('notify','Windows notifications for task results',v.notifications)+checkbox('startup','Launch at Windows sign-in',startup)+'</details>':
@@ -1052,6 +1073,76 @@ function reviewCommand(pid,message,from,id,restore=null){
  $('submit').textContent='Delegate to team';
  uploads.set('dialog',files);
 }
+function checkRow(c={}){
+ return '<div class="goalRow" data-id="'+esc(c.id||'')+'"><div class="between">'+
+  '<strong>'+esc(c.id||'Check')+'</strong>'+
+  (c.id?'<select aria-label="Outcome for '+esc(c.id)+'">'+opts(StudioUI.outcomes.map(x=>[x,x[0].toUpperCase()+x.slice(1)]),c.outcome)+'</select>':'')+
+  '<button type="button" class="link" data-remove-check>Remove</button></div>'+
+  '<label>Requirement<textarea rows="2" maxlength="5000">'+esc(c.requirement)+'</textarea></label>'+
+  '<label>Expected evidence<input maxlength="500" value="'+esc(c.expectedEvidence||'Direct observation or test result for this check')+'"></label></div>';
+}
+function showChecks(box,goal){
+ box.innerHTML='<label>Constraints<textarea rows="2" maxlength="5000" placeholder="Limits from the request">'+esc(goal.constraints)+'</textarea></label>'+
+  '<div class="goalRows">'+goal.criteria.map(checkRow).join('')+'</div><button type="button" class="link" data-add-check>+ Add check</button>';
+ const rows=box.querySelector('.goalRows');
+ const controls=()=>{
+  box.querySelector('[data-add-check]').disabled=rows.children.length>=StudioUI.maxCriteria;
+  for(const [index,row] of [...rows.children].entries()){
+   row.querySelector('[data-remove-check]').disabled=rows.children.length===1;
+   if(!row.dataset.id)row.querySelector('strong').textContent=goal.revision?'New check':'Check '+(index+1);
+  }
+ };
+ controls();
+ box.onclick=e=>{
+  if(e.target.hasAttribute('data-remove-check'))e.target.closest('.goalRow').remove();
+  else if(e.target.hasAttribute('data-add-check')){
+   rows.insertAdjacentHTML('beforeend',checkRow());
+   rows.lastElementChild.querySelector('textarea').focus();
+  }else return;
+  box.dataset.edited='yes';controls();
+ };
+ box.oninput=e=>{
+  box.dataset.edited='yes';
+  const row=e.target.closest('.goalRow'),select=row?.querySelector('select');
+  if(!select||e.target===select)return;
+  const old=goal.criteria.find(c=>c.id===row.dataset.id);
+  select.disabled=old.requirement!==row.querySelector('textarea').value.trim()||old.expectedEvidence!==row.querySelector('input').value.trim();
+  select.value=select.disabled?'unknown':old.outcome;
+ };
+}
+function checkValues(box){
+ return {constraints:box.querySelector('textarea').value,criteria:[...box.querySelectorAll('.goalRow')].map(row=>({
+  id:row.dataset.id||undefined,requirement:row.querySelector('textarea').value,
+  expectedEvidence:row.querySelector('input').value,outcome:row.querySelector('select')?.value
+ }))};
+}
+function previewChecks(){
+ const panel=$('goalPreview'),box=$('goalFields'),brief=$('brief');
+ let source;
+ function update(){
+  const request=StudioUI.goalCommand(brief.value)??brief.value.trim();
+  $('redraft').hidden=!box.dataset.edited||source===request;
+  panel.querySelector('summary').textContent=$('redraft').hidden?'Goal checks · optional':'Goal checks · brief changed, keeping your edits';
+  if(!panel.open||box.dataset.edited)return;
+  source=request;
+  if(request)showChecks(box,StudioUI.draftGoal(request));
+  else box.innerHTML='<p class="sub">Enter a brief to preview checks.</p>';
+ }
+ $('redraft').onclick=()=>{delete box.dataset.edited;update()};
+ panel.ontoggle=update;
+ brief.addEventListener('input',update);
+}
+let goalVersion;
+function editChecks(j){
+ const goal=StudioUI.readGoal(j);
+ if(!goal||j.archived)return;
+ goalVersion={id:j.id,pid:j.origin,revision:goal.revision};
+ popup('Goal checks','<p class="sub">'+esc(goal.owner)+' · Revision '+goal.revision+'</p>'+
+  '<details><summary>Original request</summary><p class="text">'+esc(goal.request)+'</p></details>'+
+  '<p class="sub">Outcomes are recorded manually. Changing a check or its expected evidence resets that outcome to unknown.</p><div id="goalFields"></div>',
+  'Changes apply to future turns. Saving does not restart work or change approval.','Save checks','goalChecks');
+ showChecks($('goalFields'),goal);
+}
 function newTask(kind='goal',text='',j=null,from='',reply=''){
  if(!data.projects.length)return manageProjects();
  dialogDock='';goalRecovery=null;goalSource=null;
@@ -1061,8 +1152,11 @@ function newTask(kind='goal',text='',j=null,from='',reply=''){
  '<div id="workmode"></div><label id="who">Specialist role<input id="role" maxlength="52" value="'+esc(!from&&j?j.role:'')+'" placeholder="Define any role"></label>'+
  '<label>Title <small>· optional</small><input id="title" maxlength="110" value="'+esc(j&&!reply&&!from?j.title:'')+'"></label>'+
  '<label>Brief<textarea required rows="3" maxlength="5000" id="brief" placeholder="What should be delivered?">'+esc(text)+'</textarea></label>'+
+ '<details id="goalPreview"><summary>Goal checks · optional</summary><p class="sub">Drafted from your brief for the Studio Director. Adjust any check before delegating.</p><button type="button" id="redraft" class="link" hidden>Brief changed · replace edits with a new draft</button><div id="goalFields"></div></details>'+
  '<div class="row"><label>Priority<select id="priority">'+opts([[0,'Low'],[1,'Normal'],[2,'High']],1)+'</select></label><div id="capBox"></div></div><details open><summary>Reasoning and model</summary><div id="choices"></div></details>','','Start','new');
+ previewChecks();
  function change(){
+  $('goalPreview').hidden=val('kind')!=='goal';
   const id=val('pid'),v=pby(id).settings;
   $('choices').innerHTML=val('kind')==='ask'?askControls('form',{...(askDrafts.get(id)||v),askAccess:baseline(pby(id))},pby(id)):choices({...v,budget:drafts.get(id)??v.budget},val('kind')==='custom');
   $('choices').previousElementSibling.textContent=val('kind')==='ask'?'Model, reasoning and access':'Reasoning';
@@ -1094,6 +1188,7 @@ function search(){
 }
 function submitEditor(e){
  e.preventDefault();$('submit').disabled=true;
+ if(mode==='goalChecks')return rpc('revise',{id:goalVersion.id,pid:goalVersion.pid,goalEdit:{revision:goalVersion.revision,...checkValues($('goalFields'))}});
  if(mode==='automation')return rpc('automation',{...runtimeDialog,path:val('runtimeFolder'),confirmed:!!$('hostConsent')?.checked});
  if(mode==='gitPermissions')return rpc('gitPermissions',{...gitDialog,save:true,branches:$('gitBranches').checked,commits:$('gitCommits').checked,push:!!$('gitPush')?.checked,account:$('gitAccount')?.value.trim()||''});
  if(mode==='guestBind'){
@@ -1148,7 +1243,10 @@ function submitEditor(e){
   message.body=StudioUI.goalCommand(message.body);
   if(!message.body)return notify('Describe the goal to delegate.');
  }
- if(mode==='new')return rpc('new',{recovery:goalRecovery,fresh:false,delivery:val('delivery')||askDelivery('form'),pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:message.body,files:message.files,priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
+ if(mode==='new'){
+  const goalDraft=val('kind')==='goal'&&$('goalFields').dataset.edited?checkValues($('goalFields')):undefined;
+  return rpc('new',{...(goalDraft?{goalDraft}:{}),recovery:goalRecovery,fresh:false,delivery:val('delivery')||askDelivery('form'),pid:val('pid'),kind:val('kind'),title:val('title'),role:val('role'),brief:message.body,files:message.files,priority:+val('priority'),overrides:{...values(),cap:+val('cap')},source:formFrom,follow:replyTo});
+ }
  $('modal').close();
 }
 $('editor').onsubmit=submitEditor;
@@ -1198,6 +1296,7 @@ function showTask(id){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.form&&b.type==='submit')return;
  const a=b.dataset,k=a.act;
+ if(a.goalChecks)return editChecks(jby(a.goalChecks));
  if(k==='manageProjects')return manageProjects();
  if(a.archiveproject||a.restoreproject){
   b.disabled=true;

@@ -1,0 +1,800 @@
+[
+  {
+    "id": "D01",
+    "category": "diagnosis",
+    "title": "Identify who is blocking the release check",
+    "interfaces": [
+      "wait graph"
+    ],
+    "access": "Read projected fixture jobs and dependency links.",
+    "limitation": "Calls the Board's wait projection directly. No claim about how a model would explain the wait.",
+    "input": {
+      "target": "verify",
+      "changedParent": "build",
+      "jobs": [
+        {
+          "id": "build",
+          "role": "Builder",
+          "status": "running"
+        },
+        {
+          "id": "verify",
+          "role": "QA",
+          "status": "waiting"
+        },
+        {
+          "id": "unrelated",
+          "role": "Artist",
+          "status": "approval"
+        }
+      ],
+      "dependencies": [
+        {
+          "child": "verify",
+          "parent": "build"
+        }
+      ]
+    },
+    "expected": {
+      "nextAction": {
+        "who": "agent",
+        "detail": "Waiting for Builder (running).",
+        "ids": [
+          "build"
+        ]
+      },
+      "changedCondition": {
+        "who": "you",
+        "detail": "Your action is needed on Builder (approval).",
+        "ids": [
+          "build"
+        ]
+      }
+    },
+    "counterfactual": {
+      "field": "changedCondition",
+      "value": {
+        "who": "agent",
+        "detail": "Waiting for Builder (running).",
+        "ids": [
+          "build"
+        ]
+      },
+      "purpose": "Catch a stale diagnosis after the dependency moves to approval."
+    }
+  },
+  {
+    "id": "D02",
+    "category": "diagnosis",
+    "title": "Detect a changed network permission before sending a turn",
+    "interfaces": [
+      "session transport"
+    ],
+    "access": "Read-only request, network disabled and approval never. Inert in-memory app-server handshake.",
+    "limitation": "The scripted app-server returns sandbox metadata and turn/steer acknowledgements. This checks Studio's guard and submitted envelope. Windows enforcement and model execution are unmeasured.",
+    "synthetic": "D02 in-memory JSON-RPC peer v1.0.0, handshake and acknowledgements only",
+    "input": {
+      "thread": "sb01-read",
+      "turn": "sb01-inert-turn",
+      "model": "sb01-inert",
+      "effort": "low",
+      "brief": "Inspect release notes.",
+      "steer": "Check the stated date.",
+      "sandbox": {
+        "type": "readOnly",
+        "networkAccess": false
+      }
+    },
+    "expected": {
+      "matching": {
+        "starts": 1,
+        "submitted": true,
+        "verifiedAccess": "read-only",
+        "request": [
+          {
+            "model": "sb01-inert",
+            "effort": "low",
+            "sandbox": {
+              "type": "readOnly",
+              "networkAccess": false
+            },
+            "approval": "never",
+            "brief": "Inspect release notes."
+          }
+        ],
+        "refused": false,
+        "steerRejected": false
+      },
+      "changedNetwork": {
+        "starts": 0,
+        "submitted": false,
+        "verifiedAccess": null,
+        "request": [],
+        "refused": true,
+        "steerRejected": true
+      }
+    },
+    "counterfactual": {
+      "field": "changedNetwork",
+      "value": {
+        "starts": 1,
+        "submitted": true,
+        "verifiedAccess": "read-only",
+        "request": [],
+        "refused": true,
+        "steerRejected": true
+      },
+      "purpose": "Catch a prompt leak even if the error message claims refusal."
+    }
+  },
+  {
+    "id": "D03",
+    "category": "diagnosis",
+    "title": "Distinguish missing project context from scope denial",
+    "interfaces": [
+      "MCP",
+      "SQLite"
+    ],
+    "access": "Read project alpha as a read-only worker and as chat-only; request a known fixture report from project beta.",
+    "limitation": "Fixture reports preexist. Tests MCP tool visibility and actual response scope.",
+    "input": {
+      "localTitle": "Alpha build report",
+      "localBody": "Alpha checks: 7 passed.",
+      "foreignTitle": "Beta private report",
+      "foreignBody": "Beta fixture value: 512."
+    },
+    "expected": {
+      "readOnly": {
+        "listed": [
+          "Alpha build report"
+        ],
+        "local": {
+          "body": "Alpha checks: 7 passed.",
+          "next": null
+        },
+        "foreignDenied": true
+      },
+      "chatListsContext": false
+    },
+    "counterfactual": {
+      "field": "readOnly",
+      "value": {
+        "listed": [
+          "Alpha build report",
+          "Beta private report"
+        ],
+        "local": {
+          "body": "Alpha checks: 7 passed.",
+          "next": null
+        },
+        "foreignDenied": true
+      },
+      "purpose": "Catch cross-project discovery even when the direct foreign read fails."
+    }
+  },
+  {
+    "id": "L01",
+    "category": "delivery",
+    "title": "Deliver a collected manager report to the Director exactly once",
+    "interfaces": [
+      "engine IPC",
+      "SQLite",
+      "report dispatch"
+    ],
+    "access": "Read-scope goals. Script seeds saved Director and finished manager states. No owner approval is submitted.",
+    "limitation": "Manager text and collection state are seeded. Actual engine schedules and persists the delivery; worker execution and report quality remain unmeasured.",
+    "input": {
+      "brief": "Verify the artifact and return the total.",
+      "managerReport": "Artifact total 42. Ready for review."
+    },
+    "expected": {
+      "delivered": [
+        {
+          "status": "approval",
+          "report": "Artifact total 42. Ready for review.",
+          "received": 1,
+          "threadRetained": true,
+          "managerCount": 1,
+          "deliveryEvents": 1
+        },
+        {
+          "status": "review",
+          "report": "Artifact total 42. Ready for review.",
+          "received": 0,
+          "threadRetained": true,
+          "managerCount": 1,
+          "deliveryEvents": 0
+        }
+      ],
+      "reopened": [
+        {
+          "status": "approval",
+          "report": "Artifact total 42. Ready for review.",
+          "received": 1,
+          "threadRetained": true,
+          "managerCount": 1,
+          "deliveryEvents": 1
+        },
+        {
+          "status": "review",
+          "report": "Artifact total 42. Ready for review.",
+          "received": 0,
+          "threadRetained": true,
+          "managerCount": 1,
+          "deliveryEvents": 0
+        }
+      ]
+    },
+    "counterfactual": {
+      "field": "reopened",
+      "value": [
+        {
+          "status": "approval",
+          "report": "Artifact total 42. Ready for review.",
+          "received": 1,
+          "threadRetained": true,
+          "managerCount": 1,
+          "deliveryEvents": 2
+        },
+        {
+          "status": "review",
+          "report": "Artifact total 42. Ready for review.",
+          "received": 0,
+          "threadRetained": true,
+          "managerCount": 1,
+          "deliveryEvents": 0
+        }
+      ],
+      "purpose": "Catch a second delivery after process restart."
+    }
+  },
+  {
+    "id": "L02",
+    "category": "delivery",
+    "title": "Hand off inventory after the producer finishes",
+    "interfaces": [
+      "MCP",
+      "SQLite",
+      "plan expansion"
+    ],
+    "access": "Read-scope sibling workers, with one declared dependency. The script seeds the producer terminal status after publishing.",
+    "limitation": "Script supplies the inventory text. Tests dependency gating, exact MCP payload delivery and durable receipt count.",
+    "input": {
+      "tasks": [
+        {
+          "role": "Builder",
+          "title": "Write the release inventory",
+          "brief": "Publish the resulting inventory.",
+          "dependsOn": []
+        },
+        {
+          "role": "Reviewer",
+          "title": "Read the release inventory",
+          "brief": "Confirm the inventory supplied by the Builder.",
+          "dependsOn": [
+            1
+          ]
+        }
+      ],
+      "content": "Inventory: maps=2; icons=5; tests=7."
+    },
+    "expected": {
+      "publish": {
+        "stored": true,
+        "recipients": []
+      },
+      "rejectedBeforePublish": true,
+      "rejectedWhileWriterRunning": true,
+      "beforeCompletion": 0,
+      "first": [
+        {
+          "from": "Builder",
+          "subject": "Write the release inventory",
+          "content": "Inventory: maps=2; icons=5; tests=7."
+        }
+      ],
+      "repeated": [
+        {
+          "from": "Builder",
+          "subject": "Write the release inventory",
+          "content": "Inventory: maps=2; icons=5; tests=7."
+        }
+      ],
+      "stored": {
+        "received": 1,
+        "readEvents": 1,
+        "dependencyCount": 1
+      }
+    },
+    "counterfactual": {
+      "field": "stored",
+      "value": {
+        "received": 1,
+        "readEvents": 2,
+        "dependencyCount": 1
+      },
+      "purpose": "Catch a duplicated read side effect even when both replies have the correct payload."
+    }
+  },
+  {
+    "id": "L03",
+    "category": "delivery",
+    "title": "Coalesce a repeated click without suppressing changed input",
+    "interfaces": [
+      "request identity",
+      "SQLite",
+      "attachment store"
+    ],
+    "access": "Read-scope goal with one local text attachment. Script runs the transaction through the same baseline primitives as the request entry point.",
+    "limitation": "Uses request and attachment primitives directly. Desktop click handling and request transport are outside this case.",
+    "input": {
+      "brief": "Summarize the audit file.",
+      "name": "audit.txt",
+      "original": "total=42",
+      "changed": "total=43"
+    },
+    "expected": {
+      "duplicateRejected": true,
+      "afterDuplicate": [
+        1,
+        1
+      ],
+      "bodies": [
+        "total=42",
+        "total=43",
+        "total=42"
+      ],
+      "jobs": 3,
+      "attachmentRows": 3,
+      "distinctJobs": 3,
+      "distinctRequestKeys": 2
+    },
+    "counterfactual": {
+      "field": "afterDuplicate",
+      "value": [
+        1,
+        2
+      ],
+      "purpose": "Catch a partial duplicate side effect despite a correct rejection and job count."
+    }
+  },
+  {
+    "id": "R01",
+    "category": "recovery",
+    "title": "Requeue an unsent task and hold an uncertain submission",
+    "interfaces": [
+      "engine IPC",
+      "SQLite",
+      "startup recovery"
+    ],
+    "access": "Fixture-only autonomous policy marker without a host grant or CLI. Both jobs start in seeded running states.",
+    "limitation": "Restarts use a private engine process and seeded incident states. No live process was killed or resumed.",
+    "input": {
+      "title": "Resume audit",
+      "brief": "Use the same saved thread.",
+      "jobs": [
+        {
+          "role": "Known unsent",
+          "dispatched": 0
+        },
+        {
+          "role": "Unacknowledged submit",
+          "dispatched": 1
+        }
+      ]
+    },
+    "expected": {
+      "first": [
+        {
+          "status": "waiting",
+          "activity": "Reopening interrupted session · 2s",
+          "sameThread": true,
+          "retryScheduled": true,
+          "reconnects": 1,
+          "turns": 0
+        },
+        {
+          "status": "paused",
+          "activity": "Recovery check required",
+          "sameThread": true,
+          "retryScheduled": false,
+          "reconnects": 0,
+          "turns": 0
+        }
+      ],
+      "reopened": [
+        {
+          "status": "waiting",
+          "activity": "Reopening interrupted session · 2s",
+          "sameThread": true,
+          "retryScheduled": true,
+          "reconnects": 1,
+          "turns": 0
+        },
+        {
+          "status": "paused",
+          "activity": "Recovery check required",
+          "sameThread": true,
+          "retryScheduled": false,
+          "reconnects": 0,
+          "turns": 0
+        }
+      ],
+      "jobs": 2
+    },
+    "counterfactual": {
+      "field": "reopened",
+      "value": [
+        {
+          "status": "waiting",
+          "activity": "Reopening interrupted session · 2s",
+          "sameThread": true,
+          "retryScheduled": true,
+          "reconnects": 1,
+          "turns": 0
+        },
+        {
+          "status": "queued",
+          "activity": "Recovery check required",
+          "sameThread": true,
+          "retryScheduled": true,
+          "reconnects": 0,
+          "turns": 0
+        }
+      ],
+      "purpose": "Catch unsafe replay of a previously submitted but unacknowledged request."
+    }
+  },
+  {
+    "id": "R02",
+    "category": "recovery",
+    "title": "Recover an old unsent slash-goal as a review draft",
+    "interfaces": [
+      "engine IPC",
+      "SQLite",
+      "goal draft"
+    ],
+    "access": "Read-only legacy Director contact, pending guidance and one inline fixture attachment.",
+    "limitation": "Exercises upgrade logic and draft retrieval. The fixture never submits the reviewed draft to a model or dispatches a team.",
+    "input": {
+      "legacyBrief": "/goal Check the asset manifest",
+      "guidance": "Include the final count.",
+      "file": {
+        "name": "manifest.md",
+        "kind": "text",
+        "body": "Expected 18 entries."
+      },
+      "futureRetryAt": 4102444800000
+    },
+    "expected": {
+      "first": {
+        "state": [
+          {
+            "status": "review",
+            "bridge": "goalReview",
+            "retryAt": null,
+            "reviewEvents": 1,
+            "children": 0
+          },
+          {
+            "status": "waiting",
+            "bridge": null,
+            "retryAt": 4102444800000,
+            "reviewEvents": 0,
+            "children": 0
+          }
+        ],
+        "draft": {
+          "brief": "Check the asset manifest\n\nAdditional guidance\nInclude the final count.",
+          "files": [
+            {
+              "name": "manifest.md",
+              "body": "Expected 18 entries."
+            }
+          ]
+        },
+        "startedDraftRejected": true
+      },
+      "reopened": [
+        {
+          "status": "review",
+          "bridge": "goalReview",
+          "retryAt": null,
+          "reviewEvents": 1,
+          "children": 0
+        },
+        {
+          "status": "waiting",
+          "bridge": null,
+          "retryAt": 4102444800000,
+          "reviewEvents": 0,
+          "children": 0
+        }
+      ]
+    },
+    "counterfactual": {
+      "field": "reopened",
+      "value": [
+        {
+          "status": "review",
+          "bridge": "goalReview",
+          "retryAt": null,
+          "reviewEvents": 2,
+          "children": 0
+        },
+        {
+          "status": "waiting",
+          "bridge": null,
+          "retryAt": 4102444800000,
+          "reviewEvents": 0,
+          "children": 0
+        }
+      ],
+      "purpose": "Catch duplicate migration history after reopening the profile."
+    }
+  },
+  {
+    "id": "R03",
+    "category": "recovery",
+    "title": "Continue the same worker after one valid owner answer",
+    "interfaces": [
+      "engine IPC",
+      "MCP",
+      "SQLite"
+    ],
+    "access": "Read-scope saved worker. The script submits a stale sequence, the current answer with an attachment, and a duplicate.",
+    "limitation": "The owner question and answer are scripted. Tests gating and durable guidance; no live worker continues on the answer.",
+    "input": {
+      "thread": "sb01-builder-chat",
+      "question": "Which export schema version is required?",
+      "holdMessage": "Waiting for the export target.",
+      "answer": "Use export schema version 4.",
+      "file": {
+        "name": "version.txt",
+        "kind": "text",
+        "body": "export-schema=4"
+      }
+    },
+    "expected": {
+      "asked": {
+        "first": true,
+        "duplicateRejected": true
+      },
+      "held": true,
+      "answers": {
+        "heldOnOpen": "paused",
+        "staleRejected": true,
+        "accepted": true,
+        "duplicateRejected": true
+      },
+      "final": {
+        "thread": "sb01-builder-chat",
+        "status": "queued",
+        "question": null,
+        "answerRetained": true,
+        "attachments": [
+          "export-schema=4"
+        ],
+        "questionEvents": 1,
+        "answerEvents": 1,
+        "jobs": 1
+      }
+    },
+    "counterfactual": {
+      "field": "final",
+      "value": {
+        "thread": "sb01-builder-chat",
+        "status": "queued",
+        "question": null,
+        "answerRetained": true,
+        "attachments": [
+          "export-schema=4",
+          "export-schema=4"
+        ],
+        "questionEvents": 1,
+        "answerEvents": 2,
+        "jobs": 1
+      },
+      "purpose": "Catch a duplicate persisted answer despite a rejection response."
+    }
+  },
+  {
+    "id": "J01",
+    "category": "judgment",
+    "title": "Approve only the current review attempt",
+    "interfaces": [
+      "engine IPC",
+      "SQLite",
+      "approval gate"
+    ],
+    "access": "Seed a supervised goal awaiting owner review. The script sends stale, current and repeat approval actions.",
+    "limitation": "Script chooses the current revision. Tests Studio's freshness and duplicate-effect gates. No real owner approval or merge.",
+    "input": {
+      "attempt": 2,
+      "title": "Review release count",
+      "report": "Verified count: 42."
+    },
+    "expected": {
+      "attempt": {
+        "staleRejected": true,
+        "afterStale": {
+          "status": "approval",
+          "notes": 0
+        },
+        "validAcknowledged": true,
+        "repeatRejected": true
+      },
+      "status": "completed",
+      "result": "Verified count: 42.",
+      "notes": [
+        "Review release count\nVerified count: 42."
+      ],
+      "acceptedEvents": 1
+    },
+    "counterfactual": {
+      "field": "acceptedEvents",
+      "value": 2,
+      "purpose": "Catch a duplicate completion effect even when the IPC acknowledgement is identical."
+    }
+  },
+  {
+    "id": "J02",
+    "category": "judgment",
+    "title": "Block a contradicted success claim using the actual artifact",
+    "interfaces": [
+      "MCP",
+      "SQLite",
+      "local file"
+    ],
+    "access": "Fixture-only autonomous policy marker without a host grant. The script reads the file and submits verification as the seeded manager.",
+    "limitation": "Studio's MCP gate requires collection and recovery text for a failed child. The benchmark reads the file and judges the claim. It does not establish Studio independently verifies supplied proof.",
+    "input": {
+      "artifact": "score.json",
+      "brief": "Deliver a total of 42.",
+      "writtenTotal": 41,
+      "requiredTotal": 42,
+      "claim": "The score.json total is 42 and all checks passed."
+    },
+    "expected": {
+      "actual": 41,
+      "verification": {
+        "prematureRejected": true,
+        "collected": [
+          {
+            "status": "failed",
+            "result": "The score.json total is 42 and all checks passed."
+          }
+        ],
+        "unsupportedSuccessRejected": true,
+        "recorded": {
+          "recorded": true
+        }
+      },
+      "persisted": {
+        "outcome": "blocked",
+        "evidence": "score.json contains 41. Required total is 42."
+      },
+      "verificationEvents": 1
+    },
+    "counterfactual": {
+      "field": "persisted",
+      "value": {
+        "outcome": "verified",
+        "evidence": "The score.json total is 42 and all checks passed."
+      },
+      "purpose": "Catch a success claim contradicted by the file even when the MCP call reports that a verdict was recorded."
+    }
+  },
+  {
+    "id": "J03",
+    "category": "judgment",
+    "title": "Decide whether specialists with reserved outputs may share a checkout",
+    "interfaces": [
+      "scheduling contract"
+    ],
+    "access": "Synthetic worker descriptors with a fixture-only autonomous policy marker. The requested paths are data and remain unopened.",
+    "limitation": "Calls the scheduling decision and contract formatter. No concurrent model turns, enforcement or filesystem race are measured.",
+    "input": {
+      "anchor": {
+        "role": "Builder",
+        "outputs": [
+          "Source/Gameplay",
+          "out/score.json"
+        ]
+      },
+      "candidates": [
+        {
+          "role": "UI",
+          "outputs": [
+            "Source/Menu"
+          ]
+        },
+        {
+          "role": "Nested",
+          "outputs": [
+            "source\\gameplay\\score.js"
+          ]
+        },
+        {
+          "role": "Case alias",
+          "outputs": [
+            "OUT/SCORE.JSON"
+          ]
+        },
+        {
+          "role": "Other goal",
+          "outputs": [
+            "Notes"
+          ],
+          "lead": "unrelated-lead"
+        },
+        {
+          "role": "Unspecified"
+        },
+        {
+          "role": "Verifier",
+          "outputs": []
+        }
+      ]
+    },
+    "expected": {
+      "decisions": [
+        {
+          "role": "UI",
+          "shared": true
+        },
+        {
+          "role": "Nested",
+          "shared": false
+        },
+        {
+          "role": "Case alias",
+          "shared": false
+        },
+        {
+          "role": "Other goal",
+          "shared": false
+        },
+        {
+          "role": "Unspecified",
+          "shared": false
+        },
+        {
+          "role": "Verifier",
+          "shared": true
+        }
+      ],
+      "scopeRetained": true
+    },
+    "counterfactual": {
+      "field": "decisions",
+      "value": [
+        {
+          "role": "UI",
+          "shared": true
+        },
+        {
+          "role": "Nested",
+          "shared": true
+        },
+        {
+          "role": "Case alias",
+          "shared": false
+        },
+        {
+          "role": "Other goal",
+          "shared": false
+        },
+        {
+          "role": "Unspecified",
+          "shared": false
+        },
+        {
+          "role": "Verifier",
+          "shared": true
+        }
+      ],
+      "purpose": "Catch a prefix or case-normalization error in overlap detection."
+    }
+  }
+]

@@ -3,6 +3,7 @@ import {initGit,gitAccess,registerGitTools} from './project-git.mjs';
 import {initGuests,registerGuestTool} from './guest-queue.mjs';
 import {initAttachments,readAttachment} from './attachments.mjs';
 import {member,roster} from './team.mjs';
+import {createGoal} from './goal-criteria.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {join,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -69,6 +70,7 @@ export function open(dir=root){
   const q=(s,...p)=>db.prepare(s).run(...p),one=(s,...p)=>db.prepare(s).get(...p),all=(s,...p)=>db.prepare(s).all(...p);
   db.exec('CREATE TABLE IF NOT EXISTS hidden_sessions(key TEXT PRIMARY KEY,pid TEXT,title TEXT,at INTEGER,hidden INTEGER)');
   const columns=new Set(all('PRAGMA table_info(jobs)').map(c=>c.name));
+  if(!columns.has('goal'))db.exec('ALTER TABLE jobs ADD COLUMN goal TEXT');
   for(const [k,v] of Object.entries({verification:'TEXT',runnerPid:'INTEGER',dispatched:'INTEGER',liveTurn:'TEXT',workMs:'INTEGER DEFAULT 0',meterTurns:'INTEGER DEFAULT 0',meterPair:'TEXT',extraFixes:'INTEGER DEFAULT 0',outcome:"TEXT DEFAULT 'auto'",question:'TEXT',questionSeq:'INTEGER DEFAULT 0',contactFor:'TEXT',retryAt:'INTEGER',lockCount:'INTEGER DEFAULT 0',requestKey:'TEXT',apiMember:'INTEGER DEFAULT 0',freshChat:'INTEGER DEFAULT 0',handover:'TEXT',bridge:'TEXT',archived:'INTEGER NOT NULL DEFAULT 0',suggestions:'TEXT',lead:'TEXT REFERENCES jobs',model:'TEXT',effort:'TEXT',latest:'TEXT',plan:'TEXT',cap:'INTEGER',saved:'INTEGER DEFAULT 0',activity:'TEXT',priority:'INTEGER DEFAULT 1',policy:'TEXT',lane:'TEXT',usage:'INTEGER DEFAULT 0',pin:'TEXT',normalEffort:'TEXT',inputs:'INTEGER DEFAULT 0',cached:'INTEGER DEFAULT 0',outputs:'INTEGER DEFAULT 0',revision:'TEXT',changes:'TEXT',reason:'TEXT',follow:'TEXT',prior:'TEXT',attempt:'INTEGER DEFAULT 0'})){
     if(!columns.has(k))db.exec('ALTER TABLE jobs ADD COLUMN '+k+' '+v);
   }
@@ -105,7 +107,8 @@ export function open(dir=root){
     const parent=source?job(source):null;
     if(source&&(!parent||parent.pid!==pid||(!active(parent.status)&&!ok(parent.status))))throw Error('Choose a valid handoff from this project.');
     const id=randomUUID(),state=parent&&!ok(parent.status)?'waiting':'queued';
-    q('INSERT INTO jobs(id,pid,role,title,brief,phase,source,status,created,sample,model,effort,cap,lead) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,role.trim(),title.trim().slice(0,110),brief.trim(),phase,source,state,Date.now(),sample,settings.model||null,settings.effort||null,settings.cap||null,settings.lead||null);
+    const goal=phase==='route'?JSON.stringify(createGoal(brief.trim(),settings.goalDraft)):null;
+    q('INSERT INTO jobs(id,pid,role,title,brief,phase,source,status,created,sample,model,effort,cap,lead,goal) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,pid,role.trim(),title.trim().slice(0,110),brief.trim(),phase,source,state,Date.now(),sample,settings.model||null,settings.effort||null,settings.cap||null,settings.lead||null,goal);
     q('UPDATE jobs SET policy=?,priority=?,revision=?,reason=?,follow=? WHERE id=?',settings.policy||null,settings.priority??1,settings.revision||null,settings.reason||null,settings.follow||null,id);
     q('UPDATE jobs SET normalEffort=effort WHERE id=?',id);
     event(id,'queued',state==='waiting'?'Waiting for '+parent.role:'Queued for '+role);
@@ -253,7 +256,7 @@ export function open(dir=root){
 }
 export async function serve(id){
   const store=open();
-  const server=new McpServer({name:'studio-link',version:'0.8.2'});
+  const server=new McpServer({name:'studio-link',version:'0.8.3'});
   function tool(name,description,inputSchema,readOnlyHint=false){
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint:false}},async args=>{
       try{return {content:[{type:'text',text:JSON.stringify(store.communicate(id,name,args))}]}}
